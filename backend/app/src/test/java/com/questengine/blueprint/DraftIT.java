@@ -248,6 +248,11 @@ class DraftIT extends RoadmapApiTest {
                 () -> save(ann, id, simple(base)), () -> save(again, id, simple(base)));
 
         assertThat(answers).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+        JsonNode winner = ApiClient.body(answers.get(answers.get(0).statusCode() == 200 ? 0 : 1));
+        JsonNode loser = ApiClient.body(answers.get(answers.get(0).statusCode() == 200 ? 1 : 0));
+        // The loser is told what it lost to, which it can only know by waiting for the winner to finish.
+        assertThat(loser.at("/details/latestVersionId").asText()).isEqualTo(winner.at("/version/id").asText());
+        assertThat(loser.at("/details/latestVersionNo").asInt()).isEqualTo(2);
         assertThat(count("roadmap_versions")).isEqualTo(2);
         assertThat(count("nodes")).isEqualTo(4);
     }
