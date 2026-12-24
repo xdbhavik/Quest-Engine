@@ -1,6 +1,6 @@
 # Architecture
 
-Covers packages 1.1 (foundations) and 1.2 (accounts). The reasons are in [decisions](README.md#decisions).
+Covers packages 1.1 (foundations), 1.2 (accounts) and 1.3 (graph core). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -16,7 +16,7 @@ browser ──► nginx (frontend container, 8080)
 | `frontend` | React and TypeScript. A placeholder page today; screens arrive in 1.11 |
 | nginx | Static files, `/api` proxy, states the client address, error envelope when the backend is down |
 | `backend/app` | Spring Boot: HTTP, security, persistence |
-| `backend/graph-core` | Plain Java graph logic. Empty until 1.3 |
+| `backend/graph-core` | Plain Java: validation, layers, critical path, unlock rules |
 | PostgreSQL | All state: accounts, sessions, rate limit counts |
 
 The backend keeps no state in memory that another instance needs, so it can run as several instances.
@@ -54,6 +54,19 @@ The backend keeps no state in memory that another instance needs, so it can run 
 
 `/api/health` is public although §10 of the project plan lists public read access only for profiles and shared
 roadmaps. It returns only whether the service is up.
+
+## Graph core
+
+Not called by the app yet; 1.4 (saving) and 1.8 (progress) will use it.
+
+| Entry point | Answers |
+| --- | --- |
+| `GraphValidator.validate` | Is this graph valid (cycles, goals, edges, limits, prerequisite modes)? If not, every failure |
+| `GraphLayers.of` | Levels, parallel groups and critical path |
+| `CriticalPath.of` | Longest path and each node's weight, from remaining minutes |
+| `UnlockEvaluator` | Which nodes are eligible, given completed and placement-credited ones |
+
+Edges run from a prerequisite to the node that needs it. No algorithm recurses, so long chains are safe.
 
 ## Data model
 

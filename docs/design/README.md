@@ -35,3 +35,7 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0018](decisions/0018-owner-check.md) | One owner check, with no admin bypass |
 | [0019](decisions/0019-account-data.md) | Account identifiers and stored fields |
 | [0020](decisions/0020-strict-input.md) | Strict JSON input |
+| [0021](decisions/0021-graph-model.md) | The graph core takes plain records and returns all failures |
+| [0022](decisions/0022-graph-validation.md) | Cycle reporting and goal hygiene |
+| [0023](decisions/0023-critical-path.md) | Critical path in minutes, with weights per enrollment |
+| [0024](decisions/0024-property-tests.md) | Property tests with our own seeded generator |

@@ -79,3 +79,45 @@ Defaults in use, to confirm or change:
 - CI: needs the remote, a push you approve, and a first run.
 - Staging: needs a host and a deploy.
 
+
+## 1.3 Graph core
+
+Checked on 2026-12-24 at commit `39014a0`, on Windows with local Docker. Working tree: the expected uncommitted `docs/design/` changes (`README.md` and `architecture.md` modified; `decisions/0021` to `0024` untracked), and nothing else. Nothing has been pushed or deployed. CI has not run on these commits.
+
+**Overall: Done locally.** All nine tasks have their code and tests committed, and every test passes in this run. Two later fixes (`a182ac2` and `39014a0`) were not re-reviewed. CI has not run.
+
+| Task | Status | Commits | Evidence from this run |
+| --- | --- | --- | --- |
+| 1.3.1 Graph records, no framework imports | Done | `c5a1122` | `GraphRecordsTest` 5 passed; `check-graph-core-ban.sh` exit 0 |
+| 1.3.2 Reject cycles and name the nodes | Done | `9762c05` | `CycleTest` 9 passed |
+| 1.3.3 Terminal goals, every node leads to a goal, sound links | Done | `6027287`, `a182ac2` | `GoalAndEdgeTest` 12 passed (fix `a182ac2` not re-reviewed) |
+| 1.3.4 Node and edge limits | Done | `00196ae` | `LimitTest` 5 passed |
+| 1.3.5 Levels, critical path, parallel groups | Done | `176ab4e` | `GraphLayersTest` 8 passed; `CriticalPathTest` 9 passed |
+| 1.3.6 Reject alternative prerequisite modes | Done | `86867d5` | `PrerequisiteModeTest` 8 passed |
+| 1.3.7 Return all failures together, stable order | Done | `bbeb5ec` | `CombinedFailuresTest` 3 passed; `GraphFailureEnvelopeTest` 1 passed (app module) |
+| 1.3.8 Unlock evaluation | Done | `be245a8` | `UnlockEvaluatorTest` 11 passed |
+| 1.3.9 Property tests on random DAGs | Done | `e59eb54`, `39014a0` | `GraphPropertiesTest` 7 passed (`39014a0` adds a property test, not re-reviewed) |
+
+Per-class counts above add up to 77 graph-core unit tests, plus `GraphFailureEnvelopeTest` in the app module.
+
+Review: the reviewer found no blocking defect. It found one Medium issue, a quadratic edge check, fixed in `a182ac2`, and a property test was added in `39014a0`. Neither fix has been re-reviewed.
+
+Open:
+- Re-review of `a182ac2` and `39014a0`.
+- Task 1.4.5 should set a request body limit.
+- Nothing calls the validator until 1.4.5.
+- CI has not run on these commits. The earlier GitHub failure at the ban step on `b02f952` is still unexplained. A Linux container without `unzip` fails the Maven wrapper checksum; GitHub's ubuntu runners should not hit that, but this has not been verified.
+
+### Checks run for package 1.3 (2026-12-24, HEAD `39014a0`)
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend `./mvnw.cmd -B -ntp verify` from `backend/` (JDK 21, `JAVA_HOME` set) | graph-core unit: `Tests run: 77, Failures: 0, Errors: 0, Skipped: 0`. App unit: `Tests run: 42, Failures: 0, Errors: 0, Skipped: 0`. Integration: `Tests run: 150, Failures: 0, Errors: 0, Skipped: 1` (`MigrationIT`, previous-release check). `BUILD SUCCESS` | 0 |
+| Frontend `npm test` | `Test Files 1 passed (1)`, `Tests 4 passed (4)` | 0 |
+| Frontend `npm run build` | `built in 236ms` | 0 |
+| `scripts/ci/check-graph-core-ban.sh` with `~/.m2/wrapper/dists/apache-maven-3.9.16/0daed3be.../bin/mvn` | `ok: graph-core passes as it is`; `ok: org.springframework:spring-context:6.2.0 is rejected`; `ok: jakarta.persistence:jakarta.persistence-api:3.1.0 is rejected` | 0 |
+| `powershell -ExecutionPolicy Bypass -File scripts/start.ps1` | `Container questengine-backend-1 Healthy`; `Container questengine-frontend-1 Healthy`; `Quest Engine is running at http://127.0.0.1:8080` | 0 |
+| `scripts/ci/check-auth.sh` (after start) | `Register, login, /me and logout work through http://127.0.0.1:8080.`; `AUTH CHECK PASSED: forged X-Forwarded-For headers still reached the limit.` | 0 |
+| `scripts/db/restore-test.sh` (after auth check) | `restore_test.marker` 1000 rows matched; `RESTORE TEST PASSED: every table matches, in 4 seconds.` | 0 |
+
+Totals: 77 graph-core and 42 app unit tests passed; 150 integration tests passed, 1 skipped (`MigrationIT`, previous release); 4 frontend tests passed. Nothing failed and nothing was left unrun. The `WARN` log line from `RateLimitIT` during the test run is the deliberate failed-cleanup case, not a failure.
