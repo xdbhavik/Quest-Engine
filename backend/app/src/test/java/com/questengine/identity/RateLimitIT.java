@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -28,6 +29,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The limits in application.yml: 10 a minute for each address and 5 for each user. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
@@ -44,6 +47,8 @@ class RateLimitIT {
     private RateLimiter limiter;
     @Autowired
     private QuestEngineProperties properties;
+    @Autowired
+    private PlatformTransactionManager transactions;
     @MockitoSpyBean
     private PasswordEncoder passwords;
 
@@ -208,6 +213,37 @@ class RateLimitIT {
         assertThat(jdbc.sql("SELECT count(*) FROM rate_limit_counters WHERE bucket = 'old'")
                 .query(Integer.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM rate_limit_counters").query(Integer.class).single()).isPositive();
+    }
+
+    /** The caller's transaction must not keep a lock that the count, on its own connection, then waits for. */
+    @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void checkingInsideATransactionDoesNotBlockItself() {
+        TransactionTemplate caller = new TransactionTemplate(transactions);
+        // Every bucket is expired before each check, including the one check in a hundred that cleans up.
+        for (int i = 0; i < 100; i++) {
+            jdbc.sql("UPDATE rate_limit_counters SET window_ends_at = now() - interval '1 second'").update();
+            caller.executeWithoutResult(status -> check("203.0.113.1", "ann"));
+        }
+    }
+
+    @Test
+    void aFailedCleanupDoesNotFailTheRequest() {
+        jdbc.sql("INSERT INTO rate_limit_counters (bucket, requests, window_ends_at) "
+                + "VALUES ('old', 1, now() - interval '1 hour')").update();
+        jdbc.sql("CREATE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql "
+                + "AS 'BEGIN RAISE EXCEPTION ''no''; END'").update();
+        jdbc.sql("CREATE TRIGGER refuse_delete BEFORE DELETE ON rate_limit_counters "
+                + "FOR EACH ROW EXECUTE FUNCTION refuse_delete()").update();
+        try {
+            // The limit refuses most of these. Anything other than that refusal would be thrown out of allowed().
+            for (int i = 0; i < 100; i++) {
+                allowed("203.0.113.1", "ann");
+            }
+        } finally {
+            jdbc.sql("DROP TRIGGER refuse_delete ON rate_limit_counters").update();
+            jdbc.sql("DROP FUNCTION refuse_delete()").update();
+        }
     }
 
     private void check(String address, String user) {

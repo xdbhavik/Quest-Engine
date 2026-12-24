@@ -12,11 +12,15 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -43,6 +47,8 @@ public class RateLimiter {
             RETURNING requests, ceil(extract(epoch FROM window_ends_at - now())) AS seconds_left
             """;
 
+    private static final Logger log = LoggerFactory.getLogger(RateLimiter.class);
+
     private final JdbcClient jdbc;
     private final TransactionTemplate ownTransaction;
     private final AtomicLong checks = new AtomicLong();
@@ -58,16 +64,35 @@ public class RateLimiter {
      * Counts one request against the client address and then against the user, and refuses it with 429 once either
      * limit is passed. A request refused for its address is not counted against the user.
      *
+     * <p>Counting commits in its own transaction. A caller that is already in a transaction therefore needs a second
+     * connection from the pool while this runs.
+     *
      * @param group         the endpoint group, such as {@code auth}
      * @param clientAddress the address of the caller, as the trusted proxy reports it
      * @param userKey       who the request is about, such as a user ID or a submitted email. Only its hash is stored.
      */
     public void check(String group, Policy policy, String clientAddress, String userKey) {
         if (checks.incrementAndGet() % CLEANUP_EVERY == 0) {
-            jdbc.sql("DELETE FROM rate_limit_counters WHERE window_ends_at <= now()").update();
+            removeExpired();
         }
         count(group + ":ip:" + addressKey(clientAddress), policy.perIp());
         count(group + ":user:" + sha256(userKey), policy.perUser());
+    }
+
+    /**
+     * Commits before counting starts. Joined to a caller's transaction, a deleted bucket would stay locked while the
+     * count, on another connection, waited for it forever. Rows another request holds are left for next time.
+     */
+    private void removeExpired() {
+        try {
+            ownTransaction.executeWithoutResult(status -> jdbc.sql("""
+                    DELETE FROM rate_limit_counters WHERE id IN (
+                        SELECT id FROM rate_limit_counters WHERE window_ends_at <= now() FOR UPDATE SKIP LOCKED)
+                    """).update());
+        } catch (DataAccessException | TransactionException ex) {
+            // Housekeeping only. The request is still counted.
+            log.warn("Could not remove expired rate limit rows", ex);
+        }
     }
 
     private void count(String bucket, Limit limit) {
