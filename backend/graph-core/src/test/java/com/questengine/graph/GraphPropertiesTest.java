@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashSet;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
 
@@ -76,6 +78,39 @@ class GraphPropertiesTest {
                 }
             }
         });
+    }
+
+    @Test
+    void theNodesThatLeadToNoGoalAreExactlyThoseNamed() {
+        AtomicInteger casesWithAGoal = new AtomicInteger();
+        forAll(1, (random, size) -> {
+            SkillGraph graph = RandomGraphs.withDeadEnds(RandomGraphs.valid(random, size), random);
+            Set<String> followed = new HashSet<>();
+            graph.edges().forEach(edge -> followed.add(edge.from()));
+            Set<String> finalGoals = new HashSet<>();
+            graph.nodes().stream().filter(node -> node.requiredGoal() && !followed.contains(node.key()))
+                    .forEach(node -> finalGoals.add(node.key()));
+            // With no final goal at all, that is the only thing reported.
+            Set<String> stranded = new TreeSet<>();
+            if (!finalGoals.isEmpty()) {
+                casesWithAGoal.incrementAndGet();
+                reachability(graph).forEach((key, reached) -> {
+                    if (!finalGoals.contains(key) && Collections.disjoint(reached, finalGoals)) {
+                        stranded.add(key);
+                    }
+                });
+                assertThat(stranded).contains("dead0");
+            }
+
+            List<List<String>> named = failures(graph).stream()
+                    .filter(failure -> failure.code() == GraphFailureCode.NO_PATH_TO_GOAL)
+                    .map(GraphFailure::nodeKeys)
+                    .toList();
+
+            assertThat(named).isEqualTo(stranded.isEmpty() ? List.of() : List.of(List.copyOf(stranded)));
+        });
+        // Guards against a generator that rarely leaves a goal, which would make the property say little.
+        assertThat(casesWithAGoal.get()).as("seed %d", SEED).isGreaterThan(CASES / 2);
     }
 
     @Test

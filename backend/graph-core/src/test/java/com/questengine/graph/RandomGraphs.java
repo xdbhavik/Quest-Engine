@@ -65,6 +65,28 @@ final class RandomGraphs {
         return new SkillGraph(graph.nodes(), List.copyOf(edges));
     }
 
+    /**
+     * Takes the goal mark from some nodes and hangs new non-goal nodes off others, or leaves them on their own. The
+     * node {@code dead0} is always added and leads nowhere.
+     */
+    static SkillGraph withDeadEnds(SkillGraph graph, SplittableRandom random) {
+        List<GraphNode> nodes = new ArrayList<>();
+        for (GraphNode node : graph.nodes()) {
+            boolean goal = node.requiredGoal() && random.nextInt(4) != 0;
+            nodes.add(new GraphNode(node.key(), node.estimatedMinutes(), goal));
+        }
+        List<GraphEdge> edges = new ArrayList<>(graph.edges());
+        int added = 1 + random.nextInt(4);
+        for (int i = 0; i < added; i++) {
+            String key = "dead" + i;
+            if (random.nextInt(4) != 0) {
+                edges.add(new GraphEdge(nodes.get(random.nextInt(nodes.size())).key(), key));
+            }
+            nodes.add(new GraphNode(key, 5, false));
+        }
+        return new SkillGraph(nodes, edges);
+    }
+
     /** Breaks a graph in several ways at once, to compare results across input orders. */
     static SkillGraph broken(SkillGraph graph, SplittableRandom random) {
         SkillGraph cyclic = withCycles(graph, random);
