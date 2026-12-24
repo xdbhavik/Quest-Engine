@@ -24,8 +24,10 @@ Do this once before relying on the backups, then every three months and after a 
 1. Decide the restore point, and tell the team that later writes will be lost.
 2. Stop the backend, so nothing more is written.
 3. Restore into a new instance and check it as above.
-4. Change `DATABASE_URL` to the new instance and start the backend.
-5. Keep the damaged instance until the cause is understood.
+4. Before any traffic returns, run `DELETE FROM spring_session;` on the new instance. A backup can bring back
+   sessions that were signed out after it was taken. Everyone signs in again.
+5. Change `DATABASE_URL` to the new instance and start the backend.
+6. Keep the damaged instance until the cause is understood.
 
 ## Local database
 
@@ -40,9 +42,12 @@ The stack must be running. On Windows, use Git Bash.
 
 - `restore.sh` refuses to replace an existing database without `--overwrite`. It restores beside the target first, so a
   bad backup leaves existing data alone.
-- Before replacing the live database, run `docker compose stop backend`. Run `docker compose start backend` after.
+- Before replacing the live database, run `docker compose stop backend`. Before `docker compose start backend`, clear
+  the restored sessions:
+  `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DELETE FROM spring_session"'`
 - `restore-test.sh` adds 1,000 marker rows, backs up, restores into a separate database and compares every table by row
-  count and checksum. Then it removes what it added.
+  count and checksum. Then it removes what it added. Run it while nobody is using the stack, or rows written meanwhile
+  make the comparison fail.
 - Backups are saved in `backups/`, which Git ignores. They contain all user data, so do not share them.
 
 ## Restore test log

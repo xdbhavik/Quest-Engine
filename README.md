@@ -30,19 +30,37 @@ You need JDK 21, Node 24 or later, and Docker for the integration tests.
 | Backend, unit tests only | `backend` | `./mvnw test` |
 | Frontend | `frontend` | `npm ci`, then `npm test` and `npm run build` |
 | graph-core dependency rule | root | `scripts/ci/check-graph-core-ban.sh` |
-| Backup and restore | root, stack running | `scripts/db/restore-test.sh` |
+| Accounts through the proxy | root, stack running | `scripts/ci/check-auth.sh` |
+| Backup and restore | root, stack running and unused | `scripts/db/restore-test.sh` |
 
 On Windows, use `mvnw.cmd` even from Git Bash. Without `unzip`, the shell wrapper downloads a
 different archive and stops with a misleading checksum error.
 
 For frontend work with live reload, start the stack, then run `npm run dev` in `frontend`.
 
+## Accounts and sessions
+
+| Endpoint | Does |
+| --- | --- |
+| `POST /api/auth/register` | `email`, `username`, `password` (12 characters to 72 bytes), optional `timezone`. Does not sign in |
+| `POST /api/auth/login` | `email`, `password`. Starts a session and returns the `/api/me` body |
+| `POST /api/auth/logout` | Ends the session |
+| `GET /api/me` | Profile, timezone, daily budget and streak |
+| `PATCH /api/me` | Changes `timezone` or `dailyBudgetMinutes`, and nothing else |
+
+- Everything under `/api` needs a session except `/api/health`, register and login.
+- A change (`POST`, `PATCH`) needs the value of the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header. Any `GET` sets the
+  cookie, and login and logout replace it.
+- Sessions are stored in PostgreSQL. The session cookie is Secure unless `SERVER_SERVLET_SESSION_COOKIE_SECURE=false`,
+  which only `docker-compose.yml` sets, for local HTTP.
+- The auth endpoints share the `quest-engine.rate-limits.auth` limits, per client address and per user.
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `backend/graph-core` | Plain Java graph logic. The build fails if Spring, JPA or Hibernate is added |
-| `backend/app` | Spring Boot app, one package per module, plus `shared` for errors, request IDs and configuration |
+| `backend/app` | Spring Boot app, one package per module, plus `shared` for errors, request IDs, rate limits and configuration |
 | `frontend` | React app |
 
 ## Conventions
@@ -52,3 +70,4 @@ For frontend work with live reload, start the stack, then run `npm run dev` in `
 - **Settings.** Limits live under `quest-engine` in `application.yml`, and a bad value stops startup. Override one with
   an environment variable, such as `QUESTENGINE_GRAPH_MAXNODES`.
 - **Migrations.** Never edit one that has been released. Add a new file instead.
+- **Ownership.** Every write to a user's item, and every read of a private one, goes through `OwnerCheck`.

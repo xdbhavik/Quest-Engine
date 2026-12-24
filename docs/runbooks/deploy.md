@@ -18,6 +18,23 @@ Nothing is provisioned yet. This describes what the host must provide and how to
 | backend | `DATABASE_URL` | `jdbc:postgresql://host:5432/questengine?sslmode=verify-full` |
 | backend | `DATABASE_USERNAME`, `DATABASE_PASSWORD` | From the secret store |
 | frontend | `BACKEND_ORIGIN` | `http://backend.internal:8080` |
+| frontend | `TRUSTED_PROXY_CIDR` | `10.0.0.0/24`, the load balancer's addresses |
+
+Never set `SERVER_SERVLET_SESSION_COOKIE_SECURE` on a deployed environment. Cookies are Secure unless it is `false`.
+
+### Client addresses
+
+Rate limits count by client address, so it has to be right.
+
+- With no proxy in front of the frontend, leave `TRUSTED_PROXY_CIDR` unset.
+- With a load balancer in front, set it to that balancer's address range, and nothing wider. nginx then takes the last
+  address the balancer added to `X-Forwarded-For`. Left unset, every user shares the balancer's address and one limit.
+- With a CDN in front of the load balancer, the last address is the CDN's. The balancer must then replace
+  `X-Forwarded-For` with the client address the CDN reports, and accept traffic from the CDN only.
+- The backend believes `X-Forwarded-For` from any private address, so keep port 8080 reachable by the frontend only.
+
+After the first deploy, send 11 failed logins within a minute, each with a different email and a made-up
+`X-Forwarded-For`. The last must return 429. The same from a second network must still return 401.
 
 `sslmode=verify-full` needs the provider's CA certificate. Follow the provider's instructions for the JDBC driver.
 
@@ -45,9 +62,24 @@ Flyway runs when the backend starts. It takes a database lock, so two instances 
 ### Checks
 
 - `GET /api/health` on the public address returns `{"status":"UP"}`.
-- An unknown path such as `/api/nope` returns 404 with the error envelope and an `X-Request-Id` header.
+- An unknown path such as `/api/nope` returns 401 with the error envelope and an `X-Request-Id` header, because
+  everything under `/api` that is not public needs a login.
+- Registering, signing in, `GET /api/me` and signing out work on the public address, and the `SESSION` cookie is marked
+  `Secure`, `HttpOnly` and `SameSite=Lax`. Use a test account.
 - Logs are JSON, and searching for that request ID finds the request.
 - p95 latency and the 5xx rate match the level before the release.
+
+## Make an administrator
+
+No endpoint does this. In the database, run both statements. The second signs the user out, because a session keeps the
+role it started with.
+
+```sql
+UPDATE users SET role = 'ADMIN', updated_at = now() WHERE username = 'name';
+DELETE FROM spring_session WHERE principal_name = (SELECT id::text FROM users WHERE username = 'name');
+```
+
+To remove the role, do the same with `'USER'`.
 
 ## Migrations during a rolling deploy
 

@@ -64,6 +64,8 @@ jobs:
         run: scripts/start.sh
       - name: Check the health endpoint through the frontend
         run: curl --fail --silent --show-error http://127.0.0.1:8080/api/health
+      - name: Check accounts and the rate limit through the frontend
+        run: scripts/ci/check-auth.sh
       - name: Back up, restore and compare
         run: scripts/db/restore-test.sh
       - name: Show logs on failure
