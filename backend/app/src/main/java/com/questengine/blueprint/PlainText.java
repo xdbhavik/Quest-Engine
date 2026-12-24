@@ -3,9 +3,12 @@ package com.questengine.blueprint;
 import java.text.Normalizer;
 
 /**
- * What "sanitize" means for user-authored text (project plan, section 10). The text is kept as plain text: characters
- * that are invisible or that disguise it are removed. Markup is stored as written and is never rendered as HTML, so
- * that text such as {@code vector<int>} survives.
+ * What "sanitize" means for user-authored text (project plan, section 10). The text is kept as plain text. Removed are
+ * control characters (a block keeps line breaks and tabs), unpaired surrogates, the bidirectional embeddings, overrides
+ * and isolates (U+202A to U+202E, U+2066 to U+2069) and, in a single line, the line and paragraph separators. The rest is
+ * put in NFC form and stripped of leading and trailing whitespace. Other invisible characters, such as zero-width ones
+ * and direction marks, are kept. Markup is stored as written and is never rendered as HTML, so that text such as
+ * {@code vector<int>} survives.
  */
 final class PlainText {
 
