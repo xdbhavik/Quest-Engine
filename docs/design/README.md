@@ -40,3 +40,8 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0023](decisions/0023-critical-path.md) | Critical path in minutes, with weights per enrollment |
 | [0024](decisions/0024-property-tests.md) | Property tests with our own seeded generator |
 | [0025](decisions/0025-over-limit-failures.md) | An over-limit graph reports only the limit failures |
+| [0026](decisions/0026-draft-save.md) | A draft save makes a new immutable version |
+| [0027](decisions/0027-roadmap-access-and-delete.md) | Roadmaps are owner-only, and deletion hides them |
+| [0028](decisions/0028-plain-text-and-urls.md) | Text is stored as cleaned plain text, and URLs must be web URLs |
+| [0029](decisions/0029-request-bounds.md) | Requests are bounded before they are parsed |
+| [0030](decisions/0030-hostile-input.md) | Invalid input must be cheap to refuse |

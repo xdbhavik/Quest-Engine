@@ -8,39 +8,17 @@ yet known. Later commits are local only. Statements below that nothing is pushed
 
 ## Handoff (2026-12-24): start here
 
-**Package 1.4 is built and reviewed, but not yet closed.** Read `prompts/1.4.md`, `prompts/1.4-plan.md` (approved),
-this file, `design/README.md` and `../README.md`.
-
-**Next steps, in order:**
-
-1. Correct the `PlainText` class comment (L2 below).
-2. `reviewer` rechecks `df75d3e`, `c99e68c` and `8fe668f`.
-3. `runner` runs every check: full `verify`, frontend, ban check, `start.ps1`, `check-auth.sh`, `check-roadmaps.sh`,
-   `restore-test.sh`, and actionlint on the changed `ci.yml`.
-4. Write the 1.4 evidence section here, design records and `architecture.md` (record 0025 still says "not yet built").
-5. Report in under 10 lines, including every phase and package from `implementation-plan.md` with done ones marked (the
-   user asked for that list).
+**Package 1.4 is done locally.** Next is 1.5, after the user says "continue". Read this file, `design/README.md` and
+`../README.md`.
 
 ### Where things stand
 
-- 1.1, 1.2 and 1.3 are built, reviewed and pass every local check (sections below; `design/` describes them).
-- 1.4 code is committed, `fc05728` to `8fe668f`. Full `verify` last passed at `a495afe` (graph-core 77, app unit 133,
-  integration 268 with 1 skipped), **before the three review fixes**. After them only the targeted classes ran.
-- Review findings: H1 (a draft request could exhaust memory) fixed in `df75d3e`; `DraftBoundsIT` 14, `DraftIT` 61,
-  `DraftKeysTest` 13 passed. M1 (weak two-saves test) fixed in `c99e68c`. L1 (chunked form bypassed the size limit) fixed
-  in `8fe668f`; `BodySizeIT` 14 passed; multipart-off has no test. L2 open, comment only: `PlainText` removes control
-  characters (blocks keep LF, CR, tab), unpaired surrogates, U+202A-202E, U+2066-2069, and U+2028/2029 in single lines,
-  then applies NFC and strips. Zero-width characters and U+200E, U+200F, U+061C are kept.
-- To record in `design/`, from the builder: repeated `new:` labels give `DUPLICATE_NODE_KEY`; a save checks limits, then
-  keys, then the graph; over-limit chunked requests with no handler get 404; `fail-on-numbers-for-enums` is on;
-  `BodySizeConfig` registers the filter; `checklist` and `resources` are required lists; `prerequisiteMode` is not
-  returned; nodes are ordered by key; checklist minutes 1-10000, `language` 35, `share_token` and `theme_key` 64 (P);
-  per-node and per-version caps are constants; underscores are allowed in hosts; Tomcat `max-swallow-size` is 10MB.
-- No uncommitted files. GitHub `origin/main` is at `b02f952` (1.1). Everything later is local. Nothing is deployed.
-- The local Docker stack has V5 applied but was built before the three review fixes.
-- **Docker detection:** once, one of the two test JVMs reported "Could not find a valid Docker environment" (107 errors);
-  an unchanged rerun passed. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
-- No questions are waiting for the user.
+- 1.1 to 1.4 are built and reviewed, and pass the local checks (sections below; `design/` describes them).
+- The last commit of code is `5376362`. Run `git log -3` for HEAD.
+- GitHub `origin/main` is at `b02f952` (1.1). Everything later is local. Nothing is deployed.
+- The local Docker stack was last rebuilt at `5376362`.
+- **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
+  rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
 
 ### Process for each package
 
@@ -201,3 +179,43 @@ Open:
 | `scripts/db/restore-test.sh` (after auth check) | `restore_test.marker` 1000 rows matched; `RESTORE TEST PASSED: every table matches, in 4 seconds.` | 0 |
 
 Totals: 77 graph-core and 42 app unit tests passed; 150 integration tests passed, 1 skipped (`MigrationIT`, previous release); 4 frontend tests passed. Nothing failed and nothing was left unrun. The `WARN` log line from `RateLimitIT` during the test run is the deliberate failed-cleanup case, not a failure.
+
+## 1.4 Roadmaps and versions
+
+Checked on 2026-12-25, on Windows with local Docker. Nothing pushed or deployed; CI has not run on these commits.
+
+**Overall: Done locally.**
+
+| Task | Status | Commits | Evidence |
+| --- | --- | --- | --- |
+| 1.4.1 Tables | Done | `fc05728` | `RoadmapSchemaIT` 21, `MigrationIT` 3 (1 skipped) |
+| 1.4.2 Unique constraints | Done | `fc05728` | `RoadmapSchemaIT` 21 |
+| 1.4.3 Server keys | Done | `a2654e6`, `7532fe1` | `DraftKeysTest` 13, `DraftIT` 61 |
+| 1.4.4 CRUD and soft delete | Done | `8aac49e` | `RoadmapIT` 23 |
+| 1.4.5 Draft save and size limits | Done | `01e2aab`, `7532fe1`, `a495afe`, `df75d3e`, `c99e68c`, `8fe668f`, `bcdfcf4` | `DraftIT` 61, `DraftBoundsIT` 16, `BodySizeIT` 19, `FormBodyIT` 5; `check-roadmaps.sh` exit 0 |
+| 1.4.6 XP | Done | `fef09fe` | `NodeXpTest` 10, `DraftIT` |
+| 1.4.7 Sanitizing and URLs | Done | `e5feb56`, `2089dd6`, `44133db` | `PlainTextTest` 30, `HttpUrlTest` 39 |
+| 1.4.8 PRIVATE default | Done | `8aac49e` | `RoadmapIT`, `RoadmapSchemaIT` |
+| 1.2.2 follow-up: hostile sign-in input | Done | `5376362` | `AuthIT` 48, `AsciiEmailTest` 18; `check-auth.sh` exit 0 |
+
+### Checks run
+
+| Check | At | Result |
+| --- | --- | --- |
+| `mvnw.cmd -B -ntp verify` | `5376362` | graph-core 77, app unit 154, integration 303 (1 skipped, previous release); `BUILD SUCCESS` |
+| `start.ps1`, `check-auth.sh`, `check-roadmaps.sh` | `5376362` | Healthy; both passed |
+| Frontend `npm test`, `npm run build` | `44133db` | 4 passed; built |
+| `check-graph-core-ban.sh`, `restore-test.sh` | `44133db` | Passed (later commit changes only sign-in and error handling) |
+| actionlint on `ci.yml` | not run | Not installed |
+
+Review: the first pass found a memory exhaustion, a weak concurrency test and a size-limit bypass; rechecks found a form
+body parsed before sign-in, two quadratic text paths and an email 500. All are fixed, and the last commit was reviewed
+with no defect. In that review's targeted runs `SecurityIT` could not find Docker; it passed in the full run above.
+
+Open:
+- About 200 descriptions just under the normalizing threshold cost 4 to 8 seconds of CPU in one signed-in draft save,
+  and saves have no rate limit. Add a per-user limit before public exposure.
+- Multipart being off has no test.
+- Placeholders to confirm: the (P) values in the plan, plus checklist minutes, `language` length and the caps.
+- CI (changed `ci.yml` not linted or run) and staging.
+

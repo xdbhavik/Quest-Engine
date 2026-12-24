@@ -8,7 +8,7 @@ edge, so a crafted request could be answered with a response larger than itself.
 ## Decision
 
 When a draft is over the node or edge limit, the save returns only the limit failures. Within the limits, every failure
-is returned. This applies to the draft endpoint (task 1.4.5, not yet built); `graph-core` still runs every gate.
+is returned. This applies to the draft endpoint (task 1.4.5); `graph-core` still runs every gate.
 
 ## Alternatives considered
 

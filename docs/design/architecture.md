@@ -1,6 +1,6 @@
 # Architecture
 
-Covers packages 1.1 (foundations), 1.2 (accounts) and 1.3 (graph core). The reasons are in [decisions](README.md#decisions).
+Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core) and 1.4 (roadmaps). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -27,7 +27,8 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | --- | --- | --- |
 | `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check | |
 | `shared` | Error envelope, request ID, configuration, rate limiter, health | |
-| `blueprint`, `progress`, `gamification` | Empty | Phase 1 |
+| `blueprint` | Roadmaps, versions, draft save, text and URL rules | Catalog (1.5) |
+| `progress`, `gamification` | Empty | Phase 1 |
 | `planning`, `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
 
@@ -37,7 +38,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 2. `RequestIdFilter` assigns the request ID used on every log line and response.
 3. Spring Security loads the session from PostgreSQL. `SessionLifetimeFilter` ends one older than 30 days.
 4. A state change must carry the CSRF token. Then the route rules apply.
-5. The controller validates the body. Auth endpoints count the request against the rate limits.
+5. `BodySizeFilter` refuses a body that is too large. The controller validates the body. Auth endpoints count the request against the rate limits.
 6. A service does the work in a transaction. `PATCH /me` locks the user row first.
 7. Any failure becomes `{code, message, details}`.
 
@@ -49,6 +50,8 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `POST /api/auth/register`, `/api/auth/login` | Public, rate limited, CSRF token needed |
 | `POST /api/auth/logout` | Signed in, rate limited |
 | `GET`, `PATCH /api/me` | Signed in |
+| `POST /api/roadmaps`; `GET`, `PATCH`, `DELETE /api/roadmaps/{id}` | Signed in, owner only |
+| `PUT /api/roadmaps/{id}/draft` | Signed in, owner only |
 | `/api/admin/**` | Admin role. No endpoints yet |
 | Anything else under `/api` | Signed in |
 
@@ -57,7 +60,7 @@ roadmaps. It returns only whether the service is up.
 
 ## Graph core
 
-Not called by the app yet; 1.4 (saving) and 1.8 (progress) will use it.
+The draft save calls the validator; 1.8 (progress) will use the rest.
 
 | Entry point | Answers |
 | --- | --- |
@@ -75,6 +78,8 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `users` | `V2` | Email, username, password hash, timezone, daily budget, streak and XP fields, role |
 | `spring_session`, `spring_session_attributes` | `V3` | Sessions, in Spring Session's own schema |
 | `rate_limit_counters` | `V4` | One row per limit bucket and window; names stored as SHA-256 |
+| `roadmaps`, `roadmap_versions` | `V5` | Owner, title, goal, visibility, latest version; numbered immutable versions |
+| `nodes`, `edges`, `node_checklist_items`, `node_resources` | `V5` | The graph of one version |
 
 `V1` only establishes Flyway history. Streak and XP columns exist but nothing changes them until 1.9 and 2.8.
 
@@ -87,7 +92,7 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 - **Rate limits:** per address, per email and address, and per email; logout separately.
 - **Ownership:** one check, the same 404 for missing and foreign items.
 - **Logs:** no passwords, hashes, emails, tokens or session IDs. PostgreSQL error detail is turned off.
-- **Input:** strict JSON, validated fields.
+- **Input:** strict JSON, validated fields, bounded bodies and lists, plain text, web URLs only.
 
 ## Configuration
 
