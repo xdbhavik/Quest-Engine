@@ -38,8 +38,8 @@ server:
     include-message: never
   servlet:
     session:
-      # PLACEHOLDERS: neither plan gives session lifetimes. Idle time on the server, and the longest a browser keeps
-      # the cookie.
+      # PLACEHOLDERS: neither plan gives session lifetimes. timeout is the idle time. cookie.max-age is how long a
+      # session lasts after sign-in however much it is used, and so how long the browser keeps the cookie.
       timeout: 7d
       cookie:
         max-age: 30d

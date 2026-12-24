@@ -3,6 +3,7 @@ package com.questengine.identity;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.time.Clock;
 import java.util.List;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -20,13 +21,17 @@ class LoginSessions {
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
     private final CsrfTokenRepository csrfTokens;
 
-    LoginSessions(CsrfTokenRepository csrfTokens) {
+    private final Clock clock;
+
+    LoginSessions(CsrfTokenRepository csrfTokens, Clock clock) {
         this.csrfTokens = csrfTokens;
+        this.clock = clock;
     }
 
     /**
-     * Always starts a new session, so an ID planted before sign-in is useless. The session holds only the user ID and
-     * role, in Spring's own classes, so a stored session holds no email and survives changes to our classes.
+     * Always starts a new session, so an ID planted before sign-in is useless. The session holds only the user ID, role
+     * and time of sign-in, in Spring's and Java's own classes, so a stored session holds no email and survives changes to
+     * our classes.
      */
     void start(User user, HttpServletRequest request, HttpServletResponse response) {
         invalidate(request);
@@ -34,7 +39,7 @@ class LoginSessions {
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user.id().toString(), null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name()))));
         SecurityContextHolder.setContext(context);
-        request.getSession(true);
+        request.getSession(true).setAttribute(SessionLifetimeFilter.LOGIN_TIME, clock.instant());
         contexts.saveContext(context, request, response);
         replaceCsrfToken(request, response);
     }

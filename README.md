@@ -51,7 +51,8 @@ For frontend work with live reload, start the stack, then run `npm run dev` in `
 - Everything under `/api` needs a session except `/api/health`, register and login.
 - A change (`POST`, `PATCH`) needs the value of the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header. Any `GET` sets the
   cookie, and login and logout replace it.
-- Sessions are stored in PostgreSQL. The session cookie is Secure unless `SERVER_SERVLET_SESSION_COOKIE_SECURE=false`,
+- Sessions are stored in PostgreSQL. One ends after 7 days unused (`server.servlet.session.timeout`), and 30 days after
+  sign-in however much it is used (`server.servlet.session.cookie.max-age`, which the cookie shares). The session cookie is Secure unless `SERVER_SERVLET_SESSION_COOKIE_SECURE=false`,
   which only `docker-compose.yml` sets, for local HTTP.
 - The auth endpoints are limited by `quest-engine.rate-limits`. Sign-in and registration count the client address
   (`auth.per-ip`), then the email from that address (`auth.per-user`), then the email from all addresses
