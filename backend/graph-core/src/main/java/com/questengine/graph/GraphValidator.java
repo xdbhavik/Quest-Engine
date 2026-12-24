@@ -30,6 +30,7 @@ public final class GraphValidator {
         checkGoals(graph, adjacency, failures);
         checkEdges(graph, adjacency, failures);
         checkNodeKeys(graph, failures);
+        checkLimits(graph, limits, failures);
         failures.sort(ORDER);
 
         return failures.isEmpty()
@@ -118,6 +119,18 @@ public final class GraphValidator {
         if (!repeated.isEmpty()) {
             failures.add(new GraphFailure(GraphFailureCode.DUPLICATE_NODE_KEY, List.copyOf(repeated),
                     "More than one node uses the same key."));
+        }
+    }
+
+    /** Counts what was sent, repeats included. The other gates still run, as all of them stay close to linear. */
+    private static void checkLimits(SkillGraph graph, GraphLimits limits, List<GraphFailure> failures) {
+        if (graph.nodes().size() > limits.maxNodes()) {
+            failures.add(new GraphFailure(GraphFailureCode.TOO_MANY_NODES, List.of(),
+                    "A roadmap can have at most " + limits.maxNodes() + " nodes."));
+        }
+        if (graph.edges().size() > limits.maxEdges()) {
+            failures.add(new GraphFailure(GraphFailureCode.TOO_MANY_EDGES, List.of(),
+                    "A roadmap can have at most " + limits.maxEdges() + " links."));
         }
     }
 

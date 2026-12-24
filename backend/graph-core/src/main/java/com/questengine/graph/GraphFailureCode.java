@@ -12,5 +12,7 @@ public enum GraphFailureCode {
     /** The same link more than once. The keys are its two ends. */
     DUPLICATE_EDGE,
     SELF_EDGE,
-    DUPLICATE_NODE_KEY
+    DUPLICATE_NODE_KEY,
+    TOO_MANY_NODES,
+    TOO_MANY_EDGES
 }
