@@ -58,6 +58,14 @@ public class ApiClient {
         return send("PATCH", path, body, withCsrf(Map.of()));
     }
 
+    public HttpResponse<String> put(String path, Object body) throws Exception {
+        return send("PUT", path, body, withCsrf(Map.of()));
+    }
+
+    public HttpResponse<String> delete(String path) throws Exception {
+        return send("DELETE", path, null, withCsrf(Map.of()));
+    }
+
     /** Sends the cookies and only the given headers. A string body is sent as it is, anything else as JSON. */
     public HttpResponse<String> send(String method, String path, Object body, Map<String, String> headers)
             throws Exception {

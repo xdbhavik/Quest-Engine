@@ -1,0 +1,23 @@
+package com.questengine.blueprint;
+
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+
+/** A deleted roadmap is found by neither query, so it looks missing to everyone. */
+interface RoadmapRepository extends JpaRepository<Roadmap, UUID> {
+
+    @Query("select r from Roadmap r where r.id = :id and r.deletedAt is null")
+    Optional<Roadmap> findLive(UUID id);
+
+    /**
+     * Holds the row until the transaction ends, so changes to one roadmap take turns. Call it before anything else
+     * loads the roadmap, so that what is compared is what is locked.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Roadmap r where r.id = :id and r.deletedAt is null")
+    Optional<Roadmap> lockLive(UUID id);
+}

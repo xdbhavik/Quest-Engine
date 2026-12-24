@@ -1,0 +1,96 @@
+package com.questengine.blueprint;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.UpdateTimestamp;
+
+/** A goal plan and its metadata. The graph is in its versions. */
+@Entity
+@DynamicUpdate
+@Table(name = "roadmaps")
+class Roadmap {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    private UUID ownerId;
+    private String title;
+    private String goalText;
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private Visibility visibility;
+    private UUID latestVersionId;
+    private Instant deletedAt;
+    @CreationTimestamp
+    private Instant createdAt;
+    @UpdateTimestamp
+    private Instant updatedAt;
+
+    protected Roadmap() {
+    }
+
+    Roadmap(UUID ownerId, String title, String goalText) {
+        this.ownerId = ownerId;
+        this.title = title;
+        this.goalText = goalText;
+        this.visibility = Visibility.PRIVATE;
+    }
+
+    UUID id() {
+        return id;
+    }
+
+    UUID ownerId() {
+        return ownerId;
+    }
+
+    String title() {
+        return title;
+    }
+
+    String goalText() {
+        return goalText;
+    }
+
+    Visibility visibility() {
+        return visibility;
+    }
+
+    UUID latestVersionId() {
+        return latestVersionId;
+    }
+
+    Instant createdAt() {
+        return createdAt;
+    }
+
+    Instant updatedAt() {
+        return updatedAt;
+    }
+
+    void rename(String title) {
+        this.title = title;
+    }
+
+    void changeGoal(String goalText) {
+        this.goalText = goalText;
+    }
+
+    void advanceTo(UUID versionId) {
+        this.latestVersionId = versionId;
+    }
+
+    void delete(Instant when) {
+        this.deletedAt = when;
+    }
+}
