@@ -7,8 +7,11 @@ import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class AccountService {
@@ -46,6 +49,28 @@ class AccountService {
                     "The email or password is not correct.", Map.of());
         }
         return user;
+    }
+
+    User get(UUID id) {
+        return users.findById(id).orElseThrow(AccountService::accountGone);
+    }
+
+    /** Locks the user row first, the order every other change to a user follows. */
+    @Transactional
+    User update(UUID id, UpdateMeRequest changes) {
+        User user = users.lockById(id).orElseThrow(AccountService::accountGone);
+        if (changes.timezone() != null) {
+            user.changeTimezone(changes.timezone());
+        }
+        if (changes.dailyBudgetMinutes() != null) {
+            user.changeDailyBudget(changes.dailyBudgetMinutes());
+        }
+        return user;
+    }
+
+    /** A session can outlive its account. It is then no longer a login. */
+    private static AuthenticationException accountGone() {
+        return new AuthenticationCredentialsNotFoundException("The account no longer exists");
     }
 
     /** Only the two expected duplicates become a conflict. Anything else is a bug and stays a 500. */
