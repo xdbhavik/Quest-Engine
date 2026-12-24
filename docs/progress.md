@@ -6,11 +6,57 @@ A task is done only with evidence. "Open" lists what is still needed, and from w
 passed; `backend` failed at "Prove graph-core rejects Spring and JPA" (exit 1), so its tests did not run. The cause is not
 yet known. Later commits are local only. Statements below that nothing is pushed or that CI has not run predate this check.
 
-**Handoff, 2026-12-24.** 1.1 to 1.3 are built and checked locally (1.3 recorded at `6b0ac95`). Current step: 1.4 planning,
-from `prompts/1.4.md`; no 1.4 code until the user approves the plan. Process per package: prompt, `planner`, approval,
-`builder`, `reviewer`, `runner`, update this file and `design/`, report, wait. Push, deploy and new dependencies need the
-user's yes; `project-plan.pdf` and `implementation-plan.md` are never edited. Open from the user: the log of the failed
-GitHub CI step on `b02f952`.
+## Handoff (2026-12-24): start here
+
+**Next step: build package 1.4 from the approved plan.** No 1.4 code exists yet. Read `prompts/1.4.md`,
+`prompts/1.4-plan.md` (approved), this file, `design/README.md` and `../README.md`.
+
+### Where things stand
+
+- 1.1, 1.2 and 1.3 are built, reviewed and pass every local check (sections below; `design/` describes them).
+- The last commit of code is `39014a0`; commits after it are documents only. Run `git log -3` for HEAD.
+- GitHub `origin/main` is at `b02f952` (1.1). Everything later is local. Nothing is deployed.
+- The local Docker stack was last rebuilt during the 1.3 checks.
+
+### Process for each package
+
+1. Write `prompts/<package>.md`: files to read, exact task IDs, decisions and conventions, out of scope, required tests
+   including failure cases, plan first, definition of done (includes `design/`, ends in a task evidence table).
+2. `planner` drafts the plan and compares it with both source documents. Post it in full and wait for approval.
+3. `builder` implements it: small local commits naming the task IDs, tests with the code.
+4. `reviewer` checks the high-risk areas. Fix serious findings before calling the package done.
+5. `runner` runs every test and check and updates this file. Then update `design/` and commit.
+6. Report in under 10 lines, with a task-by-task evidence table, which subagents ran and why, and the doc changes.
+7. Stop and wait for "continue".
+
+Subagents are defined in `.claude/agents/`. They do not commit progress or design files; the main session does.
+
+### Rules
+
+- **Always ask first:** pushing, deploying, creating cloud resources, spending money, handling secrets, deleting files or
+  data, adding a major dependency neither plan names, changing scope.
+- **Never edit** `project-plan.pdf` or `implementation-plan.md`. If they conflict, the project plan wins: stop and report.
+- After three failed attempts on one problem, stop and ask. After two, `builder` hands it to `planner` once.
+- Never read or print `.env`. Stage files by name.
+
+### Environment
+
+- Windows. Run `./mvnw.cmd` from `backend/` (the shell `mvnw` fails here because `unzip` is missing) with
+  `JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot'`.
+- `scripts/ci/check-graph-core-ban.sh` takes a Maven binary as its argument:
+  `~/.m2/wrapper/dists/apache-maven-3.9.16/*/bin/mvn`.
+- One Maven build at a time. Start the stack with `scripts/start.ps1`; it needs Docker running.
+- Run `check-auth.sh` and `restore-test.sh` one after the other, not together.
+
+### Open items
+
+- **GitHub CI failed** on `b02f952` at "Prove graph-core rejects Spring and JPA". Cause unknown; the step's log is needed
+  from the user. Later code has not run in CI.
+- **From 1.1, for the user:** choose a host, then managed PostgreSQL, staging, rolling deploys and daily backups with a
+  restore test.
+- **Placeholders to confirm:** default daily budget, all rate limits including `auth-per-email`, session lifetimes, and
+  the 1.4 caps and size limits marked (P) in the plan.
+- **For 1.6:** add `GET /roadmaps`, the list of your own roadmaps.
 
 ## 1.1 Foundations
 
