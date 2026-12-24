@@ -34,7 +34,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /** Runs the whole app over HTTP against real PostgreSQL. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
 @AutoConfigureObservability(tracing = false)
-@Import({PostgresContainer.class, ErrorTestController.class, ObservabilityIT.FailingFilter.class})
+@Import({PostgresContainer.class, OpenTestEndpoints.class, ErrorTestController.class,
+        ObservabilityIT.FailingFilter.class})
 @ExtendWith(OutputCaptureExtension.class)
 class ObservabilityIT {
 

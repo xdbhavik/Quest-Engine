@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -31,6 +33,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ResponseEntity<Object> handleApi(ApiException ex) {
         return respond(ex.status(), new HttpHeaders(), ex.error());
+    }
+
+    /** The security filters hand their refusals here, so they use the same envelope. */
+    @ExceptionHandler
+    ResponseEntity<Object> handleAuthentication(AuthenticationException ex) {
+        return respond(HttpStatus.UNAUTHORIZED, new HttpHeaders(), ApiErrors.forStatus(HttpStatus.UNAUTHORIZED));
+    }
+
+    /** Covers a missing or wrong CSRF token as well as a missing role. */
+    @ExceptionHandler
+    ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex) {
+        return respond(HttpStatus.FORBIDDEN, new HttpHeaders(), ApiErrors.forStatus(HttpStatus.FORBIDDEN));
     }
 
     @ExceptionHandler
