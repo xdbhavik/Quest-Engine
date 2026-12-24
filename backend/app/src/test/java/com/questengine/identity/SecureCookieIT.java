@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.questengine.ApiClient;
 import com.questengine.PostgresContainer;
+import java.net.http.HttpResponse;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -21,8 +23,21 @@ class SecureCookieIT {
 
     @Test
     void theOverrideTurnsSecureOffAndNothingElse() throws Exception {
-        assertThat(ApiClient.setCookieHeader(new ApiClient(port).get("/api/me"), CSRF_COOKIE))
+        ApiClient client = new ApiClient(port);
+        assertThat(ApiClient.setCookieHeader(client.get("/api/me"), CSRF_COOKIE))
                 .contains("SameSite=Lax")
+                .doesNotContain("Secure");
+
+        String password = "correct horse battery";
+        assertThat(client.post("/api/auth/register",
+                Map.of("email", "ann@example.com", "username", "ann", "password", password)).statusCode())
+                .isEqualTo(201);
+        HttpResponse<String> login = client.post("/api/auth/login",
+                Map.of("email", "ann@example.com", "password", password));
+
+        assertThat(login.statusCode()).as(login.body()).isEqualTo(200);
+        assertThat(ApiClient.setCookieHeader(login, ApiClient.SESSION))
+                .contains("HttpOnly", "SameSite=Lax")
                 .doesNotContain("Secure");
     }
 }
