@@ -14,6 +14,7 @@ import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.error.ApiException;
 import com.questengine.shared.web.RateLimiter;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -166,6 +167,26 @@ class RateLimitIT {
         ApiClient client = signedIn("203.0.113.6");
 
         assertError(logout(client, "203.0.113.50"), 429, "TOO_MANY_REQUESTS");
+
+        assertThat(sessionCount()).isEqualTo(1);
+    }
+
+    @Test
+    void logoutIsLimitedForOneAddressAcrossManyUsers() throws Exception {
+        List<ApiClient> clients = new ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            String email = "user" + i + "@example.com";
+            register(email, "203.0.113." + i);
+            ApiClient client = new ApiClient(port);
+            assertThat(client.post("/api/auth/login", Map.of("email", email, "password", PASSWORD),
+                    Map.of("X-Forwarded-For", "203.0.113." + i)).statusCode()).isEqualTo(200);
+            clients.add(client);
+        }
+        for (ApiClient client : clients.subList(0, 10)) {
+            assertThat(logout(client, "203.0.113.50").statusCode()).isEqualTo(204);
+        }
+
+        assertError(logout(clients.get(10), "203.0.113.50"), 429, "TOO_MANY_REQUESTS");
 
         assertThat(sessionCount()).isEqualTo(1);
     }

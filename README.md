@@ -56,8 +56,9 @@ For frontend work with live reload, start the stack, then run `npm run dev` in `
   which only `docker-compose.yml` sets, for local HTTP.
 - The auth endpoints are limited by `quest-engine.rate-limits`. Sign-in and registration count the client address
   (`auth.per-ip`), then the email from that address (`auth.per-user`), then the email from all addresses
-  (`auth-per-email`), so one address cannot lock a user out on its own. Logout uses the `auth` values with its own
-  counts, per address and per user.
+  (`auth-per-email`). One address is stopped at the second limit before it can use up the third. About 10 addresses can
+  still use up the email-wide limit (50 a minute) and keep the user from signing in, and with IPv6 one customer can hold
+  that many /64 blocks. Logout uses the `auth` values with its own counts, per address and per user.
 
 ## Layout
 
