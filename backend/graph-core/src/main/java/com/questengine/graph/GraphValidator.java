@@ -14,6 +14,8 @@ import java.util.TreeSet;
 public final class GraphValidator {
 
     private static final Comparator<GraphFailure> ORDER = GraphValidator::compare;
+    private static final Comparator<GraphEdge> EDGE_ORDER =
+            Comparator.comparing(GraphEdge::from).thenComparing(GraphEdge::to);
 
     private GraphValidator() {
     }
@@ -85,8 +87,9 @@ public final class GraphValidator {
 
     /** Each problem is reported once for each distinct link, however often the link is repeated. */
     private static void checkEdges(SkillGraph graph, Adjacency adjacency, List<GraphFailure> failures) {
-        Set<GraphEdge> seen = new HashSet<>();
-        Set<GraphEdge> repeated = new HashSet<>();
+        // Trees, not hashing: a record of two keys is not Comparable, so colliding hashes would take quadratic time.
+        Set<GraphEdge> seen = new TreeSet<>(EDGE_ORDER);
+        Set<GraphEdge> repeated = new TreeSet<>(EDGE_ORDER);
         for (GraphEdge edge : graph.edges()) {
             if (!seen.add(edge)) {
                 repeated.add(edge);

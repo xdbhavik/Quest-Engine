@@ -13,8 +13,13 @@ import static com.questengine.graph.TestGraphs.graph;
 import static com.questengine.graph.TestGraphs.keys;
 import static com.questengine.graph.TestGraphs.node;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class GoalAndEdgeTest {
@@ -107,5 +112,32 @@ class GoalAndEdgeTest {
 
         assertThat(codes(graph)).containsExactly(DUPLICATE_NODE_KEY);
         assertThat(keys(graph, DUPLICATE_NODE_KEY)).containsExactly(List.of("a", "b"));
+    }
+
+    /**
+     * "Aa" and "BB" have the same hash, so every key built from nine of them does too, and so does every link between
+     * those keys. Hashing links that cannot be compared then takes quadratic time.
+     */
+    @Test
+    void manyLinksWithTheSameHashStayQuick() {
+        List<String> keys = IntStream.range(0, 284)
+                .mapToObj(i -> IntStream.range(0, 9)
+                        .mapToObj(bit -> (i >> bit & 1) == 0 ? "Aa" : "BB")
+                        .collect(Collectors.joining()))
+                .toList();
+        List<GraphEdge> links = new ArrayList<>();
+        for (String from : keys.subList(0, 142)) {
+            for (String to : keys.subList(142, 284)) {
+                links.add(new GraphEdge(from, to));
+            }
+        }
+        assertThat(links).hasSize(20_164).extracting(GraphEdge::hashCode).containsOnly(links.get(0).hashCode());
+        SkillGraph graph = new SkillGraph(keys.stream().map(TestGraphs::goal).toList(), links);
+
+        List<GraphFailure> failures = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> failures(graph, new GraphLimits(284, 1000)),
+                "Validating links with colliding hashes is too slow: is a hashed collection holding GraphEdge?");
+
+        assertThat(failures).extracting(GraphFailure::code).containsExactly(GraphFailureCode.TOO_MANY_EDGES);
     }
 }
