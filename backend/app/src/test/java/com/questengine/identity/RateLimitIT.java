@@ -144,17 +144,30 @@ class RateLimitIT {
     }
 
     @Test
-    void logoutIsLimited() throws Exception {
+    void logoutStillWorksWhenTheSignInLimitIsUsedUp() throws Exception {
         register("ann@example.com", "203.0.113.100");
-        ApiClient client = new ApiClient(port);
-        assertThat(client.post("/api/auth/login", Map.of("email", "ann@example.com", "password", PASSWORD))
-                .statusCode()).isEqualTo(200);
+        ApiClient client = signedIn("203.0.113.9");
         for (int i = 0; i < 10; i++) {
             login("user" + i + "@example.com", "203.0.113.9");
         }
+        assertError(login("late@example.com", "203.0.113.9"), 429, "TOO_MANY_REQUESTS");
 
-        assertError(client.post("/api/auth/logout", null, Map.of("X-Forwarded-For", "203.0.113.9")),
-                429, "TOO_MANY_REQUESTS");
+        assertThat(logout(client, "203.0.113.9").statusCode()).isEqualTo(204);
+
+        assertThat(sessionCount()).isZero();
+    }
+
+    @Test
+    void logoutHasItsOwnLimit() throws Exception {
+        register("ann@example.com", "203.0.113.100");
+        for (int i = 1; i <= 5; i++) {
+            assertThat(logout(signedIn("203.0.113." + i), "203.0.113.50").statusCode()).isEqualTo(204);
+        }
+        ApiClient client = signedIn("203.0.113.6");
+
+        assertError(logout(client, "203.0.113.50"), 429, "TOO_MANY_REQUESTS");
+
+        assertThat(sessionCount()).isEqualTo(1);
     }
 
     @Test
@@ -283,6 +296,21 @@ class RateLimitIT {
         } catch (ApiException ex) {
             return false;
         }
+    }
+
+    private ApiClient signedIn(String forwardedFor) throws Exception {
+        ApiClient client = new ApiClient(port);
+        assertThat(client.post("/api/auth/login", Map.of("email", "ann@example.com", "password", PASSWORD),
+                Map.of("X-Forwarded-For", forwardedFor)).statusCode()).isEqualTo(200);
+        return client;
+    }
+
+    private static HttpResponse<String> logout(ApiClient client, String forwardedFor) throws Exception {
+        return client.post("/api/auth/logout", null, Map.of("X-Forwarded-For", forwardedFor));
+    }
+
+    private int sessionCount() {
+        return jdbc.sql("SELECT count(*) FROM spring_session").query(Integer.class).single();
     }
 
     private int counted(String prefix) {

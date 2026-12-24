@@ -55,7 +55,8 @@ class AuthController {
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(HttpServletRequest request, HttpServletResponse response) {
-        limiter.check("auth", limits, request.getRemoteAddr(), currentUser.id().toString());
+        // Its own buckets, so that used-up sign-in limits never keep anyone signed in.
+        limiter.check("logout", limits, request.getRemoteAddr(), currentUser.id().toString());
         sessions.end(request, response);
     }
 

@@ -17,7 +17,8 @@ psql_db() { docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTG
 sha256() { printf '%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1; }
 # Buckets whose names depend on the client address.
 address_buckets() {
-  echo "SELECT bucket FROM rate_limit_counters WHERE bucket LIKE 'auth:ip:%' OR bucket LIKE 'auth:user-ip:%';" | psql_db
+  echo "SELECT bucket FROM rate_limit_counters WHERE bucket LIKE 'auth:ip:%' OR bucket LIKE 'auth:user-ip:%'
+    OR bucket LIKE 'logout:ip:%';" | psql_db
 }
 
 # Those that existed before this run belong to someone else and are left alone.
@@ -27,7 +28,10 @@ user_keys=("$email")
 cleanup() {
   status=$?
   {
-    if [ -n "$user_id" ]; then echo "DELETE FROM spring_session WHERE principal_name = '$user_id';"; fi
+    if [ -n "$user_id" ]; then
+      echo "DELETE FROM spring_session WHERE principal_name = '$user_id';"
+      echo "DELETE FROM rate_limit_counters WHERE bucket = 'logout:user:$(sha256 "$user_id")';"
+    fi
     echo "DELETE FROM users WHERE username = '$username';"
     for key in "${user_keys[@]}"; do
       echo "DELETE FROM rate_limit_counters WHERE bucket = 'auth:user:$(sha256 "$key")';"
@@ -65,7 +69,6 @@ request POST /api/auth/register 201 "{\"email\":\"$email\",\"username\":\"$usern
 request POST /api/auth/login 200 "{\"email\":\"$email\",\"password\":\"$password\"}"
 user_id=$(sed -n 's/.*"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$work/body")
 [ -n "$user_id" ] || fail "login returned no user ID"
-user_keys+=("$user_id")
 cookie=$(grep -i '^Set-Cookie: SESSION=' "$work/headers") || fail "login set no session cookie"
 grep -qi 'HttpOnly' <<<"$cookie" || fail "the session cookie is not HttpOnly"
 grep -qi 'SameSite=Lax' <<<"$cookie" || fail "the session cookie is not SameSite=Lax"
