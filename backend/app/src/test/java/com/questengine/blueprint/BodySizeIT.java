@@ -96,6 +96,26 @@ class BodySizeIT extends RoadmapApiTest {
         assertError(response, 413, "PAYLOAD_TOO_LARGE");
     }
 
+    /** Tomcat reads a form POST itself, so its own limit has to hold where the counted stream is not used. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aChunkedFormPostOverTheLimitChangesNothing(boolean withCsrfHeader) throws Exception {
+        ApiClient ann = signIn("ann");
+        Map<String, String> headers = new HashMap<>(withCsrfHeader ? ann.csrfHeaders() : Map.of());
+        headers.put("Content-Type", "application/x-www-form-urlencoded");
+        String form = "title=" + "a".repeat(DEFAULT_LIMIT) + "&_csrf=" + ann.cookie(ApiClient.CSRF_COOKIE);
+
+        HttpResponse<String> response = ann.send("POST", "/api/roadmaps", chunked(form), headers);
+
+        // With the header the content type is refused. Without it, a token past the limit is never read.
+        if (withCsrfHeader) {
+            assertError(response, 415, "UNSUPPORTED_MEDIA_TYPE");
+        } else {
+            assertError(response, 403, "FORBIDDEN");
+        }
+        assertThat(count("roadmaps")).isZero();
+    }
+
     private static HttpResponse<String> send(ApiClient client, String method, String path, String body,
             boolean chunked) throws Exception {
         return client.send(method, path, chunked ? chunked(body) : body, client.csrfHeaders());

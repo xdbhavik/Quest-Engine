@@ -15,6 +15,10 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  servlet:
+    multipart:
+      # Nothing takes an upload. Tomcat would read the parts itself, past the body size limits.
+      enabled: false
   session:
     jdbc:
       # Flyway creates the tables.
@@ -38,6 +42,8 @@ server:
   tomcat:
     # After refusing a request, keep reading this much of it, so that the client gets the answer rather than a reset.
     max-swallow-size: 10MB
+    # Tomcat reads a form POST itself, such as when a filter asks for a parameter, so it needs its own limit.
+    max-http-form-post-size: 64KB
   error:
     include-stacktrace: never
     include-message: never
