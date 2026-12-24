@@ -7,6 +7,14 @@ spring:
     password: ${DATABASE_PASSWORD:}
     hikari:
       connection-timeout: 5000 # milliseconds
+      data-source-properties:
+        # PostgreSQL error detail repeats the offending row, which can hold an email address.
+        logServerErrorDetail: false
+  jpa:
+    # Flyway owns the schema. Hibernate only checks that the entities match it.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
   jackson:
     deserialization:
       fail-on-unknown-properties: true
