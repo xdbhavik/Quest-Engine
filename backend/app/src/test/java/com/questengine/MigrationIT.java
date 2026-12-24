@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.stream.Stream;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
@@ -45,6 +49,33 @@ class MigrationIT {
         Flyway current = flyway("classpath:db/migration");
         current.migrate();
         assertThat(current.info().pending()).isEmpty();
+    }
+
+    @Test
+    void upgradesADatabaseThatAlreadyHasAccounts() throws SQLException {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .target("4")
+                .load()
+                .migrate();
+        execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
+                + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60)");
+
+        Flyway current = flyway("classpath:db/migration");
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        assertThat(current.info().pending()).isEmpty();
+
+        // The account is still there, and can own a roadmap.
+        assertThat(execute("INSERT INTO roadmaps (owner_id, title) SELECT id, 't' FROM users")).isEqualTo(1);
+    }
+
+    private int execute(String sql) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                Statement statement = connection.createStatement()) {
+            return statement.executeUpdate(sql);
+        }
     }
 
     private Flyway flyway(String location) {
