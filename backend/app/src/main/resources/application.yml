@@ -15,6 +15,10 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  session:
+    jdbc:
+      # Flyway creates the tables.
+      initialize-schema: never
   jackson:
     deserialization:
       fail-on-unknown-properties: true
@@ -25,6 +29,17 @@ server:
   error:
     include-stacktrace: never
     include-message: never
+  servlet:
+    session:
+      # PLACEHOLDERS: neither plan gives session lifetimes. Idle time on the server, and the longest a browser keeps
+      # the cookie.
+      timeout: 7d
+      cookie:
+        max-age: 30d
+        http-only: true
+        same-site: lax
+        # Only local development, over plain HTTP, turns this off.
+        secure: true
 
 # Actuator stays on its own port, which must not be reachable from the internet.
 management:
