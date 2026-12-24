@@ -17,10 +17,12 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -141,6 +143,37 @@ class AuthIT {
         JsonNode error = assertError(new ApiClient(port).post("/api/auth/register", body), 400, "VALIDATION_FAILED");
 
         assertThat(error.at("/details/fields").findValuesAsText("field")).containsOnly(field);
+        assertThat(userCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "register|email|123456789012",
+            "register|username|12345",
+            "register|username|true",
+            "register|password|123456789012",
+            "register|password|true",
+            "register|password|123456789012.5",
+            "register|timezone|1",
+            "login|email|true",
+            "login|password|123456789012",
+            "login|password|false",
+            "login|password|1.5",
+    })
+    void aNumberOrBooleanWhereTextBelongsIsRefused(String endpoint, String field, String value) throws Exception {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("email", "\"ann@example.com\"");
+        fields.put("password", "\"" + PASSWORD + "\"");
+        if (endpoint.equals("register")) {
+            fields.put("username", "\"ann\"");
+        }
+        fields.put(field, value);
+        String body = fields.entrySet().stream()
+                .map(entry -> "\"" + entry.getKey() + "\":" + entry.getValue())
+                .collect(Collectors.joining(",", "{", "}"));
+
+        assertError(new ApiClient(port).post("/api/auth/" + endpoint, body), 400, "MALFORMED_JSON");
+
         assertThat(userCount()).isZero();
     }
 
