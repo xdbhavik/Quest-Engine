@@ -12,8 +12,9 @@ echo "ok: graph-core passes as it is"
 
 for dep in org.springframework:spring-context:6.2.0 jakarta.persistence:jakarta.persistence-api:3.1.0; do
   IFS=: read -r group artifact version <<<"$dep"
-  xml="<dependencies><dependency><groupId>$group</groupId><artifactId>$artifact</artifactId><version>$version</version></dependency></dependencies>"
-  sed "s#<build>#$xml<build>#" graph-core/pom.xml > "$work/pom.xml"
+  xml="<dependency><groupId>$group</groupId><artifactId>$artifact</artifactId><version>$version</version></dependency>"
+  # A POM may have only one <dependencies> block, so add to the one that is there.
+  sed "s#<dependencies>#<dependencies>$xml#" graph-core/pom.xml > "$work/pom.xml"
   if output=$("$mvn_cmd" -B -f "$work/pom.xml" validate 2>&1); then
     echo "FAILED: the build accepted $dep" >&2; exit 1
   fi
