@@ -29,6 +29,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+    private static final int MAX_FIELD_ERRORS = 100;
 
     @ExceptionHandler
     ResponseEntity<Object> handleApi(ApiException ex) {
@@ -116,8 +117,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(status).headers(headers).contentType(MediaType.APPLICATION_JSON).body(error);
     }
 
+    /** A large body can be wrong in thousands of places, so only the first are listed. */
     private static ApiError validationError(List<Map<String, String>> fields) {
-        return new ApiError("VALIDATION_FAILED", "Some fields are not valid.", Map.of("fields", fields));
+        return new ApiError("VALIDATION_FAILED", "Some fields are not valid.",
+                Map.of("fields", fields.subList(0, Math.min(fields.size(), MAX_FIELD_ERRORS))));
     }
 
     private static Map<String, String> fieldError(String field, String message) {

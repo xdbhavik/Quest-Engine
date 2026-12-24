@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -18,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 class RoadmapController {
 
     private final RoadmapService roadmaps;
+    private final DraftService drafts;
 
-    RoadmapController(RoadmapService roadmaps) {
+    RoadmapController(RoadmapService roadmaps, DraftService drafts) {
         this.roadmaps = roadmaps;
+        this.drafts = drafts;
     }
 
     @PostMapping
@@ -37,6 +40,11 @@ class RoadmapController {
     @PatchMapping("/{id}")
     RoadmapSummary update(@PathVariable UUID id, @Valid @RequestBody UpdateRoadmapRequest body) {
         return roadmaps.update(id, body);
+    }
+
+    @PutMapping("/{id}/draft")
+    DraftResponse saveDraft(@PathVariable UUID id, @Valid @RequestBody DraftRequest body) {
+        return drafts.save(id, body);
     }
 
     @DeleteMapping("/{id}")

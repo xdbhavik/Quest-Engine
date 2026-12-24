@@ -35,15 +35,16 @@ class BodySizeIT extends RoadmapApiTest {
         assertThat(count("roadmaps")).isEqualTo(1);
     }
 
-    @Test
-    void aDraftGetsMoreRoom() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aDraftGetsMoreRoom(boolean chunked) throws Exception {
         ApiClient ann = signIn("ann");
         String path = "/api/roadmaps/" + UUID.randomUUID() + "/draft";
         String draft = "{\"baseVersionId\":null,\"nodes\":[],\"edges\":[]";
 
         // Within the limit the request is read and answered, here with 404 as there is no such roadmap.
-        assertError(send(ann, "PUT", path, padded(draft, DRAFT_LIMIT), false), 404, "NOT_FOUND");
-        assertError(send(ann, "PUT", path, padded(draft, DRAFT_LIMIT + 1), false), 413, "PAYLOAD_TOO_LARGE");
+        assertError(send(ann, "PUT", path, padded(draft, DRAFT_LIMIT), chunked), 404, "NOT_FOUND");
+        assertError(send(ann, "PUT", path, padded(draft, DRAFT_LIMIT + 1), chunked), 413, "PAYLOAD_TOO_LARGE");
     }
 
     @ParameterizedTest
