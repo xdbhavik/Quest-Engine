@@ -8,8 +8,8 @@ yet known. Later commits are local only. Statements below that nothing is pushed
 
 ## Handoff (2026-12-24): start here
 
-**Package 1.4 is done locally.** 1.5 is paused by the user: its prompt (`prompts/1.5.md`) is saved, there is no plan
-and no code. Wait for the user before planning it. Read this file, `design/README.md` and
+**Package 1.4 is done locally.** 1.5 is in planning (resumed by the user): the prompt is `prompts/1.5.md`. No code
+until the user approves the plan. Read this file, `design/README.md` and
 `../README.md`.
 
 ### Where things stand
