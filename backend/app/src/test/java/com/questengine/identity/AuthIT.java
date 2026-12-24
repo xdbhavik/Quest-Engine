@@ -4,6 +4,7 @@ import static com.questengine.ApiClient.CSRF_COOKIE;
 import static com.questengine.ApiClient.SESSION;
 import static com.questengine.ApiClient.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
@@ -15,6 +16,7 @@ import com.questengine.ApiClient;
 import com.questengine.PostgresContainer;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -46,6 +48,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class AuthIT {
 
     private static final String PASSWORD = "correct horse battery";
+    private static final String SLOW_TO_LOWERCASE = "a" + "'\u03a3".repeat(21_700);
 
     @LocalServerPort
     private int port;
@@ -174,6 +177,57 @@ class AuthIT {
 
         assertError(new ApiClient(port).post("/api/auth/" + endpoint, body), 400, "MALFORMED_JSON");
 
+        assertThat(userCount()).isZero();
+    }
+
+    /**
+     * Lowercasing this takes quadratic time, many seconds, and nobody has to be signed in to send it. The app lowercases
+     * emails and usernames, and Spring lowercases exception messages, which quote any rejected value.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "register, email",
+            "register, username",
+            "register, password",
+            "login, email",
+            "login, password",
+    })
+    void manyCapitalSigmasAreRefusedQuickly(String endpoint, String field) throws Exception {
+        Map<String, Object> body = endpoint.equals("register")
+                ? registration("ann@example.com", "ann")
+                : new HashMap<>(Map.of("email", "ann@example.com", "password", PASSWORD));
+        body.put(field, SLOW_TO_LOWERCASE);
+        ApiClient client = new ApiClient(port);
+
+        HttpResponse<String> response = assertTimeout(Duration.ofSeconds(5),
+                () -> client.post("/api/auth/" + endpoint, body));
+
+        assertError(response, 400, "VALIDATION_FAILED");
+        assertThat(userCount()).isZero();
+    }
+
+    /** An unknown field's name is quoted in the exception message too. */
+    @Test
+    void manyCapitalSigmasInAFieldNameAreRefusedQuickly() throws Exception {
+        Map<String, Object> body = registration("ann@example.com", "ann");
+        body.put(SLOW_TO_LOWERCASE, "x");
+        ApiClient client = new ApiClient(port);
+
+        HttpResponse<String> response = assertTimeout(Duration.ofSeconds(5),
+                () -> client.post("/api/auth/register", body));
+
+        assertError(response, 400, "MALFORMED_JSON");
+        assertThat(userCount()).isZero();
+    }
+
+    /** Hibernate's own email check fails with an exception on this domain, which was a 500. */
+    @Test
+    void aDomainTooOddToConvertIsRefused() throws Exception {
+        Map<String, Object> body = registration("a@a" + "\u0301".repeat(2000), "ann");
+
+        JsonNode error = assertError(new ApiClient(port).post("/api/auth/register", body), 400, "VALIDATION_FAILED");
+
+        assertThat(error.at("/details/fields").findValuesAsText("field")).containsOnly("email");
         assertThat(userCount()).isZero();
     }
 
