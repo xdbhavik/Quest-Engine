@@ -32,7 +32,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** The limits in application.yml: 10 a minute for each address and 5 for each user. */
+/**
+ * The limits in application.yml, each a minute: 10 for each address, 5 for one email from one address, and 50 for one
+ * email from all addresses.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
 @Import(PostgresContainer.class)
 class RateLimitIT {
@@ -75,31 +78,53 @@ class RateLimitIT {
     }
 
     @Test
-    void oneUserIsLimitedAcrossManyAddresses() throws Exception {
+    void oneAddressHammeringAnEmailDoesNotLockItsOwnerOut() throws Exception {
         register("ann@example.com", "203.0.113.100");
-        for (int i = 1; i < 5; i++) {
-            assertThat(login("ann@example.com", "203.0.113." + i).statusCode()).isEqualTo(401);
+        for (int i = 0; i < 5; i++) {
+            assertThat(login("ann@example.com", "203.0.113.66").statusCode()).isEqualTo(401);
+        }
+        assertError(login(" ANN@example.com ", "203.0.113.66"), 429, "TOO_MANY_REQUESTS");
+        // Even the right password waits, or a guesser would learn when it had found it.
+        assertError(signInAs("ann@example.com", "203.0.113.66"), 429, "TOO_MANY_REQUESTS");
+
+        assertThat(signInAs("ann@example.com", "203.0.113.7").statusCode()).isEqualTo(200);
+        assertThat(login("bob@example.com", "203.0.113.66").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void oneEmailIsStillLimitedAcrossManyAddresses() throws Exception {
+        register("ann@example.com", "203.0.113.100");
+        // With the registration, this makes 50 for the email, at most 5 from each address.
+        for (int i = 0; i < 49; i++) {
+            assertThat(login("ann@example.com", "203.0.113." + (1 + i / 5)).statusCode()).isEqualTo(401);
         }
 
-        assertError(login(" ANN@example.com ", "203.0.113.50"), 429, "TOO_MANY_REQUESTS");
-        // Even the right password waits, or a guesser would learn when it had found it.
-        assertError(post("/api/auth/login", Map.of("email", "ann@example.com", "password", PASSWORD),
-                "203.0.113.51"), 429, "TOO_MANY_REQUESTS");
-        assertThat(login("bob@example.com", "203.0.113.50").statusCode()).isEqualTo(401);
+        assertError(login("ann@example.com", "203.0.113.200"), 429, "TOO_MANY_REQUESTS");
+        assertThat(login("bob@example.com", "203.0.113.200").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void aRefusedRequestDoesNotCountAgainstLaterLimits() throws Exception {
+        for (int i = 0; i < 15; i++) {
+            login("ann@example.com", "203.0.113.1");
+        }
+
+        assertThat(counted("auth:ip:")).isEqualTo(15);
+        // Only the ten the address limit let through, and of those only the five this limit let through.
+        assertThat(counted("auth:user-ip:")).isEqualTo(10);
+        assertThat(counted("auth:user:")).isEqualTo(5);
     }
 
     @Test
     void anUnknownEmailIsLimitedLikeAKnownOne() throws Exception {
         register("ann@example.com", "203.0.113.100");
-        for (int i = 0; i < 4; i++) {
-            login("ann@example.com", "203.0.113.1");
-        }
         for (int i = 0; i < 5; i++) {
+            login("ann@example.com", "203.0.113.1");
             login("nobody@example.com", "203.0.113.2");
         }
 
-        JsonNode known = assertError(login("ann@example.com", "203.0.113.3"), 429, "TOO_MANY_REQUESTS");
-        JsonNode unknown = assertError(login("nobody@example.com", "203.0.113.4"), 429, "TOO_MANY_REQUESTS");
+        JsonNode known = assertError(login("ann@example.com", "203.0.113.1"), 429, "TOO_MANY_REQUESTS");
+        JsonNode unknown = assertError(login("nobody@example.com", "203.0.113.2"), 429, "TOO_MANY_REQUESTS");
 
         assertThat(unknown.get("message")).isEqualTo(known.get("message"));
     }
@@ -151,7 +176,7 @@ class RateLimitIT {
         for (int i = 0; i < 5; i++) {
             check("203.0.113.1", "ann");
         }
-        String end = "SELECT max(window_ends_at)::text FROM rate_limit_counters WHERE bucket LIKE 'auth:user:%'";
+        String end = "SELECT max(window_ends_at)::text FROM rate_limit_counters WHERE bucket LIKE 'auth:user-ip:%'";
         String before = jdbc.sql(end).query(String.class).single();
 
         assertThat(allowed("203.0.113.1", "ann")).isFalse();
@@ -196,7 +221,7 @@ class RateLimitIT {
         login("ann@example.com", "203.0.113.1");
 
         assertThat(jdbc.sql("SELECT bucket FROM rate_limit_counters").query(String.class).list())
-                .hasSize(2)
+                .hasSize(3)
                 .allSatisfy(bucket -> assertThat(bucket).doesNotContain("ann@"));
     }
 
@@ -247,7 +272,8 @@ class RateLimitIT {
     }
 
     private void check(String address, String user) {
-        limiter.check("auth", properties.rateLimits().auth(), address, user);
+        limiter.checkClaimed("auth", properties.rateLimits().auth(), properties.rateLimits().authPerEmail(), address,
+                user);
     }
 
     private boolean allowed(String address, String user) {
@@ -257,6 +283,15 @@ class RateLimitIT {
         } catch (ApiException ex) {
             return false;
         }
+    }
+
+    private int counted(String prefix) {
+        return jdbc.sql("SELECT requests FROM rate_limit_counters WHERE bucket LIKE ?").param(prefix + "%")
+                .query(Integer.class).single();
+    }
+
+    private HttpResponse<String> signInAs(String email, String forwardedFor) throws Exception {
+        return post("/api/auth/login", Map.of("email", email, "password", PASSWORD), forwardedFor);
     }
 
     private void register(String email, String address) throws Exception {

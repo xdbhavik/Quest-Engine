@@ -61,22 +61,46 @@ public class RateLimiter {
     }
 
     /**
-     * Counts one request against the client address and then against the user, and refuses it with 429 once either
-     * limit is passed. A request refused for its address is not counted against the user.
+     * Counts one request against the client address and then against a user who has proved who they are, and refuses it
+     * with 429 once either limit is passed. A request refused for its address is not counted against the user.
      *
      * <p>Counting commits in its own transaction. A caller that is already in a transaction therefore needs a second
      * connection from the pool while this runs.
      *
-     * @param group         the endpoint group, such as {@code auth}
+     * @param group         the endpoint group, such as {@code logout}
      * @param clientAddress the address of the caller, as the trusted proxy reports it
-     * @param userKey       who the request is about, such as a user ID or a submitted email. Only its hash is stored.
+     * @param userKey       who the request is from, such as a user ID. Only its hash is stored.
      */
     public void check(String group, Policy policy, String clientAddress, String userKey) {
+        countAddress(group, policy, clientAddress);
+        count(group + ":user:" + sha256(userKey), policy.perUser());
+    }
+
+    /**
+     * For a request that names a user without proving it, such as sign-in. Anyone can send one in someone else's name,
+     * so the policy's per-user limit counts the name together with the client address, and a stranger cannot use it up
+     * for the real user. A looser limit counts the name from all addresses. A request refused by one limit is not
+     * counted against the ones after it.
+     *
+     * <p>Needs a second pool connection inside a transaction, as {@link #check} does.
+     *
+     * @param perNameAnywhere the limit on the name alone
+     * @param name            the submitted name, such as an email. Only its hash is stored.
+     */
+    public void checkClaimed(String group, Policy policy, Limit perNameAnywhere, String clientAddress, String name) {
+        String address = countAddress(group, policy, clientAddress);
+        count(group + ":user-ip:" + sha256(name + "\n" + address), policy.perUser());
+        count(group + ":user:" + sha256(name), perNameAnywhere);
+    }
+
+    /** Returns the key the address was counted under. */
+    private String countAddress(String group, Policy policy, String clientAddress) {
         if (checks.incrementAndGet() % CLEANUP_EVERY == 0) {
             removeExpired();
         }
-        count(group + ":ip:" + addressKey(clientAddress), policy.perIp());
-        count(group + ":user:" + sha256(userKey), policy.perUser());
+        String address = addressKey(clientAddress);
+        count(group + ":ip:" + address, policy.perIp());
+        return address;
     }
 
     /**

@@ -26,9 +26,14 @@ public record QuestEngineProperties(
     public record DailyBudget(@Min(1) @Max(1440) int defaultMinutes) {
     }
 
-    /** One policy for each endpoint group the project plan names in section 10. */
+    /**
+     * One policy for each endpoint group the project plan names in section 10. In the auth policy, the per-user limit of
+     * sign-in and registration counts one email from one client address, and {@code authPerEmail} counts that email
+     * from all addresses together.
+     */
     public record RateLimits(
             @NotNull @Valid Policy auth,
+            @NotNull @Valid Limit authPerEmail,
             @NotNull @Valid Policy generation,
             @NotNull @Valid Policy fork,
             @NotNull @Valid Policy export) {

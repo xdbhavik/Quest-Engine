@@ -15,10 +15,13 @@ user_id=""
 
 psql_db() { docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -qAt'; }
 sha256() { printf '%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1; }
-ip_buckets() { echo "SELECT bucket FROM rate_limit_counters WHERE bucket LIKE 'auth:ip:%';" | psql_db; }
+# Buckets whose names depend on the client address.
+address_buckets() {
+  echo "SELECT bucket FROM rate_limit_counters WHERE bucket LIKE 'auth:ip:%' OR bucket LIKE 'auth:user-ip:%';" | psql_db
+}
 
-# Address buckets that existed before this run belong to someone else and are left alone.
-before=$(ip_buckets)
+# Those that existed before this run belong to someone else and are left alone.
+before=$(address_buckets)
 user_keys=("$email")
 
 cleanup() {
@@ -29,7 +32,7 @@ cleanup() {
     for key in "${user_keys[@]}"; do
       echo "DELETE FROM rate_limit_counters WHERE bucket = 'auth:user:$(sha256 "$key")';"
     done
-    for bucket in $(ip_buckets); do
+    for bucket in $(address_buckets); do
       grep -qxF "$bucket" <<<"$before" || echo "DELETE FROM rate_limit_counters WHERE bucket = '$bucket';"
     done
   } | psql_db || echo "Could not remove the test rows of $username." >&2

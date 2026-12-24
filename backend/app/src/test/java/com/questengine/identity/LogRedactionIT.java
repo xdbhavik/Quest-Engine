@@ -22,7 +22,8 @@ import org.springframework.context.annotation.Import;
 /** Nothing secret or personal reaches the logs, on the paths that succeed or the ones that fail. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"management.server.port=0",
         "quest-engine.rate-limits.auth.per-ip.requests=10000",
-        "quest-engine.rate-limits.auth.per-user.requests=10000"})
+        "quest-engine.rate-limits.auth.per-user.requests=10000",
+        "quest-engine.rate-limits.auth-per-email.requests=10000"})
 @Import(PostgresContainer.class)
 @ExtendWith(OutputCaptureExtension.class)
 class LogRedactionIT {

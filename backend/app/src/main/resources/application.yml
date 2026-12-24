@@ -87,6 +87,8 @@ quest-engine:
     auth:
       per-ip: { requests: 10, window: 1m }
       per-user: { requests: 5, window: 1m }
+    # PLACEHOLDER: sign-in and registration for one email, from all addresses together.
+    auth-per-email: { requests: 50, window: 1m }
     generation:
       per-ip: { requests: 5, window: 1h }
       per-user: { requests: 5, window: 1h }

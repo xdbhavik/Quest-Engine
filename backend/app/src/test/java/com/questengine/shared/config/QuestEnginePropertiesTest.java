@@ -29,6 +29,8 @@ class QuestEnginePropertiesTest {
             assertThat(properties.graph().maxEdges()).isEqualTo(1000);
             assertThat(properties.dailyBudget().defaultMinutes()).isPositive();
             assertThat(properties.rateLimits().auth().perIp().window()).isEqualTo(Duration.ofMinutes(1));
+            assertThat(properties.rateLimits().authPerEmail().requests())
+                    .isGreaterThan(properties.rateLimits().auth().perUser().requests());
         });
     }
 
@@ -45,6 +47,8 @@ class QuestEnginePropertiesTest {
             "daily-budget.default-minutes, 0, dailyBudget.defaultMinutes",
             "daily-budget.default-minutes, 1441, dailyBudget.defaultMinutes",
             "rate-limits.auth.per-ip.requests, 0, rateLimits.auth.perIp.requests",
+            "rate-limits.auth-per-email.requests, 0, rateLimits.authPerEmail.requests",
+            "rate-limits.auth-per-email.window, 0s, rateLimits.authPerEmail.window",
             "rate-limits.export.per-user.window, 0s, rateLimits.export.perUser.window",
     })
     void invalidValuesStopStartup(String key, String value, String field) {

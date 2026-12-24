@@ -53,7 +53,9 @@ For frontend work with live reload, start the stack, then run `npm run dev` in `
   cookie, and login and logout replace it.
 - Sessions are stored in PostgreSQL. The session cookie is Secure unless `SERVER_SERVLET_SESSION_COOKIE_SECURE=false`,
   which only `docker-compose.yml` sets, for local HTTP.
-- The auth endpoints share the `quest-engine.rate-limits.auth` limits, per client address and per user.
+- The auth endpoints are limited by `quest-engine.rate-limits`. Sign-in and registration count the client address
+  (`auth.per-ip`), then the email from that address (`auth.per-user`), then the email from all addresses
+  (`auth-per-email`), so one address cannot lock a user out on its own.
 
 ## Layout
 

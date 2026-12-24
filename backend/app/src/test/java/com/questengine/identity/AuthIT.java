@@ -38,7 +38,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 // Rate limits are raised out of the way here. RateLimitIT covers them.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"management.server.port=0",
         "quest-engine.rate-limits.auth.per-ip.requests=10000",
-        "quest-engine.rate-limits.auth.per-user.requests=10000"})
+        "quest-engine.rate-limits.auth.per-user.requests=10000",
+        "quest-engine.rate-limits.auth-per-email.requests=10000"})
 @Import(PostgresContainer.class)
 class AuthIT {
 
