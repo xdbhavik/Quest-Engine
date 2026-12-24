@@ -1,6 +1,7 @@
 package com.questengine.blueprint;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
@@ -15,7 +16,8 @@ import java.util.function.Function;
 
 /**
  * A whole graph to save as the next version. Text is cleaned as it is read, so the rules apply to what will be stored.
- * The node and edge limits are not here: the graph core checks them.
+ * The node and edge limits are not rules here: the graph core checks them. Every list is cut short while it is read,
+ * by {@link BoundedListDeserializer}, so the rules run over a bounded number of elements.
  *
  * <p>The caps on checklist items and resources are PLACEHOLDERS: neither plan gives them.
  *
@@ -23,7 +25,9 @@ import java.util.function.Function;
  */
 record DraftRequest(
         UUID baseVersionId,
+        @JsonDeserialize(using = BoundedListDeserializer.Nodes.class)
         @NotNull List<@NotNull @Valid NodeInput> nodes,
+        @JsonDeserialize(using = BoundedListDeserializer.Edges.class)
         @NotNull List<@NotNull @Valid EdgeInput> edges) {
 
     static final int MAX_ITEMS_PER_NODE = 20;
@@ -65,7 +69,9 @@ record DraftRequest(
             @NotNull Boolean requiredGoal,
             @Size(max = 32) String prerequisiteMode,
             @Valid Position position,
+            @JsonDeserialize(using = BoundedListDeserializer.Checklist.class)
             @NotNull @Size(max = MAX_ITEMS_PER_NODE) List<@NotNull @Valid ChecklistInput> checklist,
+            @JsonDeserialize(using = BoundedListDeserializer.Resources.class)
             @NotNull @Size(max = MAX_RESOURCES_PER_NODE) List<@NotNull @Valid ResourceInput> resources) {
 
         NodeInput {
