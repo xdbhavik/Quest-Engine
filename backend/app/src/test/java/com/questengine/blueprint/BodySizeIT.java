@@ -83,17 +83,40 @@ class BodySizeIT extends RoadmapApiTest {
         assertError(send(ann, "POST", "/api/roadmaps", title(8 * 1024 * 1024), false), 413, "PAYLOAD_TOO_LARGE");
     }
 
-    /** Spring reads a form body in a filter of its own, before any controller. */
+    /** Nothing reads a form body, so one of undeclared length is refused for its type, and a declared one by size. */
     @Test
-    void aFormBodyOfUndeclaredLengthIsLimitedToo() throws Exception {
+    void aFormBodyOverTheLimitChangesNothing() throws Exception {
         ApiClient ann = signIn("ann");
+        String id = create(ann);
         Map<String, String> headers = new HashMap<>(ann.csrfHeaders());
         headers.put("Content-Type", "application/x-www-form-urlencoded");
+        String form = "title=" + "a".repeat(DEFAULT_LIMIT);
 
-        HttpResponse<String> response = ann.send("PATCH", "/api/roadmaps/" + UUID.randomUUID(),
-                chunked("title=" + "a".repeat(DEFAULT_LIMIT)), headers);
+        assertError(ann.send("PATCH", "/api/roadmaps/" + id, chunked(form), headers), 415, "UNSUPPORTED_MEDIA_TYPE");
+        assertError(ann.send("PATCH", "/api/roadmaps/" + id, form, headers), 413, "PAYLOAD_TOO_LARGE");
+        assertThat(roadmapRow(id)).containsEntry("title", "Learn C++");
+    }
 
-        assertError(response, 413, "PAYLOAD_TOO_LARGE");
+    @ParameterizedTest
+    @ValueSource(strings = {"application/x-www-form-urlencoded", "text/plain", "application/octet-stream", "nonsense"})
+    void onlyAJsonDraftGetsMoreRoom(String contentType) throws Exception {
+        ApiClient ann = signIn("ann");
+        Map<String, String> headers = new HashMap<>(ann.csrfHeaders());
+        headers.put("Content-Type", contentType);
+
+        assertError(ann.send("PUT", "/api/roadmaps/" + UUID.randomUUID() + "/draft", title(DEFAULT_LIMIT + 1),
+                headers), 413, "PAYLOAD_TOO_LARGE");
+    }
+
+    @Test
+    void aJsonContentTypeMayCarryParameters() throws Exception {
+        ApiClient ann = signIn("ann");
+        Map<String, String> headers = new HashMap<>(ann.csrfHeaders());
+        headers.put("Content-Type", "Application/JSON;charset=UTF-8");
+
+        assertError(ann.send("PUT", "/api/roadmaps/" + UUID.randomUUID() + "/draft",
+                padded("{\"baseVersionId\":null,\"nodes\":[],\"edges\":[]", DRAFT_LIMIT), headers), 404,
+                "NOT_FOUND");
     }
 
     /** Tomcat reads a form POST itself, so its own limit has to hold where the counted stream is not used. */

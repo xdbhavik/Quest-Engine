@@ -17,12 +17,14 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Limits the size of a request body. Saving a draft sends a whole graph and gets more room than everything else. nginx
- * sets the same limits; these hold when the backend is reached without it.
+ * Limits the size of a request body. Saving a draft sends a whole graph, as JSON, and gets more room than everything
+ * else; any other content type on that route gets the default. nginx sets the same limits by path; these hold when the
+ * backend is reached without it.
  *
  * <p>Registered by {@link BodySizeConfig}, which keeps it out of the web test slice, where the settings are not loaded.
  */
@@ -64,7 +66,20 @@ class BodySizeFilter extends OncePerRequestFilter {
 
     private long limit(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return "PUT".equals(request.getMethod()) && DRAFT.matcher(path).matches() ? draftLimit : defaultLimit;
+        boolean savesDraft = "PUT".equals(request.getMethod()) && DRAFT.matcher(path).matches()
+                && isJson(request.getContentType());
+        return savesDraft ? draftLimit : defaultLimit;
+    }
+
+    private static boolean isJson(String contentType) {
+        if (contentType == null) {
+            return false;
+        }
+        try {
+            return MediaType.APPLICATION_JSON.equalsTypeAndSubtype(MediaType.parseMediaType(contentType));
+        } catch (InvalidMediaTypeException ex) {
+            return false;
+        }
     }
 
     private void refuse(HttpServletResponse response) throws IOException {
