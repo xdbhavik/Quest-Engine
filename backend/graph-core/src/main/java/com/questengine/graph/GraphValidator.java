@@ -30,6 +30,7 @@ public final class GraphValidator {
         checkGoals(graph, adjacency, failures);
         checkEdges(graph, adjacency, failures);
         checkNodeKeys(graph, failures);
+        checkModes(graph, failures);
         checkLimits(graph, limits, failures);
         failures.sort(ORDER);
 
@@ -119,6 +120,20 @@ public final class GraphValidator {
         if (!repeated.isEmpty()) {
             failures.add(new GraphFailure(GraphFailureCode.DUPLICATE_NODE_KEY, List.copyOf(repeated),
                     "More than one node uses the same key."));
+        }
+    }
+
+    /** Project plan section 6.2: every prerequisite is mandatory in v1. */
+    private static void checkModes(SkillGraph graph, List<GraphFailure> failures) {
+        Set<String> unsupported = new TreeSet<>();
+        for (GraphNode node : graph.nodes()) {
+            if (!GraphNode.ALL.equals(node.prerequisiteMode())) {
+                unsupported.add(node.key());
+            }
+        }
+        if (!unsupported.isEmpty()) {
+            failures.add(new GraphFailure(GraphFailureCode.UNSUPPORTED_PREREQUISITE_MODE, List.copyOf(unsupported),
+                    "Every prerequisite is required. Alternative prerequisites are not supported."));
         }
     }
 

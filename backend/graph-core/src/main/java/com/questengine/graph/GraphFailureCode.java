@@ -13,6 +13,8 @@ public enum GraphFailureCode {
     DUPLICATE_EDGE,
     SELF_EDGE,
     DUPLICATE_NODE_KEY,
+    /** A node asks for anything other than all of its prerequisites. */
+    UNSUPPORTED_PREREQUISITE_MODE,
     TOO_MANY_NODES,
     TOO_MANY_EDGES
 }
