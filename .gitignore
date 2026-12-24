@@ -1,0 +1,10 @@
+.env
+target/
+node_modules/
+dist/
+backups/
+*.tsbuildinfo
+.idea/
+.vscode/
+*.iml
+*.log
