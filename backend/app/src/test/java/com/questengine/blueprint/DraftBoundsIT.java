@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.questengine.ApiClient;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.stream.Collectors;
@@ -96,6 +97,25 @@ class DraftBoundsIT extends RoadmapApiTest {
             "{\"nodes\":[{},{},"})
     void aListOfTheWrongShapeIsMalformed(String body) throws Exception {
         refused(body, 400, "MALFORMED_JSON");
+    }
+
+    /** Sorting this many combining marks for NFC would take many minutes. */
+    @ParameterizedTest
+    @ValueSource(strings = {"title", "description"})
+    void aHugeRunOfCombiningMarksIsRefusedQuickly(String field) throws Exception {
+        String shape = "{\"nodes\":[" + NODE.formatted(0, "", "") + "],\"edges\":[]}";
+        String open = field.equals("title") ? "\"title\":\"" : "\"description\":\"";
+        shape = field.equals("title")
+                ? shape.replace(open + "t\"", open + "a#\"")
+                : shape.replace("\"tier\"", open + "a#\",\"tier\"");
+        // Each mark is two bytes, so the body comes just under the limit.
+        int marks = (DRAFT_LIMIT - shape.length()) / 4;
+        String body = shape.replace("#", "\u0301".repeat(marks) + "\u0316".repeat(marks));
+        assertThat(body.getBytes(StandardCharsets.UTF_8).length).isBetween(DRAFT_LIMIT - 8, DRAFT_LIMIT);
+
+        JsonNode error = refused(body, 400, "VALIDATION_FAILED");
+
+        assertThat(error.at("/details/fields").findValuesAsText("field")).containsExactly("nodes[0]." + field);
     }
 
     /** Repeats the elements where {@code #} stands until the body is as large as a draft may be. */

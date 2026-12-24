@@ -30,6 +30,10 @@ record DraftRequest(
         @JsonDeserialize(using = BoundedListDeserializer.Edges.class)
         @NotNull List<@NotNull @Valid EdgeInput> edges) {
 
+    static final int MAX_TITLE = 120;
+    static final int MAX_DESCRIPTION = 2000;
+    static final int MAX_LABEL = 160;
+    static final int MAX_LANGUAGE = 35;
     static final int MAX_ITEMS_PER_NODE = 20;
     static final int MAX_RESOURCES_PER_NODE = 10;
     static final int MAX_ITEMS = 1000;
@@ -62,8 +66,8 @@ record DraftRequest(
     @JsonIgnoreProperties("xpValue")
     record NodeInput(
             @NotNull @Size(max = 64) String key,
-            @NotBlank @Size(max = 120) String title,
-            @Size(max = 2000) String description,
+            @NotBlank @Size(max = MAX_TITLE) String title,
+            @Size(max = MAX_DESCRIPTION) String description,
             @NotNull @Min(1) @Max(20) Integer tier,
             @NotNull @Min(1) @Max(10000) Integer estimatedMinutes,
             @NotNull Boolean requiredGoal,
@@ -75,8 +79,8 @@ record DraftRequest(
             @NotNull @Size(max = MAX_RESOURCES_PER_NODE) List<@NotNull @Valid ResourceInput> resources) {
 
         NodeInput {
-            title = PlainText.line(title);
-            description = PlainText.block(description);
+            title = PlainText.line(title, MAX_TITLE);
+            description = PlainText.block(description, MAX_DESCRIPTION);
             description = description == null || description.isEmpty() ? null : description;
         }
     }
@@ -84,11 +88,11 @@ record DraftRequest(
     /** @param key null for a new item, otherwise its key on the same node in the base version */
     record ChecklistInput(
             @Size(max = 64) String key,
-            @NotBlank @Size(max = 160) String label,
+            @NotBlank @Size(max = MAX_LABEL) String label,
             @NotNull @Min(1) @Max(10000) Integer estimatedMinutes) {
 
         ChecklistInput {
-            label = PlainText.line(label);
+            label = PlainText.line(label, MAX_LABEL);
         }
     }
 
@@ -96,14 +100,14 @@ record DraftRequest(
     record ResourceInput(
             @NotNull ResourceKind kind,
             @NotNull @HttpUrl String url,
-            @NotBlank @Size(max = 120) String title,
+            @NotBlank @Size(max = MAX_TITLE) String title,
             @NotNull ResourceCost cost,
-            @NotBlank @Size(max = 35) String language,
+            @NotBlank @Size(max = MAX_LANGUAGE) String language,
             ResourceLevel level) {
 
         ResourceInput {
-            title = PlainText.line(title);
-            language = PlainText.line(language);
+            title = PlainText.line(title, MAX_TITLE);
+            language = PlainText.line(language, MAX_LANGUAGE);
         }
     }
 

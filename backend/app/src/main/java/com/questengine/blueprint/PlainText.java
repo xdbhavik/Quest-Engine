@@ -9,23 +9,30 @@ import java.text.Normalizer;
  * put in NFC form and stripped of leading and trailing whitespace. Other invisible characters, such as zero-width ones
  * and direction marks, are kept. Markup is stored as written and is never rendered as HTML, so that text such as
  * {@code vector<int>} survives.
+ *
+ * <p>This runs while the body is read, before the length rules, and putting a long run of combining marks in order
+ * takes time that grows with the square of its length. So text far over the maximum of its field is not put in NFC
+ * form: it is returned as it is, still too long, for the length rule to refuse.
  */
 final class PlainText {
+
+    /** NFC makes at most this many UTF-16 units into one, so longer text cannot come within its maximum. */
+    private static final int MAX_SHRINK = 4;
 
     private PlainText() {
     }
 
     /** For a single line, such as a title. */
-    static String line(String text) {
-        return clean(text, false);
+    static String line(String text, int max) {
+        return clean(text, max, false);
     }
 
     /** For text that may run over several lines, so line breaks and tabs stay. */
-    static String block(String text) {
-        return clean(text, true);
+    static String block(String text, int max) {
+        return clean(text, max, true);
     }
 
-    private static String clean(String text, boolean keepBreaks) {
+    private static String clean(String text, int max, boolean keepBreaks) {
         if (text == null) {
             return null;
         }
@@ -34,7 +41,12 @@ final class PlainText {
         text.codePoints()
                 .filter(c -> allowed(c, keepBreaks))
                 .forEach(kept::appendCodePoint);
-        return Normalizer.normalize(kept, Normalizer.Form.NFC).strip();
+        // Stripped first as well, so that space around a text does not count towards its length.
+        String stripped = kept.toString().strip();
+        if (stripped.length() > MAX_SHRINK * max) {
+            return stripped;
+        }
+        return Normalizer.normalize(stripped, Normalizer.Form.NFC).strip();
     }
 
     private static boolean allowed(int c, boolean keepBreaks) {
