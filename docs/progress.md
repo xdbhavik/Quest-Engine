@@ -8,14 +8,16 @@ yet known. Later commits are local only. Statements below that nothing is pushed
 
 ## Handoff (2026-12-24): start here
 
-**Package 1.4 is done locally.** Next is 1.5, after the user says "continue". Read this file, `design/README.md` and
+**Package 1.4 is done locally.** 1.5 is paused by the user: its prompt (`prompts/1.5.md`) is saved, there is no plan
+and no code. Wait for the user before planning it. Read this file, `design/README.md` and
 `../README.md`.
 
 ### Where things stand
 
 - 1.1 to 1.4 are built and reviewed, and pass the local checks (sections below; `design/` describes them).
 - The last commit of code is `5376362`. Run `git log -3` for HEAD.
-- GitHub `origin/main` is at `b02f952` (1.1). Everything later is local. Nothing is deployed.
+- `main` was pushed to GitHub on 2026-12-25 at the user's request, up to this handoff. The CI result of that push has
+  not been checked. Statements elsewhere that commits are local predate it. Nothing is deployed.
 - The local Docker stack was last rebuilt at `5376362`.
 - **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
   rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
