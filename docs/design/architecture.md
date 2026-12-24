@@ -1,0 +1,88 @@
+# Architecture
+
+Covers packages 1.1 (foundations) and 1.2 (accounts). The reasons are in [decisions](README.md#decisions).
+
+## Components
+
+```
+browser ──► nginx (frontend container, 8080)
+              │  serves the React build
+              └─ /api ──► Spring Boot (backend, 8080)  ──► PostgreSQL
+                              └─ 9090: health and metrics, private
+```
+
+| Component | Responsibility |
+| --- | --- |
+| `frontend` | React and TypeScript. A placeholder page today; screens arrive in 1.11 |
+| nginx | Static files, `/api` proxy, states the client address, error envelope when the backend is down |
+| `backend/app` | Spring Boot: HTTP, security, persistence |
+| `backend/graph-core` | Plain Java graph logic. Empty until 1.3 |
+| PostgreSQL | All state: accounts, sessions, rate limit counts |
+
+The backend keeps no state in memory that another instance needs, so it can run as several instances.
+
+### Backend packages
+
+| Package | Holds now | Later |
+| --- | --- | --- |
+| `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check | |
+| `shared` | Error envelope, request ID, configuration, rate limiter, health | |
+| `blueprint`, `progress`, `gamification` | Empty | Phase 1 |
+| `planning`, `notifications` | Empty | Phase 2 |
+| `community` | Empty | Phase 4 |
+
+## How a request flows
+
+1. nginx overwrites `X-Forwarded-For` and forwards to the backend.
+2. `RequestIdFilter` assigns the request ID used on every log line and response.
+3. Spring Security loads the session from PostgreSQL. `SessionLifetimeFilter` ends one older than 30 days.
+4. A state change must carry the CSRF token. Then the route rules apply.
+5. The controller validates the body. Auth endpoints count the request against the rate limits.
+6. A service does the work in a transaction. `PATCH /me` locks the user row first.
+7. Any failure becomes `{code, message, details}`.
+
+### API
+
+| Endpoint | Access |
+| --- | --- |
+| `GET /api/health` | Public |
+| `POST /api/auth/register`, `/api/auth/login` | Public, rate limited, CSRF token needed |
+| `POST /api/auth/logout` | Signed in, rate limited |
+| `GET`, `PATCH /api/me` | Signed in |
+| `/api/admin/**` | Admin role. No endpoints yet |
+| Anything else under `/api` | Signed in |
+
+`/api/health` is public although §10 of the project plan lists public read access only for profiles and shared
+roadmaps. It returns only whether the service is up.
+
+## Data model
+
+| Table | Migration | Holds |
+| --- | --- | --- |
+| `users` | `V2` | Email, username, password hash, timezone, daily budget, streak and XP fields, role |
+| `spring_session`, `spring_session_attributes` | `V3` | Sessions, in Spring Session's own schema |
+| `rate_limit_counters` | `V4` | One row per limit bucket and window; names stored as SHA-256 |
+
+`V1` only establishes Flyway history. Streak and XP columns exist but nothing changes them until 1.9 and 2.8.
+
+## Security
+
+- **Sign-in:** bcrypt. The same answer for a wrong password and an unknown email.
+- **Sessions:** server-side, revoked at logout, 7 days idle, 30 days in total.
+- **CSRF:** cookie and header pair on every state change.
+- **Client address:** set by the proxy, never taken from the client.
+- **Rate limits:** per address, per email and address, and per email; logout separately.
+- **Ownership:** one check, the same 404 for missing and foreign items.
+- **Logs:** no passwords, hashes, emails, tokens or session IDs. PostgreSQL error detail is turned off.
+- **Input:** strict JSON, validated fields.
+
+## Configuration
+
+`application.yml` under `quest-engine` holds graph limits, the default daily budget and rate limits. Secrets come from
+environment variables. Session lifetimes are under `server.servlet.session`. Several values are placeholders.
+
+## Deployment and operations
+
+`scripts/start` builds and runs the stack locally. CI builds, tests on real PostgreSQL, proves the `graph-core` rule,
+starts the stack, checks sign-in through the proxy and tests a restore. CI has not run yet, and no staging or production
+environment exists. See [deploy](../runbooks/deploy.md) and [backup and restore](../runbooks/backup-restore.md).

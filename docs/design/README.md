@@ -1,0 +1,37 @@
+# Design documentation
+
+How Quest Engine is built and why. The two sources of truth are [the project plan](../project-plan.pdf) and
+[the implementation plan](../implementation-plan.md); these documents describe the code and never override them. Where
+the code differs from a source, the record says so and cites the section.
+
+- [Architecture](architecture.md): the system overview.
+- Runbooks: [deploy](../runbooks/deploy.md), [backup and restore](../runbooks/backup-restore.md).
+- [Progress](../progress.md): what is done, with evidence.
+
+Update these after every package: add a record for each new decision and keep the architecture matching the code. Do not
+rewrite an old record when a decision changes; add a new one and note that it replaces the old.
+
+## Decisions
+
+| Record | Title |
+| --- | --- |
+| [0001](decisions/0001-module-layout.md) | Plain Java graph core beside the Spring app |
+| [0002](decisions/0002-spring-boot-3-5.md) | Spring Boot 3.5 on Java 21 |
+| [0003](decisions/0003-error-envelope.md) | One error envelope for every API failure |
+| [0004](decisions/0004-observability.md) | JSON logs, request IDs and metrics on a private port |
+| [0005](decisions/0005-configuration.md) | Validated configuration with placeholder values |
+| [0006](decisions/0006-migrations-and-tests.md) | Flyway migrations, tested on real PostgreSQL |
+| [0007](decisions/0007-containers-and-proxy.md) | Containers, with nginx serving the app and proxying the API |
+| [0008](decisions/0008-backup-restore.md) | Restore beside the target, then swap |
+| [0009](decisions/0009-password-hashing.md) | bcrypt through a delegating encoder |
+| [0010](decisions/0010-sessions-in-postgresql.md) | Server sessions in PostgreSQL with Spring Session |
+| [0011](decisions/0011-cookie-and-csrf.md) | Session cookie with CSRF protection |
+| [0012](decisions/0012-session-lifetime.md) | Sessions end after 7 idle days or 30 days in total |
+| [0013](decisions/0013-client-ip.md) | The proxy, not the client, states the client address |
+| [0014](decisions/0014-rate-limiting.md) | Fixed-window rate limits counted in PostgreSQL |
+| [0015](decisions/0015-sign-in-limit-keys.md) | Sign-in limits per address, per email and address, and per email |
+| [0016](decisions/0016-logout-limit.md) | Logout has its own rate limit buckets |
+| [0017](decisions/0017-account-enumeration.md) | Sign-in reveals nothing; registration names a taken email |
+| [0018](decisions/0018-owner-check.md) | One owner check, with no admin bypass |
+| [0019](decisions/0019-account-data.md) | Account identifiers and stored fields |
+| [0020](decisions/0020-strict-input.md) | Strict JSON input |
