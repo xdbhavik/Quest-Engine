@@ -2,6 +2,10 @@
 
 A task is done only with evidence. "Open" lists what is still needed, and from whom.
 
+**CI, checked 2026-12-24.** `main` was pushed to GitHub up to `b02f952` (1.1). The one CI run there: `frontend` and `stack`
+passed; `backend` failed at "Prove graph-core rejects Spring and JPA" (exit 1), so its tests did not run. The cause is not
+yet known. Later commits are local only. Statements below that nothing is pushed or that CI has not run predate this check.
+
 ## 1.1 Foundations
 
 Checked on 2026-12-24 at commit `b02f952`, on Windows with local Docker. Nothing has been pushed or deployed.

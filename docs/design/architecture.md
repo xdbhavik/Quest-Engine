@@ -84,5 +84,5 @@ environment variables. Session lifetimes are under `server.servlet.session`. Sev
 ## Deployment and operations
 
 `scripts/start` builds and runs the stack locally. CI builds, tests on real PostgreSQL, proves the `graph-core` rule,
-starts the stack, checks sign-in through the proxy and tests a restore. CI has not run yet, and no staging or production
-environment exists. See [deploy](../runbooks/deploy.md) and [backup and restore](../runbooks/backup-restore.md).
+starts the stack, checks sign-in through the proxy and tests a restore. CI has run once, on the 1.1 code, and its backend job
+failed at the `graph-core` rule check. No staging or production environment exists. See [deploy](../runbooks/deploy.md) and [backup and restore](../runbooks/backup-restore.md).
