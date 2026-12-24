@@ -8,15 +8,39 @@ yet known. Later commits are local only. Statements below that nothing is pushed
 
 ## Handoff (2026-12-24): start here
 
-**Next step: build package 1.4 from the approved plan.** No 1.4 code exists yet. Read `prompts/1.4.md`,
-`prompts/1.4-plan.md` (approved), this file, `design/README.md` and `../README.md`.
+**Package 1.4 is built and reviewed, but not yet closed.** Read `prompts/1.4.md`, `prompts/1.4-plan.md` (approved),
+this file, `design/README.md` and `../README.md`.
+
+**Next steps, in order:**
+
+1. Correct the `PlainText` class comment (L2 below).
+2. `reviewer` rechecks `df75d3e`, `c99e68c` and `8fe668f`.
+3. `runner` runs every check: full `verify`, frontend, ban check, `start.ps1`, `check-auth.sh`, `check-roadmaps.sh`,
+   `restore-test.sh`, and actionlint on the changed `ci.yml`.
+4. Write the 1.4 evidence section here, design records and `architecture.md` (record 0025 still says "not yet built").
+5. Report in under 10 lines, including every phase and package from `implementation-plan.md` with done ones marked (the
+   user asked for that list).
 
 ### Where things stand
 
 - 1.1, 1.2 and 1.3 are built, reviewed and pass every local check (sections below; `design/` describes them).
-- The last commit of code is `39014a0`; commits after it are documents only. Run `git log -3` for HEAD.
-- GitHub `origin/main` is at `b02f952` (1.1). Everything later is local. Nothing is deployed.
-- The local Docker stack was last rebuilt during the 1.3 checks.
+- 1.4 code is committed, `fc05728` to `8fe668f`. Full `verify` last passed at `a495afe` (graph-core 77, app unit 133,
+  integration 268 with 1 skipped), **before the three review fixes**. After them only the targeted classes ran.
+- Review findings: H1 (a draft request could exhaust memory) fixed in `df75d3e`; `DraftBoundsIT` 14, `DraftIT` 61,
+  `DraftKeysTest` 13 passed. M1 (weak two-saves test) fixed in `c99e68c`. L1 (chunked form bypassed the size limit) fixed
+  in `8fe668f`; `BodySizeIT` 14 passed; multipart-off has no test. L2 open, comment only: `PlainText` removes control
+  characters (blocks keep LF, CR, tab), unpaired surrogates, U+202A-202E, U+2066-2069, and U+2028/2029 in single lines,
+  then applies NFC and strips. Zero-width characters and U+200E, U+200F, U+061C are kept.
+- To record in `design/`, from the builder: repeated `new:` labels give `DUPLICATE_NODE_KEY`; a save checks limits, then
+  keys, then the graph; over-limit chunked requests with no handler get 404; `fail-on-numbers-for-enums` is on;
+  `BodySizeConfig` registers the filter; `checklist` and `resources` are required lists; `prerequisiteMode` is not
+  returned; nodes are ordered by key; checklist minutes 1-10000, `language` 35, `share_token` and `theme_key` 64 (P);
+  per-node and per-version caps are constants; underscores are allowed in hosts; Tomcat `max-swallow-size` is 10MB.
+- No uncommitted files. GitHub `origin/main` is at `b02f952` (1.1). Everything later is local. Nothing is deployed.
+- The local Docker stack has V5 applied but was built before the three review fixes.
+- **Docker detection:** once, one of the two test JVMs reported "Could not find a valid Docker environment" (107 errors);
+  an unchanged rerun passed. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
+- No questions are waiting for the user.
 
 ### Process for each package
 
