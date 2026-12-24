@@ -26,6 +26,8 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
+  # Takes the client address from X-Forwarded-For, but only from a proxy on a private address.
+  forward-headers-strategy: native
   error:
     include-stacktrace: never
     include-message: never

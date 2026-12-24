@@ -30,6 +30,8 @@ services:
       DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-questengine}
       DATABASE_USERNAME: ${POSTGRES_USER:-questengine}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      # Local development is plain HTTP. Never set this on a deployed environment.
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8081}:8080"
     stop_grace_period: 40s

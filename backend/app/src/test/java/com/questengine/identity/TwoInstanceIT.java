@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.questengine.ApiClient;
 import com.questengine.PostgresContainer;
 import com.questengine.QuestEngineApplication;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -48,13 +50,33 @@ class TwoInstanceIT {
         }
     }
 
-    private static ConfigurableApplicationContext start() {
-        return SpringApplication.run(QuestEngineApplication.class,
+    @Test
+    void instancesShareOneRateLimit() throws Exception {
+        String limit = "--quest-engine.rate-limits.auth.per-ip.requests=4";
+        try (ConfigurableApplicationContext first = start(limit); ConfigurableApplicationContext other = start(limit)) {
+            Map<String, String> login = Map.of("email", "nobody@example.com", "password", "correct horse battery");
+            // A separate client address, so the other test's requests are not counted here.
+            Map<String, String> from = Map.of("X-Forwarded-For", "203.0.113.77");
+            for (ConfigurableApplicationContext instance : List.of(first, other, first, other)) {
+                assertThat(new ApiClient(port(instance)).post("/api/auth/login", login, from).statusCode())
+                        .isEqualTo(401);
+            }
+            ApiClient.assertError(new ApiClient(port(first)).post("/api/auth/login", login, from), 429,
+                    "TOO_MANY_REQUESTS");
+            ApiClient.assertError(new ApiClient(port(other)).post("/api/auth/login", login, from), 429,
+                    "TOO_MANY_REQUESTS");
+        }
+    }
+
+    private static ConfigurableApplicationContext start(String... extra) {
+        List<String> arguments = new ArrayList<>(List.of(
                 "--server.port=0",
                 "--management.server.port=0",
                 "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
                 "--spring.datasource.username=" + POSTGRES.getUsername(),
-                "--spring.datasource.password=" + POSTGRES.getPassword());
+                "--spring.datasource.password=" + POSTGRES.getPassword()));
+        arguments.addAll(List.of(extra));
+        return SpringApplication.run(QuestEngineApplication.class, arguments.toArray(String[]::new));
     }
 
     private static int port(ConfigurableApplicationContext context) {
