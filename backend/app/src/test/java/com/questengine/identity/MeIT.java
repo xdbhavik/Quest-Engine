@@ -9,6 +9,7 @@ import com.questengine.PostgresContainer;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -101,6 +102,16 @@ class MeIT {
         assertThat(row()).isEqualTo(before);
     }
 
+    @Test
+    void anExplicitNullMeansNoChange() throws Exception {
+        Map<String, Object> before = row();
+
+        HttpResponse<String> response = client.patch("/api/me", "{\"timezone\":null,\"dailyBudgetMinutes\":null}");
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(row()).isEqualTo(before);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "{\"timezone\":\"+05:30\"}",
@@ -136,6 +147,9 @@ class MeIT {
             "{\"timezone\":\"Europe/London\",\"role\":\"ADMIN\"}",
             "{\"dailyBudgetMinutes\":1.5}",
             "{\"dailyBudgetMinutes\":\"many\"}",
+            "{\"dailyBudgetMinutes\":\"30\"}",
+            "{\"dailyBudgetMinutes\":\"\"}",
+            "{\"dailyBudgetMinutes\":\"  \"}",
     })
     void otherFieldsCannotBeChanged(String body) throws Exception {
         Map<String, Object> before = row();
@@ -158,7 +172,9 @@ class MeIT {
                     throw new IllegalStateException(ex);
                 }
             });
-            waitUntilBlocked();
+            // Waiting at the locking read, not later at the write, so the change starts from the awarded row.
+            assertThat(blockedStatement()).startsWithIgnoringCase("select")
+                    .containsPattern("(?i) for (no key )?update");
             assertThat(patch).isNotDone();
             award.commit();
         }
@@ -175,11 +191,13 @@ class MeIT {
         assertError(client.patch("/api/me", "{}"), 401, "UNAUTHORIZED");
     }
 
-    private void waitUntilBlocked() throws InterruptedException {
+    /** The SQL of whatever is waiting for a lock, once something is. */
+    private String blockedStatement() throws InterruptedException {
         for (int i = 0; i < 200; i++) {
-            if (jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
-                    .query(Integer.class).single() > 0) {
-                return;
+            List<String> waiting = jdbc.sql("SELECT query FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                    .query(String.class).list();
+            if (!waiting.isEmpty()) {
+                return waiting.getFirst();
             }
             Thread.sleep(25);
         }

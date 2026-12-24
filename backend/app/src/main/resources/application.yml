@@ -20,6 +20,9 @@ spring:
       # Flyway creates the tables.
       initialize-schema: never
   jackson:
+    mapper:
+      # Otherwise "30" and "" are quietly read as numbers or nothing.
+      allow-coercion-of-scalars: false
     deserialization:
       fail-on-unknown-properties: true
       # Otherwise 1.5 would be quietly stored as 1.
