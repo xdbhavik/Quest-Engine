@@ -3,10 +3,14 @@ package com.questengine.graph;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -97,5 +101,72 @@ final class Adjacency {
             }
         }
         return order;
+    }
+
+    /**
+     * The groups of two or more nodes that can all reach each other, which are exactly the nodes on cycles. Each group
+     * is in key order, and the groups are ordered by their first key.
+     *
+     * <p>This is Tarjan's algorithm on the nodes Kahn's algorithm could not order, with an explicit stack so that a long
+     * cycle cannot overflow the thread's.
+     */
+    List<List<String>> cycles() {
+        Set<String> leftovers = new TreeSet<>(successors.keySet());
+        topologicalOrder().forEach(leftovers::remove);
+
+        List<List<String>> groups = new ArrayList<>();
+        Map<String, Integer> index = new HashMap<>();
+        Map<String, Integer> low = new HashMap<>();
+        Deque<String> open = new ArrayDeque<>();
+        Set<String> isOpen = new HashSet<>();
+        Deque<Visit> path = new ArrayDeque<>();
+        for (String root : leftovers) {
+            if (index.containsKey(root)) {
+                continue;
+            }
+            path.push(new Visit(root, successors.get(root).iterator()));
+            while (!path.isEmpty()) {
+                Visit visit = path.peek();
+                String key = visit.key();
+                if (!index.containsKey(key)) {
+                    index.put(key, index.size());
+                    low.put(key, index.get(key));
+                    open.push(key);
+                    isOpen.add(key);
+                }
+                if (visit.next().hasNext()) {
+                    String next = visit.next().next();
+                    if (!index.containsKey(next)) {
+                        // A node after a leftover one is a leftover too, so this never leaves them.
+                        path.push(new Visit(next, successors.get(next).iterator()));
+                    } else if (isOpen.contains(next)) {
+                        low.merge(key, index.get(next), Math::min);
+                    }
+                    continue;
+                }
+                path.pop();
+                if (!path.isEmpty()) {
+                    low.merge(path.peek().key(), low.get(key), Math::min);
+                }
+                if (low.get(key).equals(index.get(key))) {
+                    List<String> group = new ArrayList<>();
+                    String member;
+                    do {
+                        member = open.pop();
+                        isOpen.remove(member);
+                        group.add(member);
+                    } while (!member.equals(key));
+                    if (group.size() > 1) {
+                        Collections.sort(group);
+                        groups.add(group);
+                    }
+                }
+            }
+        }
+        groups.sort(Comparator.comparing(group -> group.get(0)));
+        return groups;
+    }
+
+    private record Visit(String key, Iterator<String> next) {
     }
 }

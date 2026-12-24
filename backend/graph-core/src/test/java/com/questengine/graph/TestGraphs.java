@@ -1,5 +1,7 @@
 package com.questengine.graph;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -64,5 +66,21 @@ final class TestGraphs {
             }
         }
         return new SkillGraph(chain.nodes(), edges);
+    }
+
+    /** The failures of a graph that must be refused. */
+    static List<GraphFailure> failures(SkillGraph graph, GraphLimits limits) {
+        ValidationResult result = GraphValidator.validate(graph, limits);
+        assertThat(result).isInstanceOf(ValidationResult.Invalid.class);
+        return ((ValidationResult.Invalid) result).failures();
+    }
+
+    static List<GraphFailure> failures(SkillGraph graph) {
+        return failures(graph, DEFAULTS);
+    }
+
+    /** The node keys of each failure with this code. */
+    static List<List<String>> keys(SkillGraph graph, GraphFailureCode code) {
+        return failures(graph).stream().filter(failure -> failure.code() == code).map(GraphFailure::nodeKeys).toList();
     }
 }
