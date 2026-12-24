@@ -81,6 +81,15 @@ class SessionLifetimeIT {
     }
 
     @Test
+    void logoutWithAnExpiredSessionIsRefusedAndDeletesIt() throws Exception {
+        at(Duration.ofDays(31));
+
+        assertError(client.post("/api/auth/logout", null), 401, "UNAUTHORIZED");
+
+        assertThat(sessionCount()).isZero();
+    }
+
+    @Test
     void aSessionWithNoSignInTimeIsRefused() throws Exception {
         assertThat(jdbc.sql("DELETE FROM spring_session_attributes WHERE attribute_name = 'loginTime'").update())
                 .isEqualTo(1);

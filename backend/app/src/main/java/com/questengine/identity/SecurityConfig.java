@@ -3,7 +3,6 @@ package com.questengine.identity;
 import jakarta.servlet.DispatcherType;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Objects;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.web.ServerProperties;
 import org.springframework.context.annotation.Bean;
@@ -32,8 +31,11 @@ class SecurityConfig {
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors, ServerProperties server,
             Clock clock) throws Exception {
         // One setting for both: how long the browser keeps the cookie is how long the session may last.
-        Duration lifetime = Objects.requireNonNull(server.getServlet().getSession().getCookie().getMaxAge(),
-                "server.servlet.session.cookie.max-age must be set");
+        Duration lifetime = server.getServlet().getSession().getCookie().getMaxAge();
+        if (lifetime == null || !lifetime.isPositive()) {
+            throw new IllegalStateException(
+                    "server.servlet.session.cookie.max-age must be set and positive, but is " + lifetime);
+        }
         // Loading the token on every request means the first GET sets the cookie, even one that is refused.
         CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
         csrfHandler.setCsrfRequestAttributeName(null);

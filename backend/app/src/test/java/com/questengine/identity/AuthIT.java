@@ -310,6 +310,7 @@ class AuthIT {
                 .update();
 
         assertError(client.post("/api/auth/logout", null), 401, "UNAUTHORIZED");
+        assertThat(jdbc.sql("SELECT count(*) FROM spring_session").query(Integer.class).single()).isZero();
     }
 
     private void register(String email, String username) throws Exception {
