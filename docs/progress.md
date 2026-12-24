@@ -29,7 +29,11 @@ yet known. Later commits are local only. Statements below that nothing is pushed
 6. Report in under 10 lines, with a task-by-task evidence table, which subagents ran and why, and the doc changes.
 7. Stop and wait for "continue".
 
-Subagents are defined in `.claude/agents/`. They do not commit progress or design files; the main session does.
+Subagents are defined in `.claude/agents/`, with their models set there; no other model (such as fable) without approval,
+and no subagent for trivial steps. The main session commits progress and design files.
+
+Never mark a task done without evidence; "Product" tasks and ones needing the user's accounts stay open until the user
+confirms. At a phase's exit gate, stop and show every gate item.
 
 ### Rules
 
