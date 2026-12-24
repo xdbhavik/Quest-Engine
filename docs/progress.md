@@ -6,6 +6,12 @@ A task is done only with evidence. "Open" lists what is still needed, and from w
 passed; `backend` failed at "Prove graph-core rejects Spring and JPA" (exit 1), so its tests did not run. The cause is not
 yet known. Later commits are local only. Statements below that nothing is pushed or that CI has not run predate this check.
 
+**Handoff, 2026-12-24.** 1.1 to 1.3 are built and checked locally (1.3 recorded at `6b0ac95`). Current step: 1.4 planning,
+from `prompts/1.4.md`; no 1.4 code until the user approves the plan. Process per package: prompt, `planner`, approval,
+`builder`, `reviewer`, `runner`, update this file and `design/`, report, wait. Push, deploy and new dependencies need the
+user's yes; `project-plan.pdf` and `implementation-plan.md` are never edited. Open from the user: the log of the failed
+GitHub CI step on `b02f952`.
+
 ## 1.1 Foundations
 
 Checked on 2026-12-24 at commit `b02f952`, on Windows with local Docker. Nothing has been pushed or deployed.
