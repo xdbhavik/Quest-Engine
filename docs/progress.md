@@ -20,45 +20,58 @@ Totals: 29 unit tests and 12 integration tests passed, 1 skipped (previous relea
 
 No task has run on staging yet, because staging does not exist. That part of the definition of done stays open for all.
 
+From 1.1: the default daily budget (60 minutes) and the other rate limits are still placeholders to confirm.
+
 ## 1.2 Accounts and sessions
 
-**Handoff, 2026-12-24.** Stopped at the user's request after commit step 1 of 8. Nothing has been pushed or deployed.
-The plan is approved and saved in `prompts/1.2-plan.md`; `prompts/1.2.md` still applies.
+Checked on 2026-12-24 at commit `1b6596a` (clean tree), on Windows with local Docker. Nothing has been pushed or deployed.
+**Overall: Partly done.** All seven tasks are done locally. CI and staging have not run, because the remote and staging do not exist yet.
 
-| Task | Status | Commit and evidence |
+| Task | Status | Commits | Evidence from this run |
+| --- | --- | --- | --- |
+| 1.2.1 Users table | Done | `6155995` | `UserSchemaIT` 15 passed |
+| 1.2.2 Register, login, logout | Done | `2f3a109`, `135a12b`, `e2ce60e` | `AuthIT` 30 passed; `LogRedactionIT` 1 passed; `BcryptLimitTest` 1 passed; `check-auth.sh` passed |
+| 1.2.3 Session required for the API, CSRF, cookie | Done | `f37883f`, `96a836b`, `1b6596a` | `SecurityIT` 15 passed; `SecureCookieIT` 1 passed; `check-auth.sh` checked HttpOnly and SameSite=Lax on the cookie |
+| 1.2.4 Sessions in PostgreSQL | Done | `7ae44a3` (tests also `2f3a109`) | `SessionStoreIT` 2 passed; `restore-test.sh` passed with `spring_session` tables present |
+| 1.2.5 GET and PATCH /me | Done | `f33282b`, `579fc0e` | `MeIT` 32 passed |
+| 1.2.6 Rate limits on auth endpoints | Done | `f980a4e`, `96a836b`, `4ab989a` | `RateLimiterTest` 9 passed; `RateLimitIT` 14 passed; `check-auth.sh` showed forged `X-Forwarded-For` headers still hit 429 |
+| 1.2.7 Owner check and admin rule | Done | `555bd47` | `OwnerCheckIT` 3 passed |
+
+Commits were checked with `git log`: all 14 hashes exist and their subjects match the task numbers above.
+
+### Checks run for package 1.2 (2026-12-24, HEAD `1b6596a`)
+
+| Check | Result | Exit |
 | --- | --- | --- |
-| 1.2.1 Users table | Built, not yet reviewed | `6155995`. `mvnw verify` passed: 29 unit tests; 28 integration tests, 1 skipped (previous release); includes `UserSchemaIT`, 15 passed |
-| 1.2.2 to 1.2.7 | Not started | None |
+| Backend `mvnw.cmd -B -ntp verify` (JDK 21) | Unit: `Tests run: 39, Failures: 0, Errors: 0, Skipped: 0`. Integration: `Tests run: 128, Failures: 0, Errors: 0, Skipped: 1` (`MigrationIT`, previous-release check). `BUILD SUCCESS` | 0 |
+| Frontend `npm test` | `Test Files 1 passed (1)`, `Tests 4 passed (4)` | 0 |
+| Frontend `npm run build` (`tsc --noEmit` and `vite build`) | `built in 129ms` | 0 |
+| `scripts/ci/check-graph-core-ban.sh` with the Maven wrapper binary | `ok: graph-core passes as it is`; `ok: org.springframework:spring-context:6.2.0 is rejected`; `ok: jakarta.persistence:jakarta.persistence-api:3.1.0 is rejected` | 0 |
+| `scripts/start.ps1` | Images built; all three containers Healthy; `Quest Engine is running at http://127.0.0.1:8080` | 0 |
+| `scripts/ci/check-auth.sh` (after start) | `Register, login, /me and logout work through http://127.0.0.1:8080.`; `AUTH CHECK PASSED: forged X-Forwarded-For headers still reached the limit.` | 0 |
+| `scripts/db/restore-test.sh` (after auth check) | 5 tables and `restore_test.marker` 1000 rows; `RESTORE TEST PASSED: every table matches, in 4 seconds.` | 0 |
 
-- **Half done:** nothing.
-- **Uncommitted files:** none after the commit that adds this handoff.
-- **Not run for this step:** frontend tests, CI scripts, the restore test and `scripts/start`. The local stack still has
-  the 1.1 images.
-- **Still to do at the end of 1.2:** reviewer pass, runner's full run, task table.
+Totals: 39 unit tests and 128 integration tests passed, 1 skipped (previous release); 4 frontend tests passed. Nothing failed and nothing was left unrun.
 
-### Next step
+Review: the reviewer found no serious defect reachable through the 1.2 endpoints. Four findings were fixed: a limiter deadlock, a PATCH lock test, scalar coercion, and a cookie override test.
 
-Commit step 2, "1.2.4 session tables and Spring Session":
+### Open decisions for you
 
-1. Add `org.springframework.session:spring-session-jdbc` (approved) to `backend/app/pom.xml`.
-2. Add `V3__sessions.sql`, an exact copy of Spring Session's `schema-postgresql.sql`.
-3. In `application.yml`, set `spring.session.jdbc.initialize-schema: never`, session timeout 7 days, and the cookie to
-   30 days max age, HttpOnly, SameSite=Lax and Secure.
-4. Add tests, run `mvnw verify`, commit.
+These are not blockers for the code, but they need your decision:
 
-### Notes for later steps (not yet tried)
+a. **Login lockout by email.** The per-user bucket is keyed by email only. Anyone can lock a known email out of login for as long as they keep sending 5 requests a minute.
+b. **Logout shares the per-IP limit.** On a shared address, a logout can get 429 and leave the session alive.
+c. **No absolute session lifetime on the server.** The 30 days is only the cookie max-age. A stolen cookie that is still used lasts indefinitely.
 
-- `ObservabilityIT` calls `/api/fail-in-filter`, so the test-only security chain must open it as well as `/api/test/**`.
-- `totalXp` is left out of `GET /me`: neither the prompt nor the project plan asks for it there.
+Defaults in use, to confirm or change:
 
-### Questions for you
-
-None block the next step. These defaults are in use because you approved the plan without answering them separately.
-Say if any should change:
-
-1. Sessions last 7 days idle, with a 30-day cookie.
-2. Sign-in limits stay at 10 a minute per IP and 5 per user (the planner suggested 30 per IP).
-3. Registration may reveal that an email is taken, until email verification in Phase 3.
+1. Sessions last 7 days idle, with a 30-day cookie max-age.
+2. Sign-in limits are 10 a minute per IP and 5 a minute per user (the planner suggested 30 per IP).
+3. Registration reveals that an email is taken, until email verification in Phase 3.
 4. Reserved usernames such as `admin` wait for task 4.4.4.
 
-From 1.1: the default daily budget (60 minutes) and the other rate limits are still placeholders to confirm.
+### Still open for 1.2
+
+- CI: needs the remote, a push you approve, and a first run.
+- Staging: needs a host and a deploy.
+
