@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: quest-engine
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/questengine}
+    username: ${DATABASE_USERNAME:questengine}
+    password: ${DATABASE_PASSWORD:}
+    hikari:
+      connection-timeout: 5000 # milliseconds
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+
+# Actuator stays on its own port, which must not be reachable from the internet.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9090}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Buckets give p50 and p95 per endpoint, and can be summed across instances.
+      percentiles-histogram:
+        "[http.server.requests]": true
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+quest-engine:
+  graph:
+    max-nodes: 200
+    max-edges: 1000
+  # PLACEHOLDERS: neither plan gives values for the settings below.
+  daily-budget:
+    default-minutes: 60
+  rate-limits:
+    auth:
+      per-ip: { requests: 10, window: 1m }
+      per-user: { requests: 5, window: 1m }
+    generation:
+      per-ip: { requests: 5, window: 1h }
+      per-user: { requests: 5, window: 1h }
+    fork:
+      per-ip: { requests: 10, window: 1h }
+      per-user: { requests: 10, window: 1h }
+    export:
+      per-ip: { requests: 20, window: 1h }
+      per-user: { requests: 20, window: 1h }
