@@ -66,14 +66,12 @@ public class ApiClient {
         return send("DELETE", path, null, withCsrf(Map.of()));
     }
 
-    /** Sends the cookies and only the given headers. A string body is sent as it is, anything else as JSON. */
+    /** Sends the cookies and only the given headers. A string body is sent as it is, a publisher is used as it is,
+     * and anything else is sent as JSON. */
     public HttpResponse<String> send(String method, String path, Object body, Map<String, String> headers)
             throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path)).method(method, body == null
-                ? HttpRequest.BodyPublishers.noBody()
-                : HttpRequest.BodyPublishers.ofString(
-                        body instanceof String text ? text : JSON.writeValueAsString(body)));
-        if (body != null) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path)).method(method, publisher(body));
+        if (body != null && !headers.containsKey("Content-Type")) {
             request.header("Content-Type", "application/json");
         }
         headers.forEach(request::header);
@@ -85,6 +83,17 @@ public class ApiClient {
         HttpResponse<String> response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
         response.headers().allValues("Set-Cookie").forEach(this::store);
         return response;
+    }
+
+    private static HttpRequest.BodyPublisher publisher(Object body) throws Exception {
+        if (body == null) {
+            return HttpRequest.BodyPublishers.noBody();
+        }
+        if (body instanceof HttpRequest.BodyPublisher ready) {
+            return ready;
+        }
+        return HttpRequest.BodyPublishers.ofString(
+                body instanceof String text ? text : JSON.writeValueAsString(body));
     }
 
     /** The Set-Cookie line that sets the named cookie, the last one if there are several. */
@@ -111,6 +120,11 @@ public class ApiClient {
         assertThat(error.get("code").asText()).isEqualTo(code);
         assertThat(error.get("message").asText()).isNotBlank();
         return error;
+    }
+
+    /** The CSRF header, for a request built by hand. */
+    public Map<String, String> csrfHeaders() throws Exception {
+        return withCsrf(Map.of());
     }
 
     private Map<String, String> withCsrf(Map<String, String> headers) throws Exception {

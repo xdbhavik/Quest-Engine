@@ -27,12 +27,17 @@ spring:
       fail-on-unknown-properties: true
       # Otherwise 1.5 would be quietly stored as 1.
       accept-float-as-int: false
+      # Otherwise 0 would be quietly read as the first value of a list such as DOC, VIDEO, PRACTICE.
+      fail-on-numbers-for-enums: true
 
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
   # Takes the client address from X-Forwarded-For, but only from a proxy on a private address.
   forward-headers-strategy: native
+  tomcat:
+    # After refusing a request, keep reading this much of it, so that the client gets the answer rather than a reset.
+    max-swallow-size: 10MB
   error:
     include-stacktrace: never
     include-message: never
@@ -80,6 +85,10 @@ quest-engine:
   graph:
     max-nodes: 200
     max-edges: 1000
+  # PLACEHOLDERS: request body limits, for a draft save and for everything else. frontend/nginx.conf matches.
+  request-size:
+    default-max: 64KB
+    draft-max: 4MB
   # PLACEHOLDERS: neither plan gives values for the settings below.
   daily-budget:
     default-minutes: 60

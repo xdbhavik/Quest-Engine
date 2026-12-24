@@ -1,12 +1,14 @@
 package com.questengine.shared.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -17,9 +19,19 @@ import org.springframework.validation.annotation.Validated;
 public record QuestEngineProperties(
         @NotNull @Valid Graph graph,
         @NotNull @Valid DailyBudget dailyBudget,
-        @NotNull @Valid RateLimits rateLimits) {
+        @NotNull @Valid RateLimits rateLimits,
+        @NotNull @Valid RequestSize requestSize) {
 
     public record Graph(@Min(1) int maxNodes, @Min(1) int maxEdges) {
+    }
+
+    /** The largest request body accepted: saving a draft, and everything else. */
+    public record RequestSize(@NotNull DataSize defaultMax, @NotNull DataSize draftMax) {
+
+        @AssertTrue(message = "must be larger than zero")
+        public boolean isPositive() {
+            return (defaultMax == null || defaultMax.toBytes() > 0) && (draftMax == null || draftMax.toBytes() > 0);
+        }
     }
 
     /** Default for a user who has not chosen a daily budget. */

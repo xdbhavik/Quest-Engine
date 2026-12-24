@@ -27,6 +27,8 @@ class QuestEnginePropertiesTest {
             QuestEngineProperties properties = context.getBean(QuestEngineProperties.class);
             assertThat(properties.graph().maxNodes()).isEqualTo(200);
             assertThat(properties.graph().maxEdges()).isEqualTo(1000);
+            assertThat(properties.requestSize().defaultMax().toBytes()).isEqualTo(64 * 1024);
+            assertThat(properties.requestSize().draftMax().toBytes()).isEqualTo(4 * 1024 * 1024);
             assertThat(properties.dailyBudget().defaultMinutes()).isPositive();
             assertThat(properties.rateLimits().auth().perIp().window()).isEqualTo(Duration.ofMinutes(1));
             assertThat(properties.rateLimits().authPerEmail().requests())
@@ -44,6 +46,8 @@ class QuestEnginePropertiesTest {
     @CsvSource({
             "graph.max-nodes, 0, graph.maxNodes",
             "graph.max-edges, -1, graph.maxEdges",
+            "request-size.default-max, 0B, requestSize.positive",
+            "request-size.draft-max, -1B, requestSize.positive",
             "daily-budget.default-minutes, 0, dailyBudget.defaultMinutes",
             "daily-budget.default-minutes, 1441, dailyBudget.defaultMinutes",
             "rate-limits.auth.per-ip.requests, 0, rateLimits.auth.perIp.requests",
@@ -73,7 +77,8 @@ class QuestEnginePropertiesTest {
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).rootCause()
-                            .hasMessageContaining("dailyBudget").hasMessageContaining("rateLimits");
+                            .hasMessageContaining("dailyBudget").hasMessageContaining("rateLimits")
+                            .hasMessageContaining("requestSize");
                 });
     }
 

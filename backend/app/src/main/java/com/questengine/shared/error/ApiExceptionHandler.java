@@ -94,6 +94,9 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (BodyTooLargeException.isCauseOf(ex)) {
+            return respond(HttpStatus.PAYLOAD_TOO_LARGE, headers, BodyTooLargeException.error());
+        }
         return respond(status, headers,
                 new ApiError("MALFORMED_JSON", "The request body is missing or is not valid JSON for this endpoint."));
     }
