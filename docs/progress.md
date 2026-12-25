@@ -8,6 +8,12 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-25): start here
 
+**Stopped on the user's instruction (2026-12-26): everything committed and pushed to `origin/main`, then session ended.**
+1.7 to 1.10 are built and pushed. Lines below that say they are unpushed or waiting predate this push. CI on this push
+has not been checked: check it first (public API, as before), and remember the `stack` failure of run 51760985155.
+**Next: package 1.11 (frontend), not started**: write `prompts/1.11.md`, have planner draft the plan, post it, and wait
+for the go-ahead. The local Docker stack was left running.
+
 **Now: 1.10 built and committed locally, not pushed.** Seven build commits, `b9d0ff7` to `5e5862e`, plus the prompt and plan commits `0d43827`, `ab1855b`, `e8699c8` (`git log`). Report sent; waiting before 1.11. 1.7, 1.8, 1.9 and 1.10 are unpushed. Evidence is in the 1.10 section at the end of this file.
 
 **Previous: 1.9 built and committed locally, not pushed.** Eight commits, `a1cd84e` to `f59a8d6` (`git log`). Report sent; waiting before 1.10. 1.7, 1.8 and 1.9 are unpushed. Evidence is in the 1.9 section at the end of this file.
