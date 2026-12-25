@@ -93,6 +93,9 @@ logging:
       console: ecs
 
 quest-engine:
+  # One folder for each template, inside the app. A new folder needs no code change, only a rebuild.
+  catalog:
+    location: classpath:catalog/
   graph:
     max-nodes: 200
     max-edges: 1000

@@ -1,0 +1,70 @@
+{
+  "template": "bread-baking",
+  "version": 1,
+  "goal": "Bake bread",
+  "aliases": [
+    "Home bread making"
+  ],
+  "title": "Bake bread, step by step",
+  "summary": "A made-up roadmap used only by tests.",
+  "nodes": [
+    {
+      "key": "dough",
+      "title": "Step dough",
+      "description": "What dough is about.",
+      "tier": 1,
+      "estimatedMinutes": 45,
+      "requiredGoal": false,
+      "prerequisites": [],
+      "checklist": [
+        {
+          "key": "try",
+          "label": "Try it once",
+          "estimatedMinutes": 15
+        }
+      ],
+      "resources": [
+        {
+          "kind": "DOC",
+          "url": "https://example.com/dough",
+          "title": "Made-up guide",
+          "cost": "FREE",
+          "language": "en",
+          "level": "BEGINNER"
+        }
+      ],
+      "placement": {
+        "from": "INTERMEDIATE",
+        "question": "Have you done this before?"
+      }
+    },
+    {
+      "key": "loaf",
+      "title": "Step loaf",
+      "description": "What loaf is about.",
+      "tier": 1,
+      "estimatedMinutes": 45,
+      "requiredGoal": true,
+      "prerequisites": [
+        "dough"
+      ],
+      "checklist": [
+        {
+          "key": "try",
+          "label": "Try it once",
+          "estimatedMinutes": 15
+        }
+      ],
+      "resources": [
+        {
+          "kind": "DOC",
+          "url": "https://example.com/loaf",
+          "title": "Made-up guide",
+          "cost": "FREE",
+          "language": "en",
+          "level": "BEGINNER"
+        }
+      ]
+    }
+  ]
+}

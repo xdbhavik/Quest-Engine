@@ -1,0 +1,66 @@
+{
+  "template": "knot-tying",
+  "version": 1,
+  "goal": "Tie knots",
+  "aliases": [
+    "Knots"
+  ],
+  "title": "Tie knots, step by step",
+  "summary": "A made-up roadmap used only by tests.",
+  "nodes": [
+    {
+      "key": "overhand",
+      "title": "Step overhand",
+      "description": "What overhand is about.",
+      "tier": 1,
+      "estimatedMinutes": 45,
+      "requiredGoal": false,
+      "prerequisites": [],
+      "checklist": [
+        {
+          "key": "try",
+          "label": "Try it once",
+          "estimatedMinutes": 15
+        }
+      ],
+      "resources": [
+        {
+          "kind": "DOC",
+          "url": "https://example.com/overhand",
+          "title": "Made-up guide",
+          "cost": "FREE",
+          "language": "en",
+          "level": "BEGINNER"
+        }
+      ]
+    },
+    {
+      "key": "bowline",
+      "title": "Step bowline",
+      "description": "What bowline is about.",
+      "tier": 1,
+      "estimatedMinutes": 45,
+      "requiredGoal": true,
+      "prerequisites": [
+        "overhand"
+      ],
+      "checklist": [
+        {
+          "key": "try",
+          "label": "Try it once",
+          "estimatedMinutes": 15
+        }
+      ],
+      "resources": [
+        {
+          "kind": "DOC",
+          "url": "https://example.com/bowline",
+          "title": "Made-up guide",
+          "cost": "FREE",
+          "language": "en",
+          "level": "BEGINNER"
+        }
+      ]
+    }
+  ]
+}

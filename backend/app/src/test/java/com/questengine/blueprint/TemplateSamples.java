@@ -22,7 +22,7 @@ final class TemplateSamples {
     static TemplateRules rules() {
         return new TemplateRules(Validation.buildDefaultValidatorFactory().getValidator(),
                 new DraftGraph(new QuestEngineProperties(new QuestEngineProperties.Graph(200, 1000), null, null,
-                        null)));
+                        null, null)));
     }
 
     /** Two nodes: a creditable basic step, then the required goal that needs it. */

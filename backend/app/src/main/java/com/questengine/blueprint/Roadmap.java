@@ -46,6 +46,13 @@ class Roadmap {
         this.visibility = Visibility.PRIVATE;
     }
 
+    /** A catalog roadmap: owned by the system account and readable by every signed-in user while its entry is listed. */
+    static Roadmap curated(UUID systemAccount, String title, String summary) {
+        Roadmap roadmap = new Roadmap(systemAccount, title, summary);
+        roadmap.visibility = Visibility.PUBLIC;
+        return roadmap;
+    }
+
     UUID id() {
         return id;
     }

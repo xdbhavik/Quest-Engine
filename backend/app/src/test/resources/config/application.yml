@@ -1,0 +1,5 @@
+# Added to the application's own settings in tests. The catalog is empty unless a test names a folder of made-up
+# templates, so tests do not depend on what ships.
+quest-engine:
+  catalog:
+    location: classpath:no-catalog/
