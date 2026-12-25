@@ -94,14 +94,14 @@ class NodeCompletionIT extends ProgressApiTest {
     void completingAgainSucceedsAndDoesNothing() throws Exception {
         Quest quest = diamond(signIn("ann"));
         finish(quest, "a");
-        List<String> before = nodes(quest);
+        List<String> before = rows();
 
         JsonNode again = quest.done("complete", "a");
 
         assertThat(again.get("state").asText()).isEqualTo("COMPLETED");
         assertThat(again.get("progressRevision").asLong()).isEqualTo(2);
         assertThat(again.get("changed")).isEmpty();
-        assertThat(nodes(quest)).isEqualTo(before);
+        assertThat(rows()).isEqualTo(before);
         assertThat(days()).containsExactly(today + " 1 0 true");
     }
 
@@ -228,6 +228,22 @@ class NodeCompletionIT extends ProgressApiTest {
     }
 
     @Test
+    void aCompletionWaitingForAnEndedEnrollmentIsRefused() throws Exception {
+        Quest quest = diamond(signIn("ann"));
+        quest.done("start", "a");
+        List<String> before = nodes(quest);
+
+        List<HttpResponse<String>> answers = whileLocked("SELECT id FROM enrollments FOR UPDATE",
+                "UPDATE enrollments SET status = 'ABANDONED'", () -> quest.act("complete", "a"));
+
+        JsonNode error = assertError(answers.getFirst(), 409, "CONFLICT");
+        assertThat(error.at("/details/status").asText()).isEqualTo("ABANDONED");
+        assertThat(nodes(quest)).isEqualTo(before);
+        assertThat(revision(quest)).isEqualTo(1);
+        assertThat(count("daily_activity_log")).isZero();
+    }
+
+    @Test
     void completingAndAbandoningAtOnceLetsOnlyOneThrough() throws Exception {
         Quest quest = diamond(signIn("ann"));
         quest.done("start", "a");
@@ -247,6 +263,11 @@ class NodeCompletionIT extends ProgressApiTest {
     private static JsonNode finish(Quest quest, String node) throws Exception {
         quest.done("start", node);
         return quest.done("complete", node);
+    }
+
+    /** Every column of every node's progress, its timestamps among them. */
+    private List<String> rows() {
+        return jdbc.sql("SELECT p::text FROM node_progress p ORDER BY node_key").query(String.class).list();
     }
 
     private List<String> days() {

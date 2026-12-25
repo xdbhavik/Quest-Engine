@@ -100,12 +100,12 @@ class NodeStartIT extends ProgressApiTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"start, ABANDONED", "start, PAUSED", "complete, ABANDONED", "complete, PAUSED", "reopen, ABANDONED",
-        "reopen, PAUSED"})
+    @CsvSource({"start, ABANDONED", "start, PAUSED", "abandon, ABANDONED", "abandon, PAUSED", "complete, ABANDONED",
+        "complete, PAUSED", "reopen, ABANDONED", "reopen, PAUSED"})
     void anEnrollmentThatIsNotLiveNamesItsStatus(String action, String status) throws Exception {
         Quest quest = diamond(signIn("ann"));
         set(quest, "a", switch (action) {
-            case "complete" -> NodeState.IN_PROGRESS;
+            case "abandon", "complete" -> NodeState.IN_PROGRESS;
             case "reopen" -> NodeState.COMPLETED;
             default -> NodeState.AVAILABLE;
         });

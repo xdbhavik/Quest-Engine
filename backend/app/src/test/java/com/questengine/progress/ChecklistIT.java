@@ -76,6 +76,17 @@ class ChecklistIT extends ProgressApiTest {
     }
 
     @Test
+    void anItemCanBeTickedOnACompletedEnrollment() throws Exception {
+        Quest quest = lists(signIn("ann"));
+        jdbc.sql("UPDATE enrollments SET status = 'COMPLETED'").update();
+
+        assertThat(done(quest, "a2", true).get("progressRevision").asLong()).isEqualTo(1);
+
+        assertThat(rows()).containsExactly("true true");
+        assertThat(read(quest.client(), quest.id()).get("status").asText()).isEqualTo("COMPLETED");
+    }
+
+    @Test
     void anItemOnALockedNodeIsRefused() throws Exception {
         Quest quest = lists(signIn("ann"));
 

@@ -99,6 +99,26 @@ class NodeReopenIT extends ProgressApiTest {
     }
 
     @Test
+    void enrollingAgainJustBeforeAGoalIsReopenedRefusesTheReopen() throws Exception {
+        ApiClient ann = signIn("ann");
+        Quest quest = quest(ann, List.of(goal("a")));
+        finish(quest, "a");
+        UUID roadmap = quest.roadmap();
+        Object body = body(detail(ann, roadmap), "BEGINNER");
+
+        // Requests take the user row in the order they arrive.
+        List<HttpResponse<String>> answers = whileLocked("SELECT id FROM users FOR UPDATE", null,
+                () -> enroll(ann, roadmap, body), () -> quest.act("reopen", "a"));
+
+        assertThat(answers).extracting(HttpResponse::statusCode).containsExactly(201, 409);
+        JsonNode error = assertError(answers.getLast(), 409, "CONFLICT");
+        assertThat(error.at("/details/enrollmentId").asText())
+                .isEqualTo(ApiClient.body(answers.getFirst()).get("id").asText());
+        assertThat(read(ann, quest.id()).get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(revision(quest)).isEqualTo(2);
+    }
+
+    @Test
     void reopeningAPrerequisiteWhileItsSuccessorCompletesLeavesTheSuccessorConsistent() throws Exception {
         Quest quest = diamond(signIn("ann"));
         finish(quest, "a");
