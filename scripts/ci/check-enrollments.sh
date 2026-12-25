@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks enrollments through the frontend proxy of a running local stack: enroll in a saved roadmap, read and list the
-# enrollment, change its schedule, read it after the roadmap is deleted, then abandon it. Removes the rows it created.
+# enrollment, change its schedule, work on its nodes and a checklist item, read it after the roadmap is deleted, then
+# abandon it. Removes the rows it created.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -35,6 +36,7 @@ cleanup() {
     echo "DELETE FROM node_progress WHERE enrollment_id IN ($enrollments);"
     echo "DELETE FROM placement_credits WHERE enrollment_id IN ($enrollments);"
     echo "DELETE FROM enrollments WHERE user_id IN ($owner);"
+    echo "DELETE FROM daily_activity_log WHERE user_id IN ($owner);"
     echo "UPDATE roadmaps SET latest_version_id = NULL WHERE owner_id IN ($owner);"
     echo "DELETE FROM node_resources WHERE node_id IN ($nodes);"
     echo "DELETE FROM node_checklist_items WHERE node_id IN ($nodes);"
@@ -84,7 +86,7 @@ request POST /api/roadmaps 201 '{"title":"Check enrollment"}'
 roadmap=$(first_id)
 [ -n "$roadmap" ] || fail "create returned no roadmap ID"
 request PUT "/api/roadmaps/$roadmap/draft" 200 '{"baseVersionId":null,"nodes":[
-  {"key":"new:a","title":"First","tier":1,"estimatedMinutes":30,"requiredGoal":false,"checklist":[],"resources":[]},
+  {"key":"new:a","title":"First","tier":1,"estimatedMinutes":30,"requiredGoal":false,"checklist":[{"label":"Item","estimatedMinutes":5}],"resources":[]},
   {"key":"new:b","title":"Goal","tier":1,"estimatedMinutes":60,"requiredGoal":true,"checklist":[],"resources":[]}],
   "edges":[{"from":"new:a","to":"new:b"}]}'
 version=$(sed -n 's/^{"version":{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$work/body")
@@ -110,10 +112,47 @@ has '"progressRevision":1'
 request GET "/api/enrollments/$enrollment" 200
 has '"shortfallMinutes":60'
 
+node_key() { grep -o "\"key\":\"[0-9a-f-]\{36\}\",\"title\":\"$1\"" "$work/body" | head -1 | cut -d'"' -f4; }
+first=$(node_key First)
+goal=$(node_key Goal)
+item=$(sed -n 's/.*"checklist":\[{"key":"\([0-9a-f-]\{36\}\)".*/\1/p' "$work/body")
+[ -n "$first" ] && [ -n "$goal" ] && [ -n "$item" ] || fail "no node or item keys in: $(head -c 2000 "$work/body")"
+nodes="/api/enrollments/$enrollment/nodes"
+checklist="/api/enrollments/$enrollment/checklist/$item"
+
+request POST "$nodes/$goal/start" 409
+has '"state":"LOCKED"'
+request POST "$nodes/$first/start" 200
+has '"state":"IN_PROGRESS"'
+request POST "$nodes/$first/abandon" 200
+has '"state":"AVAILABLE"'
+request POST "$nodes/$first/start" 200
+request PUT "$checklist" 200 '{"done":true}'
+has '"progressRevision":5'
+request PUT "$checklist" 200 '{"done":true}'
+has '"progressRevision":5'
+request POST "$nodes/$first/complete" 200
+has '"state":"COMPLETED"'
+request POST "$nodes/$first/complete" 200
+has '"progressRevision":6'
+request POST "$nodes/$goal/start" 200
+request POST "$nodes/$goal/complete" 200
+has '"enrollmentStatus":"COMPLETED"'
+request POST "$nodes/$goal/reopen" 200
+has '"enrollmentStatus":"ACTIVE"'
+request POST "$nodes/$goal/start" 200
+request POST "$nodes/$first/reopen" 200
+has '"prerequisiteReopened":true'
+request GET "/api/enrollments/$enrollment" 200
+has '"done":true'
+has '"prerequisiteReopened":true'
+day=$(echo "SELECT tasks_completed, qualifying FROM daily_activity_log WHERE user_id = '$user_id';" | psql_db)
+[ "$day" = "2|t" ] || fail "the activity log holds $day, not 2|t"
+
 request DELETE "/api/roadmaps/$roadmap" 204
 request GET "/api/enrollments/$enrollment" 200
 has '"title":"Check enrollment"'
 request PATCH "/api/enrollments/$enrollment" 200 '{"status":"ABANDONED"}'
 has '"status":"ABANDONED"'
 request PATCH "/api/enrollments/$enrollment" 409 '{"dailyMinutes":10}'
-echo "ENROLLMENT CHECK PASSED: enroll, read, list, reschedule and abandon work through $base."
+echo "ENROLLMENT CHECK PASSED: enroll, read, list, reschedule, progress and abandon work through $base."

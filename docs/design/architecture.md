@@ -1,7 +1,7 @@
 # Architecture
 
 Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps), 1.5 (catalog), 1.6
-(manual builder) and 1.7 (placement and enrollment). The reasons are in [decisions](README.md#decisions).
+(manual builder), 1.7 (placement and enrollment) and 1.8 (progress engine). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -29,8 +29,8 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check, a learner's budget and date | |
 | `shared` | Error envelope, request ID, configuration, rate limiter, health | |
 | `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
-| `progress` | Enrollments, placement, resource selection, pacing | Progress (1.8), daily queue (1.10) |
-| `gamification` | Empty | Phase 1 |
+| `progress` | Enrollments, placement, resource selection, pacing, node and checklist progress | Daily queue (1.10) |
+| `gamification` | The daily activity log | XP (1.9), streaks |
 | `planning`, `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
 
@@ -41,7 +41,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 3. Spring Security loads the session from PostgreSQL. `SessionLifetimeFilter` ends one older than 30 days.
 4. A state change must carry the CSRF token. Then the route rules apply.
 5. `BodySizeFilter` refuses a body that is too large. The controller validates the body. Auth endpoints count the request against the rate limits.
-6. A service does the work in a transaction. `PATCH /me`, enrolling and changing an enrollment lock the user row first.
+6. A service does the work in a transaction. `PATCH /me`, enrolling, changing an enrollment and progress actions lock the user row first.
 7. Any failure becomes `{code, message, details}`.
 
 ### API
@@ -59,6 +59,8 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `POST /api/roadmaps/{id}/enroll` | Signed in; own or listed curated roadmap |
 | `GET /api/enrollments` | Signed in; lists your own |
 | `GET`, `PATCH /api/enrollments/{id}` | Signed in, owner only |
+| `POST /api/enrollments/{id}/nodes/{nodeKey}/start`, `complete`, `abandon`, `reopen` | Signed in, owner only |
+| `PUT /api/enrollments/{id}/checklist/{itemId}` | Signed in, owner only; `itemId` is the item's stable key |
 | `GET /api/roadmaps/{id}` of a listed curated roadmap | Any signed-in user |
 | `/api/admin/**` | Admin role. No endpoints yet |
 | Anything else under `/api` | Signed in |
@@ -83,7 +85,7 @@ User text is always rendered as text, and only `http` and `https` addresses beco
 
 ## Graph core
 
-The draft save calls the validator. Enrolling uses the unlock rules and pacing the levels; 1.8 (progress) will use the rest.
+The draft save calls the validator. Enrolling and progress actions use the unlock rules, and pacing the levels.
 
 | Entry point | Answers |
 | --- | --- |
@@ -106,7 +108,8 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `catalog_entries`, `catalog_names` | `V6` | One curated roadmap per goal; goal and aliases, unique |
 | `template_versions`, `node_placement_rules` | `V6` | Approval evidence; what each starting level may skip |
 | `enrollments` | `V7` | A learner, a pinned version, status, schedule, resource limits, progress revision |
-| `node_progress`, `checklist_progress` | `V7` | State by stable node key; checklist ticks (written from 1.8) |
+| `node_progress`, `checklist_progress` | `V7`, `V8` | State by stable node key and checklist ticks; the date first counted |
+| `daily_activity_log` | `V8` | One row for a learner's local day: nodes completed, XP (0 until 1.9), qualifying |
 | `placement_credits` | `V7` | Nodes the learner said they already know |
 
 `V1` only establishes Flyway history. Streak and XP columns exist but nothing changes them until 1.9 and 2.8.
@@ -122,7 +125,14 @@ loads it only with a matching approval. No screen or endpoint manages the catalo
 Enrolling pins the latest version without copying it. It locks the user row, then the roadmap (shared), checks the
 placement answers, and writes the enrollment, its credits and every other node's first state in one transaction. The
 pace and the fitting resources are not stored: each read works them out from the pinned version and the present schedule,
-so a change of schedule follows the same rules. No model is called, and nothing here earns XP or activity.
+so a change of schedule follows the same rules. No model is called, and enrolling earns no XP or activity.
+
+## Progress
+
+Each action locks the user row, then the enrollment row, checks the move with the pure rules in `Transitions` and writes
+in one transaction. Completion records the day's activity, settles the direct successors and sets the enrollment
+completed when every required goal is completed or credited; reopening does the reverse and takes nothing back that was
+counted. Replays write nothing. No XP is awarded yet. See [0040](decisions/0040-progress-engine.md).
 
 ## Security
 

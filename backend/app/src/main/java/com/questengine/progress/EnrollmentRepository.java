@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -73,16 +72,6 @@ class EnrollmentRepository {
                 .params(userId, limit, offset)
                 .query((row, n) -> map(row))
                 .list();
-    }
-
-    /** The state of every node that has one. Credited nodes have none. */
-    Map<UUID, NodeState> states(UUID enrollmentId) {
-        return jdbc.sql("SELECT node_key, state FROM node_progress WHERE enrollment_id = ?")
-                .param(enrollmentId)
-                .query((row, n) -> Map.entry(row.getObject("node_key", UUID.class),
-                        NodeState.valueOf(row.getString("state"))))
-                .stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     Set<UUID> credits(UUID enrollmentId) {

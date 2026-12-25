@@ -4,6 +4,7 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -70,6 +71,14 @@ class ProgressRepository {
                 + "prerequisite_reopened = false, updated_at = now() WHERE enrollment_id = ? AND node_key = ?")
                 .params(state.name(), enrollmentId, nodeKey)
                 .update();
+    }
+
+    /** The keys of the items ticked off now. A key is unique within a version. */
+    Set<UUID> doneItems(UUID enrollmentId) {
+        return jdbc.sql("SELECT checklist_key FROM checklist_progress WHERE enrollment_id = ? AND done_at IS NOT NULL")
+                .param(enrollmentId)
+                .query(UUID.class)
+                .set();
     }
 
     /**

@@ -37,10 +37,12 @@ class EnrollmentService {
     private final Learners learners;
     private final CurrentUser currentUser;
     private final OwnerCheck owners;
+    private final ProgressRepository progress;
 
-    EnrollmentService(EnrollmentRepository enrollments, RoadmapVersions versions, Learners learners,
-            CurrentUser currentUser, OwnerCheck owners) {
+    EnrollmentService(EnrollmentRepository enrollments, ProgressRepository progress, RoadmapVersions versions,
+            Learners learners, CurrentUser currentUser, OwnerCheck owners) {
         this.enrollments = enrollments;
+        this.progress = progress;
         this.versions = versions;
         this.learners = learners;
         this.currentUser = currentUser;
@@ -143,18 +145,19 @@ class EnrollmentService {
                 .enrollment();
         Learners.Learner learner = learners.find(currentUser.id());
         VersionView version = versions.read(enrollment.versionId());
-        Map<UUID, NodeState> states = enrollments.states(id);
+        Map<UUID, Transitions.Progress> states = progress.nodes(id);
+        Set<UUID> ticked = progress.doneItems(id);
         Set<UUID> credited = enrollments.credits(id);
         Set<UUID> done = new HashSet<>(credited);
-        states.forEach((key, state) -> {
-            if (state == NodeState.COMPLETED) {
+        states.forEach((key, node) -> {
+            if (node.state() == NodeState.COMPLETED) {
                 done.add(key);
             }
         });
         Pacing.Pace pace = Pacing.of(version, done, learner.today(), enrollment.targetDate(),
                 enrollment.dailyMinutes(), learner.dailyBudgetMinutes());
         List<EnrollmentDetail.Node> nodes = version.nodes().stream()
-                .map(node -> view(node, credited.contains(node.key()) ? "CREDITED" : states.get(node.key()).name(),
+                .map(node -> view(node, credited.contains(node.key()) ? null : states.get(node.key()), ticked,
                         enrollment))
                 .toList();
         return new EnrollmentDetail(enrollment,
@@ -162,12 +165,20 @@ class EnrollmentService {
                 pace, nodes, version.edges());
     }
 
-    private static EnrollmentDetail.Node view(VersionView.NodeView node, String state, Enrollment enrollment) {
+    /** @param progress null for a credited node */
+    private static EnrollmentDetail.Node view(VersionView.NodeView node, Transitions.Progress progress,
+            Set<UUID> ticked, Enrollment enrollment) {
         ResourceSelection.Choice choice = ResourceSelection.select(node.resources(), enrollment.freeOnly(),
                 enrollment.language(), enrollment.startingLevel());
         return new EnrollmentDetail.Node(node.key(), node.title(), node.description(), node.tier(),
-                node.estimatedMinutes(), node.requiredGoal(), node.position(), node.xpValue(), state,
-                node.checklist(), choice.fit(), choice.resources());
+                node.estimatedMinutes(), node.requiredGoal(), node.position(), node.xpValue(),
+                progress == null ? "CREDITED" : progress.state().name(),
+                progress != null && progress.prerequisiteReopened(),
+                node.checklist().stream()
+                        .map(item -> new EnrollmentDetail.Item(item.key(), item.label(), item.estimatedMinutes(),
+                                ticked.contains(item.key())))
+                        .toList(),
+                choice.fit(), choice.resources());
     }
 
     private static void requireUsableTarget(LocalDate target, LocalDate today) {

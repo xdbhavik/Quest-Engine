@@ -20,6 +20,7 @@ record EnrollmentDetail(
 
     /**
      * @param state     a {@link NodeState}, or {@code CREDITED} for a node placement credited
+     * @param prerequisiteReopened whether a started or completed node no longer has all its prerequisites
      * @param resources those within the learner's limits, best level first
      */
     record Node(
@@ -32,8 +33,12 @@ record EnrollmentDetail(
             Position position,
             int xpValue,
             String state,
-            List<VersionView.ChecklistView> checklist,
+            boolean prerequisiteReopened,
+            List<Item> checklist,
             ResourceFit resourceFit,
             List<VersionView.ResourceView> resources) {
+    }
+
+    record Item(UUID key, String label, int estimatedMinutes, boolean done) {
     }
 }

@@ -54,3 +54,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0037](decisions/0037-enrollment-and-progress.md) | An enrollment pins a version, and progress is kept by stable keys |
 | [0038](decisions/0038-placement-credit.md) | Placement credit is self-confirmed, limited and worth nothing |
 | [0039](decisions/0039-pacing-and-resources.md) | Pace and resources are worked out on read, and nothing is dropped |
+| [0040](decisions/0040-progress-engine.md) | Progress changes under two locks, and each effect happens once |

@@ -151,6 +151,27 @@ class ChecklistIT extends ProgressApiTest {
         assertThat(count("checklist_progress")).isOne();
     }
 
+    @Test
+    void readingTheEnrollmentShowsWhatIsTickedAndWhatIsFlagged() throws Exception {
+        Quest quest = lists(signIn("ann"));
+        quest.done("start", "a");
+        done(quest, "a2", true);
+        done(quest, "a1", true);
+        done(quest, "a1", false);
+        quest.done("complete", "a");
+        quest.done("start", "b");
+        quest.done("reopen", "a");
+
+        JsonNode nodes = read(quest.client(), quest.id()).get("nodes");
+
+        assertThat(nodes).extracting(node -> node.get("title").asText() + " "
+                + node.get("prerequisiteReopened").asBoolean()).containsExactlyInAnyOrder("a false", "b true");
+        assertThat(nodes).flatExtracting(node -> node.get("checklist").findParents("done"))
+                .extracting(item -> item.get("label").asText() + " " + item.get("estimatedMinutes").asInt() + " "
+                        + item.get("done").asBoolean())
+                .containsExactlyInAnyOrder("a1 4 false", "a2 5 true", "b1 10 false");
+    }
+
     /** a, with items of 4 and 5 minutes, leads to the goal b, with one. */
     private Quest lists(ApiClient client) throws Exception {
         return quest(client, List.of(new Step("a", 30, false, List.of(4, 5)), new Step("b", 30, true, List.of(10))),
