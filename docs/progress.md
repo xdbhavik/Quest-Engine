@@ -8,6 +8,8 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-25): start here
 
+**Now: building 1.8** (`prompts/1.8-plan.md`, approved 2026-12-25); see `git log` for which of its 7 commits exist.
+
 **Standing instruction (user, 2026-12-25):** continue through the rest of Phase 1 (1.7 to 1.12) without waiting for the
 user. A coordinator Claude session reviews: for each package write the prompt, have planner draft, check, save, post the
 summary with open questions and wait for the coordinator's go-ahead; then build, review, report, wait for "continue".
