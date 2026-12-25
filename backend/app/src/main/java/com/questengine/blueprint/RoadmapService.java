@@ -3,13 +3,15 @@ package com.questengine.blueprint;
 import com.questengine.identity.CurrentUser;
 import com.questengine.identity.OwnerCheck;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Roadmap metadata. Only the owner may read or change a roadmap until sharing opens, whatever its visibility. Changes
- * lock the row first, so they take turns with a draft save.
+ * Roadmap metadata. Only the owner may read or change a roadmap until sharing opens, whatever its visibility. The one
+ * exception is reading a roadmap the catalog lists, which every signed-in user may do. Changes lock the row first, so
+ * they take turns with a draft save.
  */
 @Service
 class RoadmapService {
@@ -17,15 +19,17 @@ class RoadmapService {
     private final RoadmapRepository roadmaps;
     private final RoadmapVersionRepository versions;
     private final VersionReader reader;
+    private final CatalogRepository catalog;
     private final OwnerCheck owners;
     private final CurrentUser currentUser;
     private final Clock clock;
 
     RoadmapService(RoadmapRepository roadmaps, RoadmapVersionRepository versions, VersionReader reader,
-            OwnerCheck owners, CurrentUser currentUser, Clock clock) {
+            CatalogRepository catalog, OwnerCheck owners, CurrentUser currentUser, Clock clock) {
         this.roadmaps = roadmaps;
         this.versions = versions;
         this.reader = reader;
+        this.catalog = catalog;
         this.owners = owners;
         this.currentUser = currentUser;
         this.clock = clock;
@@ -41,7 +45,10 @@ class RoadmapService {
 
     @Transactional(readOnly = true)
     RoadmapDetail get(UUID id) {
-        Roadmap roadmap = owners.require(roadmaps.findLive(id), Roadmap::ownerId);
+        Optional<Roadmap> found = roadmaps.findLive(id);
+        Roadmap roadmap = found.isPresent() && catalog.isListed(id)
+                ? found.get()
+                : owners.require(found, Roadmap::ownerId);
         VersionView latest = roadmap.latestVersionId() == null ? null : reader.read(roadmap.latestVersionId());
         return new RoadmapDetail(RoadmapSummary.of(roadmap, latest == null ? null : latest.versionNo()), latest);
     }
