@@ -8,17 +8,17 @@ yet known. Later commits are local only. Statements below that nothing is pushed
 
 ## Handoff (2026-12-24): start here
 
-**Package 1.4 is done locally. 1.5 is being built** from `prompts/1.5-plan.md`, approved on 2026-12-25 (mechanism only).
-The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file, `design/README.md` and
-`../README.md`.
+**The 1.5 mechanism is done locally; its content tasks are the user's.** Next is 1.6, after the user says "continue".
+The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
+`design/README.md` and `../README.md`.
 
 ### Where things stand
 
-- 1.1 to 1.4 are built and reviewed, and pass the local checks (sections below; `design/` describes them).
-- The last commit of code is `5376362`. Run `git log -3` for HEAD.
-- `main` was pushed to GitHub on 2026-12-25 at the user's request, up to this handoff. The CI results of the pushes have
-  not been checked. Statements elsewhere that commits are local predate it. Nothing is deployed.
-- The local Docker stack was last rebuilt at `5376362`.
+- 1.1 to 1.4 and the 1.5 mechanism are built and reviewed, and pass the local checks (sections below).
+- The last commit of code is `b86f940`. Run `git log -3` for HEAD.
+- GitHub `origin/main` is at `63e9092`; the 1.5 commits are local only. CI results of the pushes have not been checked.
+  Statements elsewhere that nothing is pushed predate this. Nothing is deployed.
+- The local Docker stack was last rebuilt at `2641eed` (1.5) and is running. Docker Desktop may need starting.
 - **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
   rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
 
@@ -220,4 +220,38 @@ Open:
 - Multipart being off has no test.
 - Placeholders to confirm: the (P) values in the plan, plus checklist minutes, `language` length and the caps.
 - CI (changed `ci.yml` not linted or run) and staging.
+
+## 1.5 Curated catalog and templates
+
+Checked on 2026-12-25, on Windows with local Docker. The 1.5 commits are not pushed; CI has not run on them.
+
+**Overall: Partly done.** The mechanism is done; no real template exists, so the catalog is empty.
+
+| Task | Status | Commits | Evidence / what is open |
+| --- | --- | --- | --- |
+| 1.5.1 Choose goals (Product) | Open, user | | The user adds roadmaps later |
+| 1.5.2 Write templates (Product) | Open, user | | Format guide `content/templates.md` (`37a35b4`) |
+| 1.5.3 Alternative resources (Product) | Open, user | | The format holds them |
+| 1.5.4 Placement rules (Product) | Open, user | | The format holds them |
+| 1.5.5 Catalog, system account, API | Done | `8e5a59e`, `069fdee`, `d20b8b3`, `f116612`, `b86f940` | `CatalogSchemaIT` 12, `CatalogIT` 9, `SystemAccountIT` 4, `SystemAccountTwoInstanceIT` 1, `MigrationIT` 4 (1 skipped) |
+| 1.5.6 Load template files | Done | `4cc2735`, `7aaa221`, `b28429e`, `2641eed` | `TemplateRulesTest` 88, `TemplateLoaderIT` 30, `TemplateKeysTest` 2, `TemplateSourceTest` 4, `TemplateStartupIT` 2 |
+| 1.5.7 Review process | Mechanism done; approvals open, user | `b28429e`, `70c7e2b`, `37a35b4`, `ad37aea` | `TemplateApprovalTest` 13, `ApproveScriptTest` 10, `ShippedTemplatesTest` 3 |
+
+### Checks run
+
+| Check | At | Result |
+| --- | --- | --- |
+| `mvnw.cmd -B -ntp clean verify` | `b86f940` | graph-core 77, app unit 275, integration 362 (1 skipped, previous release); `BUILD SUCCESS` |
+| Frontend `npm test`, `npm run build`; `check-graph-core-ban.sh` | `2641eed` | 4 passed; built; passed |
+| `start.ps1`, `check-catalog.sh`, `check-roadmaps.sh`, `check-auth.sh`, `restore-test.sh` | `2641eed` | All passed; catalog 0 approved, 0 listed |
+
+A first full run at `2641eed` failed one test: `SystemAccountIT` found a session left by another class sharing its
+database. `b86f940` clears sessions before each test.
+
+Review: no blocker or high finding. Added a deleted-roadmap test, a startup log line and a pre-deploy check for the
+system account's name.
+
+Open:
+- `check-catalog.sh` has not compared a non-empty catalog; it will with the first approved template.
+- At least one approved template is needed before the 1.12 exit gate.
 

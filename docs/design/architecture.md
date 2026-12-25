@@ -1,6 +1,6 @@
 # Architecture
 
-Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core) and 1.4 (roadmaps). The reasons are in [decisions](README.md#decisions).
+Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps) and 1.5 (catalog). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -27,7 +27,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | --- | --- | --- |
 | `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check | |
 | `shared` | Error envelope, request ID, configuration, rate limiter, health | |
-| `blueprint` | Roadmaps, versions, draft save, text and URL rules | Catalog (1.5) |
+| `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
 | `progress`, `gamification` | Empty | Phase 1 |
 | `planning`, `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
@@ -52,6 +52,8 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `GET`, `PATCH /api/me` | Signed in |
 | `POST /api/roadmaps`; `GET`, `PATCH`, `DELETE /api/roadmaps/{id}` | Signed in, owner only |
 | `PUT /api/roadmaps/{id}/draft` | Signed in, owner only |
+| `GET /api/catalog` | Signed in |
+| `GET /api/roadmaps/{id}` of a listed curated roadmap | Any signed-in user |
 | `/api/admin/**` | Admin role. No endpoints yet |
 | Anything else under `/api` | Signed in |
 
@@ -80,8 +82,16 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `rate_limit_counters` | `V4` | One row per limit bucket and window; names stored as SHA-256 |
 | `roadmaps`, `roadmap_versions` | `V5` | Owner, title, goal, visibility, latest version; numbered immutable versions |
 | `nodes`, `edges`, `node_checklist_items`, `node_resources` | `V5` | The graph of one version |
+| `catalog_entries`, `catalog_names` | `V6` | One curated roadmap per goal; goal and aliases, unique |
+| `template_versions`, `node_placement_rules` | `V6` | Approval evidence; what each starting level may skip |
 
 `V1` only establishes Flyway history. Streak and XP columns exist but nothing changes them until 1.9 and 2.8.
+
+## Curated catalog
+
+Templates are files in the app. At startup `TemplateLoader` checks each version with the same gates as a user's save and
+loads it only with a matching approval. No screen or endpoint manages the catalog; see the
+[runbook](../runbooks/catalog.md). No real template ships yet, so the catalog is empty.
 
 ## Security
 

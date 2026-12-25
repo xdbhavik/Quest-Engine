@@ -59,6 +59,17 @@ Do not restart on the readiness check: a database outage would restart every ins
 
 Flyway runs when the backend starts. It takes a database lock, so two instances starting together are safe.
 
+### Before the first release with the catalog
+
+Startup creates the system account `quest-engine` (`system@quest-engine.invalid`) and fails if a user already holds that
+username or email. On any database that has accepted registrations, run this first; it must return nothing:
+
+```sql
+SELECT id, username, email FROM users WHERE (username = 'quest-engine' OR email = 'system@quest-engine.invalid') AND role <> 'SYSTEM';
+```
+
+If it returns a row, tell that user and rename the account, then deploy.
+
 ### Checks
 
 - `GET /api/health` on the public address returns `{"status":"UP"}`.
