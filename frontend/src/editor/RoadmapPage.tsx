@@ -1,18 +1,21 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { ApiFailure, describe, request, type DraftSaved, type RoadmapDetail } from '../api'
-import { fromVersion, reduce, toRequest } from './draft'
+import { ApiFailure, describe, request, type DraftSaved, type Me, type RoadmapDetail } from '../api'
+import { SignIn } from '../SignIn'
+import { fromVersion, rebase, reduce, toRequest, type Draft } from './draft'
 import { GraphCanvas } from './GraphCanvas'
 import { NodeForm } from './NodeForm'
 import { NodeList } from './NodeList'
-import { ProblemList } from './ProblemList'
-import { problemsOf } from './problems'
+import { ProblemItems, ProblemList, WarningIcon } from './ProblemList'
+import { problemsOf, serverProblems, type Problem } from './problems'
 
 interface Props {
   id: string
+  /** Who opened it. Only they may continue the draft after their session ends. */
+  me: Me
   onSignedOut: () => void
 }
 
-export function RoadmapPage({ id, onSignedOut }: Props) {
+export function RoadmapPage({ id, me, onSignedOut }: Props) {
   const [roadmap, setRoadmap] = useState<RoadmapDetail>()
   const [draft, dispatch] = useReducer(reduce, { nodes: [], edges: [] })
   const [loadError, setLoadError] = useState('')
@@ -21,6 +24,11 @@ export function RoadmapPage({ id, onSignedOut }: Props) {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [saved, setSaved] = useState('')
+  /** Why the server refused the last save, node by node. */
+  const [refused, setRefused] = useState<Problem[]>([])
+  /** Set when someone else saved first. The number is that of their version. */
+  const [conflict, setConflict] = useState<{ versionNo?: number } | null>(null)
+  const [signedOut, setSignedOut] = useState(false)
   const newNodes = useRef(0)
   const addButton = useRef<HTMLButtonElement>(null)
 
@@ -56,23 +64,86 @@ export function RoadmapPage({ id, onSignedOut }: Props) {
     addButton.current?.focus()
   }
 
-  async function save(base: string | null) {
+  const path = `/api/roadmaps/${encodeURIComponent(id)}`
+
+  function starting() {
     setSaving(true)
     setSaveError('')
     setSaved('')
+    setRefused([])
+  }
+
+  /** Whatever went wrong, the draft is untouched, so nothing typed is lost. */
+  function failed(failure: unknown, sent: Draft) {
+    if (!(failure instanceof ApiFailure)) return setSaveError(describe(failure))
+    if (failure.status === 401) return setSignedOut(true)
+    if (failure.status === 409) return setConflict({ versionNo: failure.details.latestVersionNo as number })
+    const problems = serverProblems(failure, sent)
+    setRefused(problems)
+    setSaveError(problems.length > 0 ? failure.message : describe(failure))
+  }
+
+  async function put(base: string | null, sent: Draft) {
     try {
-      const path = `/api/roadmaps/${encodeURIComponent(id)}/draft`
-      const { version, assignedKeys } = await request<DraftSaved>('PUT', path, toRequest(base, draft))
+      const { version, assignedKeys } = await request<DraftSaved>('PUT', `${path}/draft`, toRequest(base, sent))
       dispatch({ type: 'load', draft: fromVersion(version) })
       setRoadmap((old) => old && { ...old, latestVersionId: version.id, latestVersionNo: version.versionNo })
       setSelected((key) => (key === null ? null : (assignedKeys[key] ?? key)))
+      setConflict(null)
       setSaved(`Saved as version ${version.versionNo}.`)
     } catch (failure) {
-      // The draft is untouched, so nothing typed is lost.
-      setSaveError(describe(failure))
-    } finally {
-      setSaving(false)
+      failed(failure, sent)
     }
+  }
+
+  async function save() {
+    starting()
+    await put(roadmap!.latestVersionId, draft)
+    setSaving(false)
+  }
+
+  /** Saves the draft over the other version, after making its keys fit that one. */
+  async function keepMine() {
+    starting()
+    try {
+      const found = await request<RoadmapDetail>('GET', path)
+      const mine = rebase(draft, found.latestVersion, () => `new:${++newNodes.current}`)
+      dispatch({ type: 'load', draft: mine.draft })
+      setRoadmap(found)
+      setSelected((key) => (key === null ? null : (mine.renamed.get(key) ?? key)))
+      setConflict(null)
+      await put(found.latestVersionId, mine.draft)
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401) setSignedOut(true)
+      else setSaveError(describe(failure))
+    }
+    setSaving(false)
+  }
+
+  async function loadTheirs() {
+    if (!window.confirm('Discard your changes and load the other version?')) return
+    starting()
+    try {
+      const found = await request<RoadmapDetail>('GET', path)
+      dispatch({ type: 'load', draft: fromVersion(found.latestVersion) })
+      setRoadmap(found)
+      setSelected(null)
+      setConflict(null)
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401) setSignedOut(true)
+      else setSaveError(describe(failure))
+    }
+    setSaving(false)
+  }
+
+  async function signedInAgain(who: Me) {
+    if (who.id !== me.id) {
+      await request('POST', '/api/auth/logout')
+      const message = `That is a different account. Sign in as ${me.username} to keep these changes.`
+      throw new ApiFailure(403, 'OTHER_ACCOUNT', message)
+    }
+    setSignedOut(false)
+    setSaved('Signed in again. Your changes are not saved yet.')
   }
 
   return (
@@ -90,30 +161,63 @@ export function RoadmapPage({ id, onSignedOut }: Props) {
           <NodeList draft={draft} />
         </>
       )}
+      {signedOut && (
+        // Over the editor, which stays as it is. Signing in is a form of its own, so it sits outside the fieldset.
+        <>
+          <p role="alert">Your session ended, so nothing was saved. Your changes are still here. Sign in to save them.</p>
+          <SignIn onSignedIn={signedInAgain} />
+        </>
+      )}
       {editing && (
         // Nothing changes while a save is on its way, so its answer cannot overwrite newer typing.
         <fieldset className="editor" disabled={saving}>
-          <button type="button" onClick={() => save(roadmap.latestVersionId)}>
+          <button type="button" onClick={save}>
             {saving ? 'Saving…' : 'Save'}
           </button>
           <span>Each save becomes the latest version of this roadmap.</span>
           {saved && <p aria-live="polite">{saved}</p>}
           {saveError && <p role="alert">Not saved. {saveError}</p>}
+          {refused.length > 0 && (
+            <section aria-labelledby="refused-heading">
+              <h3 id="refused-heading">Refused by the server: {refused.length}</h3>
+              <ProblemItems draft={draft} problems={refused} />
+            </section>
+          )}
+          {conflict && (
+            <section aria-labelledby="conflict-heading">
+              <h3 id="conflict-heading">
+                <WarningIcon />
+                Not saved: this roadmap was changed somewhere else
+              </h3>
+              <p role="alert">
+                {conflict.versionNo ? `It is now at version ${conflict.versionNo}. ` : ''}Your changes are still here.
+                Keeping yours replaces the other changes, and they cannot be brought back here.
+              </p>
+              <button type="button" onClick={keepMine}>
+                Keep mine
+              </button>
+              <button type="button" onClick={loadTheirs}>
+                Load theirs
+              </button>
+            </section>
+          )}
           <ProblemList draft={draft} problems={problemsOf(draft)} />
           <GraphCanvas
             draft={draft}
+            refused={refused}
             onLink={saving ? undefined : (from, to) => dispatch({ type: 'addEdge', from, to })}
             onUnlink={saving ? undefined : (from, to) => dispatch({ type: 'removeEdge', from, to })}
           />
           <button type="button" ref={addButton} onClick={addNode}>
             Add node
           </button>
-          <NodeList draft={draft} onSelect={setSelected} selected={selected} />
+          <NodeList draft={draft} onSelect={setSelected} selected={selected} refused={refused} />
           {node && (
             <NodeForm
               key={node.key}
               draft={draft}
               node={node}
+              refused={refused}
               dispatch={dispatch}
               onDelete={() => deleteNode(node.key)}
             />

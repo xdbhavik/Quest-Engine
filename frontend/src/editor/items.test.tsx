@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { fakeServer, json } from '../testServer'
 import { RoadmapPage } from './RoadmapPage'
-import { nodeView, roadmapDetail } from './testData'
+import { ann, nodeView, roadmapDetail } from './testData'
 
 beforeEach(() => {
   document.cookie = 'XSRF-TOKEN=token'
@@ -34,7 +34,7 @@ async function open(found = detail()) {
     'GET /api/roadmaps/aaaa': json(found),
     'PUT /api/roadmaps/aaaa/draft': json({ version: found.latestVersion, assignedKeys: {} }),
   })
-  const view = render(<RoadmapPage id="aaaa" onSignedOut={vi.fn()} />)
+  const view = render(<RoadmapPage id="aaaa" me={ann} onSignedOut={vi.fn()} />)
   await screen.findByRole('heading', { name: 'Learn C++' })
   return { calls, view }
 }

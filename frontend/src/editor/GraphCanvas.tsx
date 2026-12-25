@@ -1,12 +1,15 @@
 import { useEffect, useState, type PointerEvent } from 'react'
 import { titleOf, type Draft, type DraftEdge } from './draft'
 import { layout, NODE_HEIGHT, NODE_WIDTH } from './layout'
+import type { Problem } from './problems'
 
 const MARGIN = 4
 const SHOWN = 22
 
 interface Props {
   draft: Draft
+  /** Nodes these name are marked. */
+  refused?: Problem[]
   /** Given in edit mode: dragging from a node's handle onto another node links them. */
   onLink?: (from: string, to: string) => void
   /** Given in edit mode: a link can be selected and removed. */
@@ -14,7 +17,7 @@ interface Props {
 }
 
 /** The picture of the graph. The list under it says the same in words, and is the keyboard's way in. */
-export function GraphCanvas({ draft, onLink, onUnlink }: Props) {
+export function GraphCanvas({ draft, onLink, onUnlink, refused = [] }: Props) {
   /** The link being drawn: where it starts and where the pointer is. */
   const [drag, setDrag] = useState<{ from: string; x: number; y: number } | null>(null)
   const [chosen, setChosen] = useState<DraftEdge | null>(null)
@@ -93,6 +96,7 @@ export function GraphCanvas({ draft, onLink, onUnlink }: Props) {
             )
           })}
           {draft.nodes.map((node) => {
+            const flagged = refused.some((problem) => problem.nodeKeys.includes(node.key))
             const { x, y } = places.get(node.key)!
             const title = titleOf(node)
             return (
@@ -106,7 +110,7 @@ export function GraphCanvas({ draft, onLink, onUnlink }: Props) {
               >
                 <title>{title}</title>
                 <rect
-                  className={node.requiredGoal ? 'node goal' : 'node'}
+                  className={['node', node.requiredGoal && 'goal', flagged && 'flagged'].filter(Boolean).join(' ')}
                   width={NODE_WIDTH}
                   height={NODE_HEIGHT}
                   rx="6"
@@ -117,6 +121,11 @@ export function GraphCanvas({ draft, onLink, onUnlink }: Props) {
                 {node.requiredGoal && (
                   <text x="10" y="44" className="mark">
                     Required goal
+                  </text>
+                )}
+                {flagged && (
+                  <text x="105" y="44" className="mark">
+                    ⚠ Problem
                   </text>
                 )}
                 {onLink && (

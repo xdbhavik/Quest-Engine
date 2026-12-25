@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, test, vi } from 'vitest'
 import { fakeServer, json, offline } from '../testServer'
 import { RoadmapPage } from './RoadmapPage'
-import { nodeView, roadmapDetail } from './testData'
+import { ann, nodeView, roadmapDetail } from './testData'
 
 afterEach(() => {
   cleanup()
@@ -11,7 +11,7 @@ afterEach(() => {
 
 function open(answer: Parameters<typeof fakeServer>[0][string], onSignedOut = vi.fn()) {
   fakeServer({ 'GET /api/roadmaps/aaaa': answer })
-  return render(<RoadmapPage id="aaaa" onSignedOut={onSignedOut} />)
+  return render(<RoadmapPage id="aaaa" me={ann} onSignedOut={onSignedOut} />)
 }
 
 test('the owner turns edit mode on and off', async () => {

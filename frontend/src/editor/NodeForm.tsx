@@ -3,6 +3,8 @@ import { ChecklistFields } from './ChecklistFields'
 import { titleOf, type Change, type Draft, type DraftNode } from './draft'
 import { prerequisitesOf } from './NodeList'
 import { NumberField } from './NumberField'
+import { WarningIcon } from './ProblemList'
+import type { Problem } from './problems'
 import { ResourceFields } from './ResourceFields'
 
 interface Props {
@@ -10,10 +12,11 @@ interface Props {
   node: DraftNode
   dispatch: Dispatch<Change>
   onDelete: () => void
+  refused?: Problem[]
 }
 
 /** Every change to one node, without a pointer. */
-export function NodeForm({ draft, node, dispatch, onDelete }: Props) {
+export function NodeForm({ draft, node, dispatch, onDelete, refused = [] }: Props) {
   const [choice, setChoice] = useState('')
   const title = useRef<HTMLInputElement>(null)
   const before = prerequisitesOf(draft, node)
@@ -25,6 +28,14 @@ export function NodeForm({ draft, node, dispatch, onDelete }: Props) {
   return (
     <section aria-labelledby="node-form-heading">
       <h3 id="node-form-heading">Node: {titleOf(node)}</h3>
+      {refused
+        .filter((problem) => problem.nodeKeys.includes(node.key))
+        .map((problem, index) => (
+          <p key={index} className="refused">
+            <WarningIcon />
+            Problem: {problem.message}
+          </p>
+        ))}
       <label>
         Node title
         <input ref={title} maxLength={120} value={node.title} onChange={(e) => change({ title: e.target.value })} />

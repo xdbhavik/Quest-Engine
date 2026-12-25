@@ -1,5 +1,7 @@
 import type { NodeView, RoadmapDetail } from '../api'
 
+export const ann = { id: 'u1', username: 'ann' }
+
 export function nodeView(key: string, title: string, changes: Partial<NodeView> = {}): NodeView {
   return {
     key,

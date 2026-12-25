@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { describe, request, type Me } from './api'
 
 /** Sign-in and registration. Package 1.11 replaces it with the real pages. */
-export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
+export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void | Promise<void> }) {
   const [registering, setRegistering] = useState(false)
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
@@ -17,7 +17,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
     try {
       // Registering does not sign in.
       if (registering) await request('POST', '/api/auth/register', { email, username, password })
-      onSignedIn(await request<Me>('POST', '/api/auth/login', { email, password }))
+      await onSignedIn(await request<Me>('POST', '/api/auth/login', { email, password }))
     } catch (failure) {
       setError(describe(failure))
       setBusy(false)

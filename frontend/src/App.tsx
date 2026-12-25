@@ -93,7 +93,7 @@ export function App() {
         {me === undefined && !error && <p>Loading…</p>}
         {me === null && <SignIn onSignedIn={setMe} />}
         {me && path === '/' && <RoadmapList onSignedOut={() => setMe(null)} />}
-        {me && roadmapId && <RoadmapPage id={roadmapId} onSignedOut={() => setMe(null)} />}
+        {me && roadmapId && <RoadmapPage id={roadmapId} me={me} onSignedOut={() => setMe(null)} />}
         {me && path !== '/' && !roadmapId && <p>There is no such page. <a href="/">My roadmaps</a></p>}
       </main>
       <ServerStatus />

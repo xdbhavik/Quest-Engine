@@ -106,6 +106,30 @@ export function reduce(draft: Draft, change: Change): Draft {
   }
 }
 
+/**
+ * The draft made fit to save over a version it was not started from. A node or checklist item whose key that version
+ * does not have is sent as a new one.
+ */
+export function rebase(draft: Draft, onto: VersionView | null, newKey: () => string) {
+  const known = new Map(
+    (onto?.nodes ?? []).map((node) => [node.key, new Set(node.checklist.map((item) => item.key))]),
+  )
+  const renamed = new Map<string, string>()
+  const nodes = draft.nodes.map((node) => {
+    const items = known.get(node.key)
+    const key = items || node.key.startsWith('new:') ? node.key : newKey()
+    if (key !== node.key) renamed.set(node.key, key)
+    return {
+      ...node,
+      key,
+      checklist: node.checklist.map((item) => (item.key && !items?.has(item.key) ? { ...item, key: null } : item)),
+    }
+  })
+  const keyOf = (key: string) => renamed.get(key) ?? key
+  const edges = draft.edges.map(({ from, to }) => ({ from: keyOf(from), to: keyOf(to) }))
+  return { draft: { nodes, edges }, renamed }
+}
+
 /** The body of a draft save. The server refuses fields it does not know, so each one is named. */
 export function toRequest(baseVersionId: string | null, draft: Draft) {
   return {

@@ -1,4 +1,6 @@
 import { titleOf, type Draft, type DraftNode } from './draft'
+import { WarningIcon } from './ProblemList'
+import type { Problem } from './problems'
 import { isWebAddress } from './webAddress'
 
 export function prerequisitesOf(draft: Draft, node: DraftNode): DraftNode[] {
@@ -11,10 +13,12 @@ interface Props {
   /** Given in edit mode, where each node can be chosen. */
   onSelect?: (key: string) => void
   selected?: string | null
+  /** Shown on the nodes they name. */
+  refused?: Problem[]
 }
 
 /** The graph in words. */
-export function NodeList({ draft, onSelect, selected }: Props) {
+export function NodeList({ draft, onSelect, selected, refused = [] }: Props) {
   return (
     <ul aria-label="Nodes">
       {draft.nodes.map((node) => {
@@ -30,6 +34,14 @@ export function NodeList({ draft, onSelect, selected }: Props) {
                 titleOf(node)
               )}
             </h3>
+            {refused
+              .filter((problem) => problem.nodeKeys.includes(node.key))
+              .map((problem, index) => (
+                <p key={index} className="refused">
+                  <WarningIcon />
+                  Problem: {problem.message}
+                </p>
+              ))}
             <p>
               {node.estimatedMinutes} minutes, tier {node.tier}
               {node.requiredGoal && ', required goal'}

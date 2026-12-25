@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { VersionView } from '../api'
 import { fakeServer, json } from '../testServer'
 import { RoadmapPage } from './RoadmapPage'
-import { nodeView, roadmapDetail } from './testData'
+import { ann, nodeView, roadmapDetail } from './testData'
 
 beforeEach(() => {
   document.cookie = 'XSRF-TOKEN=token'
@@ -22,7 +22,7 @@ function saved(version: Partial<VersionView>, assignedKeys: Record<string, strin
 
 async function edit(routes: Parameters<typeof fakeServer>[0] = {}, detail = roadmapDetail()) {
   const calls = fakeServer({ 'GET /api/roadmaps/aaaa': json(detail), ...routes })
-  render(<RoadmapPage id="aaaa" onSignedOut={vi.fn()} />)
+  render(<RoadmapPage id="aaaa" me={ann} onSignedOut={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit mode: off' }))
   return calls
 }

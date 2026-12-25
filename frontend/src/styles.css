@@ -58,6 +58,16 @@ button {
   stroke-width: 4;
 }
 
+.node.flagged {
+  stroke: #a51d2d;
+  stroke-dasharray: 8 4;
+}
+
+.warning,
+.refused {
+  color: #a51d2d;
+}
+
 .mark {
   font-size: 0.8rem;
 }
