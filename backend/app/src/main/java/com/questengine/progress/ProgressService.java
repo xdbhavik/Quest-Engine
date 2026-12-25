@@ -2,10 +2,13 @@ package com.questengine.progress;
 
 import com.questengine.blueprint.RoadmapVersions;
 import com.questengine.blueprint.VersionView;
+import com.questengine.gamification.ActivityLog;
 import com.questengine.identity.CurrentUser;
 import com.questengine.identity.Learners;
 import com.questengine.identity.OwnerCheck;
 import com.questengine.shared.error.ApiException;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -19,21 +22,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class ProgressService {
 
+    /** A task estimated at this many minutes or more counts towards a streak (project plan, section 9.2). */
+    static final int QUALIFYING_MINUTES = 5;
+
     private final EnrollmentRepository enrollments;
     private final ProgressRepository progress;
     private final RoadmapVersions versions;
     private final Learners learners;
     private final CurrentUser currentUser;
     private final OwnerCheck owners;
+    private final ActivityLog activity;
 
     ProgressService(EnrollmentRepository enrollments, ProgressRepository progress, RoadmapVersions versions,
-            Learners learners, CurrentUser currentUser, OwnerCheck owners) {
+            Learners learners, CurrentUser currentUser, OwnerCheck owners, ActivityLog activity) {
         this.enrollments = enrollments;
         this.progress = progress;
         this.versions = versions;
         this.learners = learners;
         this.currentUser = currentUser;
         this.owners = owners;
+        this.activity = activity;
     }
 
     @Transactional
@@ -53,6 +61,56 @@ class ProgressService {
         NodeState next = next(Transitions.Action.ABANDON, target);
         progress.abandon(enrollmentId, nodeKey, next);
         return changed(target, next, false);
+    }
+
+    /**
+     * Completes a started node in one transaction (project plan, section 6.4): both rows are locked, the node is
+     * completed, the day's activity is recorded, what follows it is unlocked and the goals are checked. Completing a
+     * completed node again succeeds and does nothing.
+     */
+    @Transactional
+    ProgressChange complete(UUID enrollmentId, UUID nodeKey) {
+        Target target = lock(enrollmentId, nodeKey);
+        Enrollment enrollment = target.enrollment();
+        Transitions.Progress before = target.nodes().get(nodeKey);
+        if (before != null && before.state() == NodeState.COMPLETED) {
+            return new ProgressChange(nodeKey, before.state(), before.prerequisiteReopened(), enrollment.status(),
+                    enrollment.progressRevision(), List.of());
+        }
+        requireLive(enrollment);
+        NodeState next = next(Transitions.Action.COMPLETE, target);
+
+        // What follows is worked out before anything is written.
+        Map<UUID, Transitions.Progress> nodes = new HashMap<>(target.nodes());
+        nodes.put(nodeKey, new Transitions.Progress(next, before.prerequisiteReopened()));
+        Map<UUID, Transitions.Progress> successors = Transitions.settle(Placement.graph(target.version()), nodeKey,
+                nodes, target.credited());
+        EnrollmentStatus status = goalsSatisfied(target.version(), nodes, target.credited())
+                ? EnrollmentStatus.COMPLETED
+                : enrollment.status();
+
+        // Task 1.9 awards XP here, before the activity is recorded: node XP, then any tier or roadmap bonus, which
+        // the successors and the status above decide.
+        if (progress.complete(enrollmentId, nodeKey, target.learner().today())) {
+            activity.record(currentUser.id(), target.learner().today(), 1,
+                    target.node().estimatedMinutes() >= QUALIFYING_MINUTES);
+        }
+        progress.write(enrollmentId, successors);
+        return new ProgressChange(nodeKey, next, before.prerequisiteReopened(), status,
+                progress.revise(enrollmentId, status),
+                successors.entrySet().stream()
+                        .map(node -> new ProgressChange.Node(node.getKey(), node.getValue().state(),
+                                node.getValue().prerequisiteReopened()))
+                        .toList());
+    }
+
+    /** Whether every required goal is completed or credited. */
+    private static boolean goalsSatisfied(VersionView version, Map<UUID, Transitions.Progress> nodes,
+            Set<UUID> credited) {
+        return version.nodes().stream()
+                .filter(VersionView.NodeView::requiredGoal)
+                .allMatch(goal -> credited.contains(goal.key())
+                        || nodes.get(goal.key()).state() == NodeState.COMPLETED);
     }
 
     /**
@@ -100,6 +158,6 @@ class ProgressService {
     private ProgressChange changed(Target target, NodeState state, boolean prerequisiteReopened) {
         EnrollmentStatus status = target.enrollment().status();
         return new ProgressChange(target.node().key(), state, prerequisiteReopened, status,
-                progress.revise(target.enrollment().id(), status));
+                progress.revise(target.enrollment().id(), status), List.of());
     }
 }

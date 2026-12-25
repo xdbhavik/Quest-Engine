@@ -20,6 +20,11 @@ class ProgressController {
         return progress.start(id, nodeKey);
     }
 
+    @PostMapping("/api/enrollments/{id}/nodes/{nodeKey}/complete")
+    ProgressChange complete(@PathVariable UUID id, @PathVariable UUID nodeKey) {
+        return progress.complete(id, nodeKey);
+    }
+
     @PostMapping("/api/enrollments/{id}/nodes/{nodeKey}/abandon")
     ProgressChange abandon(@PathVariable UUID id, @PathVariable UUID nodeKey) {
         return progress.abandon(id, nodeKey);

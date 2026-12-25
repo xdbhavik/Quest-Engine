@@ -24,7 +24,7 @@ class NodeStartIT extends ProgressApiTest {
         JsonNode started = quest.done("start", "a");
 
         assertThat(started.fieldNames()).toIterable().containsExactlyInAnyOrder("nodeKey", "state",
-                "prerequisiteReopened", "enrollmentStatus", "progressRevision");
+                "prerequisiteReopened", "enrollmentStatus", "progressRevision", "changed");
         assertThat(started.get("state").asText()).isEqualTo("IN_PROGRESS");
         assertThat(started.get("progressRevision").asLong()).isEqualTo(1);
         assertThat(nodes(quest)).containsExactly("a IN_PROGRESS", "b LOCKED", "c LOCKED", "d LOCKED");
@@ -65,7 +65,8 @@ class NodeStartIT extends ProgressApiTest {
     @ParameterizedTest
     @CsvSource({
         "start, LOCKED", "start, IN_PROGRESS", "start, COMPLETED",
-        "abandon, LOCKED", "abandon, AVAILABLE", "abandon, COMPLETED"})
+        "abandon, LOCKED", "abandon, AVAILABLE", "abandon, COMPLETED",
+        "complete, LOCKED", "complete, AVAILABLE"})
     void anIllegalActionNamesTheStateAndWritesNothing(String action, NodeState state) throws Exception {
         Quest quest = diamond(signIn("ann"));
         set(quest, "a", state);
@@ -78,7 +79,7 @@ class NodeStartIT extends ProgressApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"start", "abandon"})
+    @ValueSource(strings = {"start", "abandon", "complete"})
     void aCreditedNodeAllowsNothing(String action) throws Exception {
         ApiClient ann = signIn("ann");
         UUID roadmap = curated();
@@ -98,15 +99,17 @@ class NodeStartIT extends ProgressApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ABANDONED", "PAUSED"})
-    void anEnrollmentThatIsNotLiveNamesItsStatus(String status) throws Exception {
+    @CsvSource({"start, ABANDONED", "start, PAUSED", "complete, ABANDONED", "complete, PAUSED"})
+    void anEnrollmentThatIsNotLiveNamesItsStatus(String action, String status) throws Exception {
         Quest quest = diamond(signIn("ann"));
+        set(quest, "a", action.equals("complete") ? NodeState.IN_PROGRESS : NodeState.AVAILABLE);
+        List<String> before = nodes(quest);
         jdbc.sql("UPDATE enrollments SET status = ?").param(status).update();
 
-        JsonNode error = assertError(quest.act("start", "a"), 409, "CONFLICT");
+        JsonNode error = assertError(quest.act(action, "a"), 409, "CONFLICT");
 
         assertThat(error.at("/details/status").asText()).isEqualTo(status);
-        assertThat(nodes(quest).getFirst()).isEqualTo("a AVAILABLE");
+        assertThat(nodes(quest)).isEqualTo(before);
         assertThat(revision(quest)).isZero();
     }
 
@@ -119,7 +122,7 @@ class NodeStartIT extends ProgressApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"start", "abandon"})
+    @ValueSource(strings = {"start", "abandon", "complete"})
     void onlyTheOwnerWithACsrfTokenCanAct(String action) throws Exception {
         ApiClient ann = signIn("ann");
         ApiClient bob = signIn("bob");

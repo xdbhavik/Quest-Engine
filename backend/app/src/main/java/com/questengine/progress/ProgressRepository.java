@@ -1,5 +1,6 @@
 package com.questengine.progress;
 
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -43,6 +44,30 @@ class ProgressRepository {
                 + "updated_at = now() WHERE enrollment_id = ? AND node_key = ?")
                 .params(state.name(), enrollmentId, nodeKey)
                 .update();
+    }
+
+    /**
+     * Completes a node and returns whether this is the first time, which the date it was counted on records. That date
+     * is never changed or cleared, so a node completed again is not counted again.
+     */
+    boolean complete(UUID enrollmentId, UUID nodeKey, LocalDate today) {
+        int first = jdbc.sql("UPDATE node_progress SET counted_on = ? "
+                + "WHERE enrollment_id = ? AND node_key = ? AND counted_on IS NULL")
+                .params(today, enrollmentId, nodeKey)
+                .update();
+        jdbc.sql("UPDATE node_progress SET state = 'COMPLETED', completed_at = now(), updated_at = now() "
+                + "WHERE enrollment_id = ? AND node_key = ?")
+                .params(enrollmentId, nodeKey)
+                .update();
+        return first == 1;
+    }
+
+    /** Writes what settling changed. */
+    void write(UUID enrollmentId, Map<UUID, Transitions.Progress> changes) {
+        changes.forEach((key, node) -> jdbc.sql("UPDATE node_progress SET state = ?, prerequisite_reopened = ?, "
+                + "updated_at = now() WHERE enrollment_id = ? AND node_key = ?")
+                .params(node.state().name(), node.prerequisiteReopened(), enrollmentId, key)
+                .update());
     }
 
     /** Raises the progress revision, once for each real change, and returns it. */
