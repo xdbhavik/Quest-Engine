@@ -16,8 +16,8 @@ The shared generation cache for 2.2 is in `design/decisions/0031-shared-generati
 
 - 1.1 to 1.4 and the 1.5 mechanism are built and reviewed, and pass the local checks (sections below).
 - The last commit of code is `b86f940`. Run `git log -3` for HEAD.
-- GitHub `origin/main` is at `63e9092`; the 1.5 commits are local only. CI results of the pushes have not been checked.
-  Statements elsewhere that nothing is pushed predate this. Nothing is deployed.
+- `main` was pushed to GitHub on 2026-12-25 with the 1.5 commits, at the user's request. CI results of the pushes have
+  not been checked. Statements elsewhere that commits are not pushed predate this. Nothing is deployed.
 - The local Docker stack was last rebuilt at `2641eed` (1.5) and is running. Docker Desktop may need starting.
 - **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
   rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
@@ -223,7 +223,7 @@ Open:
 
 ## 1.5 Curated catalog and templates
 
-Checked on 2026-12-25, on Windows with local Docker. The 1.5 commits are not pushed; CI has not run on them.
+Checked on 2026-12-25, on Windows with local Docker. The 1.5 commits were pushed afterwards; their CI result has not been checked.
 
 **Overall: Partly done.** The mechanism is done; no real template exists, so the catalog is empty.
 
