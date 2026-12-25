@@ -118,6 +118,38 @@ class MigrationIT {
                 .isEqualTo(1);
     }
 
+    @Test
+    void upgradesADatabaseThatAlreadyHasProgress() throws SQLException {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .target("7")
+                .load()
+                .migrate();
+        execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
+                + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60)");
+        execute("INSERT INTO roadmaps (owner_id, title) SELECT id, 't' FROM users");
+        execute("INSERT INTO roadmap_versions (roadmap_id, version_no, created_by) "
+                + "SELECT id, 1, 'USER' FROM roadmaps");
+        execute("INSERT INTO enrollments (user_id, roadmap_id, version_id, plan_source, starting_level, "
+                + "daily_minutes) SELECT r.owner_id, r.id, v.id, 'MANUAL', 'BEGINNER', 60 "
+                + "FROM roadmaps r JOIN roadmap_versions v ON v.roadmap_id = r.id");
+        execute("INSERT INTO node_progress (enrollment_id, node_key, state) "
+                + "SELECT id, gen_random_uuid(), 'AVAILABLE' FROM enrollments");
+        execute("INSERT INTO checklist_progress (enrollment_id, node_key, checklist_key, done_at) "
+                + "SELECT id, gen_random_uuid(), gen_random_uuid(), now() FROM enrollments");
+
+        Flyway current = flyway("classpath:db/migration");
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        assertThat(current.info().pending()).isEmpty();
+
+        // The rows are still there, not yet counted; an item can now be cleared, and a day recorded.
+        assertThat(execute("UPDATE node_progress SET state = 'IN_PROGRESS' WHERE counted_on IS NULL")).isEqualTo(1);
+        assertThat(execute("UPDATE checklist_progress SET done_at = NULL WHERE counted_on IS NULL")).isEqualTo(1);
+        assertThat(execute("INSERT INTO daily_activity_log (user_id, activity_date) "
+                + "SELECT id, DATE '2026-03-01' FROM users")).isEqualTo(1);
+    }
+
     private int execute(String sql) throws SQLException {
         try (Connection connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());

@@ -53,6 +53,7 @@ abstract class EnrollmentApiTest {
     @BeforeEach
     @AfterEach
     void clear() {
+        jdbc.sql("DELETE FROM daily_activity_log").update();
         jdbc.sql("TRUNCATE roadmaps CASCADE").update();
         jdbc.sql("DELETE FROM rate_limit_counters").update();
         jdbc.sql("DELETE FROM users").update();
