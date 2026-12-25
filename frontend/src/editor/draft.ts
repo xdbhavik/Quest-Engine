@@ -2,13 +2,18 @@ import type { NodeView, ResourceView, VersionView } from '../api'
 
 /** The graph as the editor holds it. A new node or checklist item has no key from the server yet. */
 
+/** Tells the entries of a list apart on screen, so that they keep their place when moved. Never sent. */
+let lastUid = 0
+export const newUid = () => ++lastUid
+
 export interface DraftItem {
+  uid: number
   key: string | null
   label: string
   estimatedMinutes: number
 }
 
-export type DraftResource = ResourceView
+export type DraftResource = ResourceView & { uid: number }
 
 export interface DraftNode {
   key: string
@@ -43,8 +48,8 @@ export function fromVersion(version: VersionView | null): Draft {
       estimatedMinutes: node.estimatedMinutes,
       requiredGoal: node.requiredGoal,
       position: node.position,
-      checklist: node.checklist.map((item) => ({ ...item })),
-      resources: node.resources.map((resource) => ({ ...resource })),
+      checklist: node.checklist.map((item) => ({ ...item, uid: newUid() })),
+      resources: node.resources.map((resource) => ({ ...resource, uid: newUid() })),
     })),
     edges: (version?.edges ?? []).map((edge) => ({ from: edge.from, to: edge.to })),
   }

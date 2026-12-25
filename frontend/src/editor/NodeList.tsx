@@ -1,4 +1,5 @@
 import { titleOf, type Draft, type DraftNode } from './draft'
+import { isWebAddress } from './webAddress'
 
 export function prerequisitesOf(draft: Draft, node: DraftNode): DraftNode[] {
   const before = new Set(draft.edges.filter((edge) => edge.to === node.key).map((edge) => edge.from))
@@ -35,6 +36,30 @@ export function NodeList({ draft, onSelect, selected }: Props) {
             </p>
             {node.description && <p className="description">{node.description}</p>}
             {before.length > 0 && <p>Needs: {before.map(titleOf).join(', ')}</p>}
+            {node.checklist.length > 0 && (
+              <ol aria-label="Checklist">
+                {node.checklist.map((item) => (
+                  <li key={item.uid}>
+                    {item.label} ({item.estimatedMinutes} minutes)
+                  </li>
+                ))}
+              </ol>
+            )}
+            {node.resources.length > 0 && (
+              <ul aria-label="Resources">
+                {node.resources.map((resource) => (
+                  <li key={resource.uid}>
+                    {isWebAddress(resource.url) ? (
+                      <a href={resource.url} target="_blank" rel="noopener noreferrer">
+                        {resource.title || resource.url}
+                      </a>
+                    ) : (
+                      `${resource.title} ${resource.url}`
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </li>
         )
       })}

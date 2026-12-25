@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type Dispatch } from 'react'
+import { ChecklistFields } from './ChecklistFields'
 import { titleOf, type Change, type Draft, type DraftNode } from './draft'
 import { prerequisitesOf } from './NodeList'
 import { NumberField } from './NumberField'
+import { ResourceFields } from './ResourceFields'
 
 interface Props {
   draft: Draft
@@ -87,6 +89,9 @@ export function NodeForm({ draft, node, dispatch, onDelete }: Props) {
           Add prerequisite
         </button>
       </fieldset>
+
+      <ChecklistFields items={node.checklist} onChange={(checklist) => change({ checklist })} />
+      <ResourceFields items={node.resources} onChange={(resources) => change({ resources })} />
 
       <button type="button" onClick={onDelete}>
         Delete node
