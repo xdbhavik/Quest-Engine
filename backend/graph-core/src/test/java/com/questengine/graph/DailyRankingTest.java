@@ -78,6 +78,72 @@ class DailyRankingTest {
         }
     }
 
+    /** Ranked in the order given: the weights fall as the list goes on. */
+    private static List<Ranked> ranked(int... minutes) {
+        List<Candidate> candidates = new ArrayList<>();
+        for (int i = 0; i < minutes.length; i++) {
+            candidates.add(candidate("n" + i, minutes[i], 1 - i / 100.0, 0, false));
+        }
+        return DailyRanking.rank(candidates);
+    }
+
+    private static List<String> sessions(List<Ranked> ranked, int minutes) {
+        return DailyRanking.fill(ranked, minutes).stream()
+                .map(session -> session.ranked().candidate().nodeKey() + " " + session.minutes()
+                        + (session.partial() ? " partial" : ""))
+                .toList();
+    }
+
+    @Test
+    void whatFitsIsTakenInOrderAndTheRestPassedOver() {
+        assertThat(sessions(ranked(30, 50, 20), 50)).containsExactly("n0 30", "n2 20");
+    }
+
+    @Test
+    void theHighestPassedOverNodeFillsWhatIsLeftAsAPartialSessionListedLast() {
+        assertThat(sessions(ranked(90, 30, 80), 45)).containsExactly("n1 30", "n0 15 partial");
+    }
+
+    @Test
+    void aNodeThatExactlyFitsIsNotPartial() {
+        assertThat(sessions(ranked(45), 45)).containsExactly("n0 45");
+        assertThat(sessions(ranked(46), 45)).containsExactly("n0 45 partial");
+    }
+
+    @Test
+    void nothingIsOfferedWithoutMinutesOrWork() {
+        assertThat(sessions(ranked(30), 0)).isEmpty();
+        assertThat(sessions(List.of(), 60)).isEmpty();
+        assertThatIllegalArgumentException().isThrownBy(() -> DailyRanking.fill(List.of(), -1));
+    }
+
+    @Test
+    void sessionsNeverExceedTheMinutesAndAtMostTheLastIsPartial() {
+        SplittableRandom random = new SplittableRandom(SEED);
+        for (int run = 0; run < 500; run++) {
+            List<Ranked> ranked = DailyRanking.rank(randomCandidates(random));
+            int minutes = random.nextInt(400);
+            List<DailyRanking.Session> sessions = DailyRanking.fill(ranked, minutes);
+            String replay = "-Dgraph.seed=" + SEED + " run " + run;
+
+            int used = sessions.stream().mapToInt(DailyRanking.Session::minutes).sum();
+            int wanted = ranked.stream().mapToInt(item -> item.candidate().remainingMinutes()).sum();
+            // Either the minutes are all used, or all the work is in.
+            assertThat(used).as(replay).isEqualTo(Math.min(minutes, wanted));
+            assertThat(sessions).as(replay).extracting(DailyRanking.Session::ranked).doesNotHaveDuplicates();
+            for (int i = 0; i < sessions.size(); i++) {
+                DailyRanking.Session session = sessions.get(i);
+                int needed = session.ranked().candidate().remainingMinutes();
+                if (session.partial()) {
+                    assertThat(i).as(replay).isEqualTo(sessions.size() - 1);
+                    assertThat(session.minutes()).as(replay).isPositive().isLessThan(needed);
+                } else {
+                    assertThat(session.minutes()).as(replay).isEqualTo(needed);
+                }
+            }
+        }
+    }
+
     /** Few distinct values, so that ties are common. No two share both a key and an enrollment. */
     static List<Candidate> randomCandidates(SplittableRandom random) {
         List<Candidate> candidates = new ArrayList<>();

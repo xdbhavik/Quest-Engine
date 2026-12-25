@@ -1,5 +1,6 @@
 package com.questengine.graph;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -51,6 +52,13 @@ public final class DailyRanking {
     public record Ranked(Candidate candidate, double score) {
     }
 
+    /**
+     * @param minutes how long to work on it now
+     * @param partial whether that is less than the work left, so the session does not finish the node
+     */
+    public record Session(Ranked ranked, int minutes, boolean partial) {
+    }
+
     private static final Comparator<Ranked> ORDER = Comparator.comparingDouble(Ranked::score).reversed()
             .thenComparingInt((Ranked ranked) -> ranked.candidate().remainingMinutes())
             .thenComparing(ranked -> ranked.candidate().nodeKey())
@@ -61,6 +69,36 @@ public final class DailyRanking {
                 .map(candidate -> new Ranked(candidate, score(candidate)))
                 .sorted(ORDER)
                 .toList();
+    }
+
+    /**
+     * Fills the minutes left today. Each node in turn is taken whole if it still fits and passed over if not. If minutes
+     * remain, the highest passed-over node is added last as a partial session for them.
+     *
+     * @param ranked  as {@link #rank} returns it
+     * @param minutes what is left of the learner's budget
+     */
+    public static List<Session> fill(List<Ranked> ranked, int minutes) {
+        if (minutes < 0) {
+            throw new IllegalArgumentException("minutes must not be negative");
+        }
+        List<Session> sessions = new ArrayList<>();
+        Ranked oversized = null;
+        int left = minutes;
+        for (Ranked next : ranked) {
+            int needed = next.candidate().remainingMinutes();
+            if (needed <= left) {
+                sessions.add(new Session(next, needed, false));
+                left -= needed;
+            } else if (oversized == null) {
+                oversized = next;
+            }
+        }
+        // What was passed over needed more than was left then, and so more than is left now.
+        if (left > 0 && oversized != null) {
+            sessions.add(new Session(oversized, left, true));
+        }
+        return List.copyOf(sessions);
     }
 
     private static double score(Candidate candidate) {
