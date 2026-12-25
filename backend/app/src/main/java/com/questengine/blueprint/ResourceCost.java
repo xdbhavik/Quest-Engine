@@ -1,5 +1,5 @@
 package com.questengine.blueprint;
 
-enum ResourceCost {
+public enum ResourceCost {
     FREE, PAID
 }

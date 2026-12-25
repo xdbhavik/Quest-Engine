@@ -1,5 +1,5 @@
 package com.questengine.blueprint;
 
-enum ResourceLevel {
+public enum ResourceLevel {
     BEGINNER, INTERMEDIATE, ADVANCED
 }

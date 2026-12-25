@@ -1,5 +1,5 @@
 package com.questengine.blueprint;
 
-enum VersionAuthor {
+public enum VersionAuthor {
     USER, AI, REPLAN
 }

@@ -1,5 +1,5 @@
 package com.questengine.blueprint;
 
-enum ResourceKind {
+public enum ResourceKind {
     DOC, VIDEO, PRACTICE
 }

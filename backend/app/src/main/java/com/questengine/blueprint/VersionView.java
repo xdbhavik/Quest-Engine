@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 /** A whole version as sent to the client. Keys are the stable ones that later versions and progress refer to. */
-record VersionView(
+public record VersionView(
         UUID id,
         int versionNo,
         UUID parentVersionId,
@@ -14,7 +14,7 @@ record VersionView(
         List<NodeView> nodes,
         List<EdgeView> edges) {
 
-    record NodeView(
+    public record NodeView(
             UUID key,
             String title,
             String description,
@@ -27,10 +27,10 @@ record VersionView(
             List<ResourceView> resources) {
     }
 
-    record ChecklistView(UUID key, String label, int estimatedMinutes) {
+    public record ChecklistView(UUID key, String label, int estimatedMinutes) {
     }
 
-    record ResourceView(
+    public record ResourceView(
             ResourceKind kind,
             String url,
             String title,
@@ -39,6 +39,6 @@ record VersionView(
             ResourceLevel level) {
     }
 
-    record EdgeView(UUID from, UUID to) {
+    public record EdgeView(UUID from, UUID to) {
     }
 }
