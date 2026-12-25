@@ -11,12 +11,28 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /** What the tests of progress over HTTP share: enrollments on made-up graphs, and the actions on their nodes. */
 abstract class ProgressApiTest extends EnrollmentApiTest {
 
-    /** A node of a made-up graph, named by its title. */
-    record Step(String name, int minutes, boolean goal) {
+    /**
+     * A node of a made-up graph, named by its title.
+     *
+     * @param items the minutes of each checklist item. The items are named {@code a1}, {@code a2} and so on.
+     */
+    record Step(String name, int minutes, boolean goal, List<Integer> items) {
+
+        Step(String name, int minutes, boolean goal) {
+            this(name, minutes, goal, List.of());
+        }
+
+        List<Map<String, Object>> checklist() {
+            return IntStream.range(0, items.size())
+                    .<Map<String, Object>>mapToObj(i -> Map.of("label", name + (i + 1), "estimatedMinutes",
+                            items.get(i)))
+                    .toList();
+        }
     }
 
     static Step step(String name) {
@@ -27,7 +43,7 @@ abstract class ProgressApiTest extends EnrollmentApiTest {
         return new Step(name, 30, true);
     }
 
-    /** An enrollment and the key of each of its nodes by name. */
+    /** An enrollment and the key of each of its nodes and checklist items by name. */
     record Quest(ApiClient client, UUID roadmap, String id, Map<String, String> keys) {
 
         HttpResponse<String> act(String action, String node) throws Exception {
@@ -57,7 +73,7 @@ abstract class ProgressApiTest extends EnrollmentApiTest {
         draft.put("baseVersionId", null);
         draft.put("nodes", steps.stream()
                 .map(step -> Map.of("key", "new:" + step.name(), "title", step.name(), "tier", 1,
-                        "estimatedMinutes", step.minutes(), "requiredGoal", step.goal(), "checklist", List.of(),
+                        "estimatedMinutes", step.minutes(), "requiredGoal", step.goal(), "checklist", step.checklist(),
                         "resources", List.of()))
                 .toList());
         List<Map<String, String>> links = new ArrayList<>();
@@ -75,7 +91,11 @@ abstract class ProgressApiTest extends EnrollmentApiTest {
         JsonNode detail = detail(client, roadmap);
         Map<String, String> keys = new LinkedHashMap<>();
         detail.at("/latestVersion/nodes")
-                .forEach(node -> keys.put(node.get("title").asText(), node.get("key").asText()));
+                .forEach(node -> {
+                    keys.put(node.get("title").asText(), node.get("key").asText());
+                    node.get("checklist")
+                            .forEach(item -> keys.put(item.get("label").asText(), item.get("key").asText()));
+                });
         String id = start(client, roadmap, body(detail, "BEGINNER"));
         return new Quest(client, roadmap, id, keys);
     }

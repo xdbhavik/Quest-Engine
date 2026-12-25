@@ -10,6 +10,7 @@ import com.questengine.shared.error.ApiException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -133,6 +134,40 @@ class ProgressService {
                 changes(successors));
     }
 
+    /**
+     * Ticks a checklist item off or clears it, on any node that is neither locked nor credited. Setting the value it
+     * already has writes nothing. The first tick of an item long enough qualifies the day, once.
+     */
+    @Transactional
+    ChecklistChange check(UUID enrollmentId, UUID itemKey, boolean done) {
+        Learners.Learner learner = learners.lock(currentUser.id());
+        Enrollment enrollment = owned(enrollmentId);
+        VersionView version = versions.read(enrollment.versionId());
+        VersionView.NodeView node = version.nodes().stream()
+                .filter(candidate -> candidate.checklist().stream().anyMatch(item -> item.key().equals(itemKey)))
+                .findFirst()
+                .orElseThrow(ProgressService::missing);
+        requireLive(enrollment);
+        Transitions.Progress state = progress.nodes(enrollmentId).get(node.key());
+        if (state == null || state.state() == NodeState.LOCKED) {
+            throw ApiException.conflict("The node does not allow this in its present state.",
+                    Map.of("state", state == null ? "CREDITED" : state.state().name()));
+        }
+
+        Optional<ProgressRepository.Item> before = progress.item(enrollmentId, node.key(), itemKey);
+        if (done == before.map(ProgressRepository.Item::done).orElse(false)) {
+            return new ChecklistChange(itemKey, node.key(), done, enrollment.progressRevision());
+        }
+        progress.check(enrollmentId, node.key(), itemKey, done, learner.today());
+        boolean first = done && before.map(ProgressRepository.Item::countedOn).isEmpty();
+        boolean longEnough = node.checklist().stream()
+                .anyMatch(item -> item.key().equals(itemKey) && item.estimatedMinutes() >= QUALIFYING_MINUTES);
+        if (first && longEnough) {
+            activity.record(currentUser.id(), learner.today(), 0, true);
+        }
+        return new ChecklistChange(itemKey, node.key(), done, progress.revise(enrollmentId, enrollment.status()));
+    }
+
     private static List<ProgressChange.Node> changes(Map<UUID, Transitions.Progress> nodes) {
         return nodes.entrySet().stream()
                 .map(node -> new ProgressChange.Node(node.getKey(), node.getValue().state(),
@@ -162,15 +197,23 @@ class ProgressService {
     /** A missing enrollment, another learner's and a node the pinned version does not have all answer 404. */
     private Target lock(UUID enrollmentId, UUID nodeKey) {
         Learners.Learner learner = learners.lock(currentUser.id());
-        Enrollment enrollment = owners.require(enrollments.lock(enrollmentId), EnrollmentRepository.Owned::userId)
-                .enrollment();
+        Enrollment enrollment = owned(enrollmentId);
         VersionView version = versions.read(enrollment.versionId());
         VersionView.NodeView node = version.nodes().stream()
                 .filter(candidate -> candidate.key().equals(nodeKey))
                 .findFirst()
-                .orElseThrow(() -> ApiException.notFound("The requested resource was not found."));
+                .orElseThrow(ProgressService::missing);
         return new Target(learner, enrollment, version, node, progress.nodes(enrollmentId),
                 enrollments.credits(enrollmentId));
+    }
+
+    /** The enrollment, locked. Lock the user row first. */
+    private Enrollment owned(UUID enrollmentId) {
+        return owners.require(enrollments.lock(enrollmentId), EnrollmentRepository.Owned::userId).enrollment();
+    }
+
+    private static ApiException missing() {
+        return ApiException.notFound("The requested resource was not found.");
     }
 
     /** A completed enrollment can still be worked on: its optional nodes are left, and its goals can be reopened. */

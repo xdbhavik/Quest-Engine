@@ -1,7 +1,9 @@
 package com.questengine.progress;
 
+import java.sql.Date;
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -67,6 +69,37 @@ class ProgressRepository {
         jdbc.sql("UPDATE node_progress SET state = ?, started_at = NULL, completed_at = NULL, "
                 + "prerequisite_reopened = false, updated_at = now() WHERE enrollment_id = ? AND node_key = ?")
                 .params(state.name(), enrollmentId, nodeKey)
+                .update();
+    }
+
+    /**
+     * @param done      whether the item is ticked off now
+     * @param countedOn the date it was first ticked off, or null if it never was
+     */
+    record Item(boolean done, LocalDate countedOn) {
+    }
+
+    /** Empty for an item that was never ticked off. */
+    Optional<Item> item(UUID enrollmentId, UUID nodeKey, UUID itemKey) {
+        return jdbc.sql("SELECT done_at IS NOT NULL AS done, counted_on FROM checklist_progress "
+                + "WHERE enrollment_id = ? AND node_key = ? AND checklist_key = ?")
+                .params(enrollmentId, nodeKey, itemKey)
+                .query((row, n) -> new Item(row.getBoolean("done"), row.getObject("counted_on", LocalDate.class)))
+                .optional();
+    }
+
+    /** Ticks an item off or clears it. The first date it was counted on stays. */
+    void check(UUID enrollmentId, UUID nodeKey, UUID itemKey, boolean done, LocalDate today) {
+        jdbc.sql("""
+                INSERT INTO checklist_progress AS item
+                    (enrollment_id, node_key, checklist_key, done_at, counted_on)
+                VALUES (?, ?, ?, CASE WHEN ? THEN now() END, ?)
+                ON CONFLICT (enrollment_id, node_key, checklist_key) DO UPDATE SET
+                    done_at = excluded.done_at,
+                    counted_on = COALESCE(item.counted_on, excluded.counted_on),
+                    updated_at = now()
+                """)
+                .params(enrollmentId, nodeKey, itemKey, done, done ? Date.valueOf(today) : null)
                 .update();
     }
 
