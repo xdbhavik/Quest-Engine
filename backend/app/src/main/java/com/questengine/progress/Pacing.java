@@ -37,7 +37,8 @@ final class Pacing {
      * @param availableMinutes what there is up to and including the target date, null without one
      * @param shortfallMinutes the required minutes that do not fit before the target date, 0 if all do
      * @param finishDate       the day the last work is done, today if none is left
-     * @param earliestDate     the earliest target date that would do, only when there is a shortfall
+     * @param earliestDate     the earliest target date that would do, only when there is a shortfall and that date is
+     *                         no further off than a target may be set
      * @param goalsThatFit     the required goals that would each fit on their own, only when there is a shortfall
      * @param schedule         every node still to do, in the order of the graph's levels and then of the keys
      */
@@ -87,7 +88,8 @@ final class Pacing {
         }
         long available = Math.max(0, ChronoUnit.DAYS.between(today, targetDate) + 1) * daily;
         long shortfall = Math.max(0, required - available);
-        return new Pace(daily, required, available, shortfall, finish, shortfall == 0 ? null : finish,
+        boolean offer = shortfall > 0 && !finish.isAfter(today.plusYears(EnrollmentService.MAX_TARGET_YEARS));
+        return new Pace(daily, required, available, shortfall, finish, offer ? finish : null,
                 shortfall == 0 ? List.of() : goalsWithin(version, left, available), schedule);
     }
 

@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.questengine.blueprint.VersionView;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,22 @@ class PacingTest {
         assertThat(pace.availableMinutes()).isZero();
         assertThat(pace.shortfallMinutes()).isEqualTo(240);
         assertThat(pace.goalsThatFit()).isEmpty();
+    }
+
+    @Test
+    void noDateIsOfferedBeyondTheFurthestAllowedTarget() {
+        LocalDate latest = TODAY.plusYears(EnrollmentService.MAX_TARGET_YEARS);
+        int lastDay = Math.toIntExact(ChronoUnit.DAYS.between(TODAY, latest)) + 1;
+
+        Pacing.Pace within = Pacing.of(version(List.of(node(1, lastDay, true)), List.of()), Set.of(), TODAY, TODAY,
+                1, 1);
+        Pacing.Pace beyond = Pacing.of(version(List.of(node(1, lastDay + 1, true)), List.of()), Set.of(), TODAY,
+                TODAY, 1, 1);
+
+        assertThat(within.earliestDate()).isEqualTo(latest);
+        assertThat(beyond.earliestDate()).isNull();
+        assertThat(beyond.finishDate()).isEqualTo(latest.plusDays(1));
+        assertThat(beyond.shortfallMinutes()).isEqualTo(lastDay);
     }
 
     @Test
