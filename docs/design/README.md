@@ -51,3 +51,6 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0034](decisions/0034-manual-builder.md) | The builder edits a whole draft in the browser, with forms as the main route |
 | [0035](decisions/0035-saving-from-the-editor.md) | A save that fails keeps the draft |
 | [0036](decisions/0036-browser-tests.md) | Browser tests run against the whole stack |
+| [0037](decisions/0037-enrollment-and-progress.md) | An enrollment pins a version, and progress is kept by stable keys |
+| [0038](decisions/0038-placement-credit.md) | Placement credit is self-confirmed, limited and worth nothing |
+| [0039](decisions/0039-pacing-and-resources.md) | Pace and resources are worked out on read, and nothing is dropped |

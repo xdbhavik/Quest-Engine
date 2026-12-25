@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Checks enrollments through the frontend proxy of a running local stack: enroll in a saved roadmap, read and list the
+# enrollment, change its schedule, read it after the roadmap is deleted, then abandon it. Removes the rows it created.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+base="http://$(docker compose port frontend 8080)"
+run="$(date +%s)$RANDOM"
+username="checkenroll$run"
+email="$username@example.invalid"
+password="check-enroll-$run-$RANDOM$RANDOM"
+work=$(mktemp -d)
+jar="$work/cookies"
+user_id=""
+
+psql_db() { docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -qAt'; }
+sha256() { printf '%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1; }
+# Buckets whose names depend on the client address.
+address_buckets() {
+  echo "SELECT bucket FROM rate_limit_counters WHERE bucket LIKE 'auth:ip:%' OR bucket LIKE 'auth:user-ip:%';" | psql_db
+}
+
+# Those that existed before this run belong to someone else and are left alone.
+before=$(address_buckets)
+
+cleanup() {
+  status=$?
+  local owner="SELECT id FROM users WHERE username = '$username'"
+  local enrollments="SELECT id FROM enrollments WHERE user_id IN ($owner)"
+  local roadmaps="SELECT id FROM roadmaps WHERE owner_id IN ($owner)"
+  local versions="SELECT id FROM roadmap_versions WHERE roadmap_id IN ($roadmaps)"
+  local nodes="SELECT id FROM nodes WHERE version_id IN ($versions)"
+  {
+    echo "DELETE FROM checklist_progress WHERE enrollment_id IN ($enrollments);"
+    echo "DELETE FROM node_progress WHERE enrollment_id IN ($enrollments);"
+    echo "DELETE FROM placement_credits WHERE enrollment_id IN ($enrollments);"
+    echo "DELETE FROM enrollments WHERE user_id IN ($owner);"
+    echo "UPDATE roadmaps SET latest_version_id = NULL WHERE owner_id IN ($owner);"
+    echo "DELETE FROM node_resources WHERE node_id IN ($nodes);"
+    echo "DELETE FROM node_checklist_items WHERE node_id IN ($nodes);"
+    echo "DELETE FROM edges WHERE version_id IN ($versions);"
+    echo "DELETE FROM nodes WHERE version_id IN ($versions);"
+    echo "DELETE FROM roadmap_versions WHERE roadmap_id IN ($roadmaps);"
+    echo "DELETE FROM roadmaps WHERE owner_id IN ($owner);"
+    if [ -n "$user_id" ]; then echo "DELETE FROM spring_session WHERE principal_name = '$user_id';"; fi
+    echo "DELETE FROM users WHERE username = '$username';"
+    echo "DELETE FROM rate_limit_counters WHERE bucket = 'auth:user:$(sha256 "$email")';"
+    for bucket in $(address_buckets); do
+      grep -qxF "$bucket" <<<"$before" || echo "DELETE FROM rate_limit_counters WHERE bucket = '$bucket';"
+    done
+  } | psql_db || echo "Could not remove the test rows of $username." >&2
+  rm -rf "$work"
+  exit "$status"
+}
+trap cleanup EXIT
+
+fail() { echo "ENROLLMENT CHECK FAILED: $*" >&2; exit 1; }
+
+csrf() { awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar"; }
+
+# request METHOD PATH EXPECTED_STATUS [JSON]
+request() {
+  local method=$1 path=$2 expected=$3 json=${4:-}
+  local args=(--silent --show-error --max-time 30 -X "$method" -c "$jar" -b "$jar" -o "$work/body" -w '%{http_code}')
+  if [ "$method" != GET ]; then args+=(-H "X-XSRF-TOKEN: $(csrf)"); fi
+  if [ -n "$json" ]; then args+=(-H 'Content-Type: application/json' --data "$json"); fi
+  status_code=$(curl "${args[@]}" "$base$path")
+  [ "$status_code" = "$expected" ] ||
+    fail "$method $path returned $status_code, not $expected: $(head -c 2000 "$work/body")"
+}
+
+has() { grep -qF "$1" "$work/body" || fail "no $1 in: $(head -c 2000 "$work/body")"; }
+
+first_id() { sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$work/body"; }
+
+request GET /api/me 401
+[ -n "$(csrf)" ] || fail "the first GET set no XSRF-TOKEN cookie"
+request POST /api/auth/register 201 "{\"email\":\"$email\",\"username\":\"$username\",\"password\":\"$password\"}"
+request POST /api/auth/login 200 "{\"email\":\"$email\",\"password\":\"$password\"}"
+user_id=$(first_id)
+[ -n "$user_id" ] || fail "login returned no user ID"
+
+request POST /api/roadmaps 201 '{"title":"Check enrollment"}'
+roadmap=$(first_id)
+[ -n "$roadmap" ] || fail "create returned no roadmap ID"
+request PUT "/api/roadmaps/$roadmap/draft" 200 '{"baseVersionId":null,"nodes":[
+  {"key":"new:a","title":"First","tier":1,"estimatedMinutes":30,"requiredGoal":false,"checklist":[],"resources":[]},
+  {"key":"new:b","title":"Goal","tier":1,"estimatedMinutes":60,"requiredGoal":true,"checklist":[],"resources":[]}],
+  "edges":[{"from":"new:a","to":"new:b"}]}'
+version=$(sed -n 's/^{"version":{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$work/body")
+[ -n "$version" ] || fail "the save returned no version ID"
+
+body="{\"versionId\":\"$version\",\"startingLevel\":\"BEGINNER\",\"confirmedNodeKeys\":[],\"dailyMinutes\":30}"
+request POST "/api/roadmaps/$roadmap/enroll" 201 "$body"
+enrollment=$(first_id)
+[ -n "$enrollment" ] || fail "enrolling returned no enrollment ID"
+has '"planSource":"MANUAL"'
+request POST "/api/roadmaps/$roadmap/enroll" 409 "$body"
+
+request GET "/api/enrollments/$enrollment" 200
+has '"state":"AVAILABLE"'
+has '"state":"LOCKED"'
+has '"requiredMinutes":90'
+request GET /api/enrollments 200
+has "\"id\":\"$enrollment\""
+
+today=$(date -u +%F)
+request PATCH "/api/enrollments/$enrollment" 200 "{\"targetDate\":\"$today\"}"
+has '"progressRevision":1'
+request GET "/api/enrollments/$enrollment" 200
+has '"shortfallMinutes":60'
+
+request DELETE "/api/roadmaps/$roadmap" 204
+request GET "/api/enrollments/$enrollment" 200
+has '"title":"Check enrollment"'
+request PATCH "/api/enrollments/$enrollment" 200 '{"status":"ABANDONED"}'
+has '"status":"ABANDONED"'
+request PATCH "/api/enrollments/$enrollment" 409 '{"dailyMinutes":10}'
+echo "ENROLLMENT CHECK PASSED: enroll, read, list, reschedule and abandon work through $base."

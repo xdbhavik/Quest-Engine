@@ -68,6 +68,8 @@ jobs:
         run: scripts/ci/check-roadmaps.sh
       - name: Check that the catalog lists what is approved
         run: scripts/ci/check-catalog.sh
+      - name: Check enrollments through the frontend
+        run: scripts/ci/check-enrollments.sh
       - uses: actions/setup-node@v7
         with:
           node-version: 26

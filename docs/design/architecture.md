@@ -1,7 +1,7 @@
 # Architecture
 
-Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps), 1.5 (catalog) and 1.6
-(manual builder). The reasons are in [decisions](README.md#decisions).
+Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps), 1.5 (catalog), 1.6
+(manual builder) and 1.7 (placement and enrollment). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -26,10 +26,11 @@ The backend keeps no state in memory that another instance needs, so it can run 
 
 | Package | Holds now | Later |
 | --- | --- | --- |
-| `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check | |
+| `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check, a learner's budget and date | |
 | `shared` | Error envelope, request ID, configuration, rate limiter, health | |
 | `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
-| `progress`, `gamification` | Empty | Phase 1 |
+| `progress` | Enrollments, placement, resource selection, pacing | Progress (1.8), daily queue (1.10) |
+| `gamification` | Empty | Phase 1 |
 | `planning`, `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
 
@@ -40,7 +41,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 3. Spring Security loads the session from PostgreSQL. `SessionLifetimeFilter` ends one older than 30 days.
 4. A state change must carry the CSRF token. Then the route rules apply.
 5. `BodySizeFilter` refuses a body that is too large. The controller validates the body. Auth endpoints count the request against the rate limits.
-6. A service does the work in a transaction. `PATCH /me` locks the user row first.
+6. A service does the work in a transaction. `PATCH /me`, enrolling and changing an enrollment lock the user row first.
 7. Any failure becomes `{code, message, details}`.
 
 ### API
@@ -55,6 +56,9 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `POST /api/roadmaps`; `GET`, `PATCH`, `DELETE /api/roadmaps/{id}` | Signed in, owner only |
 | `PUT /api/roadmaps/{id}/draft` | Signed in, owner only |
 | `GET /api/catalog` | Signed in |
+| `POST /api/roadmaps/{id}/enroll` | Signed in; own or listed curated roadmap |
+| `GET /api/enrollments` | Signed in; lists your own |
+| `GET`, `PATCH /api/enrollments/{id}` | Signed in, owner only |
 | `GET /api/roadmaps/{id}` of a listed curated roadmap | Any signed-in user |
 | `/api/admin/**` | Admin role. No endpoints yet |
 | Anything else under `/api` | Signed in |
@@ -79,7 +83,7 @@ User text is always rendered as text, and only `http` and `https` addresses beco
 
 ## Graph core
 
-The draft save calls the validator; 1.8 (progress) will use the rest.
+The draft save calls the validator. Enrolling uses the unlock rules and pacing the levels; 1.8 (progress) will use the rest.
 
 | Entry point | Answers |
 | --- | --- |
@@ -101,6 +105,9 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `nodes`, `edges`, `node_checklist_items`, `node_resources` | `V5` | The graph of one version |
 | `catalog_entries`, `catalog_names` | `V6` | One curated roadmap per goal; goal and aliases, unique |
 | `template_versions`, `node_placement_rules` | `V6` | Approval evidence; what each starting level may skip |
+| `enrollments` | `V7` | A learner, a pinned version, status, schedule, resource limits, progress revision |
+| `node_progress`, `checklist_progress` | `V7` | State by stable node key; checklist ticks (written from 1.8) |
+| `placement_credits` | `V7` | Nodes the learner said they already know |
 
 `V1` only establishes Flyway history. Streak and XP columns exist but nothing changes them until 1.9 and 2.8.
 
@@ -109,6 +116,13 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 Templates are files in the app. At startup `TemplateLoader` checks each version with the same gates as a user's save and
 loads it only with a matching approval. No screen or endpoint manages the catalog; see the
 [runbook](../runbooks/catalog.md). No real template ships yet, so the catalog is empty.
+
+## Enrollment
+
+Enrolling pins the latest version without copying it. It locks the user row, then the roadmap (shared), checks the
+placement answers, and writes the enrollment, its credits and every other node's first state in one transaction. The
+pace and the fitting resources are not stored: each read works them out from the pinned version and the present schedule,
+so a change of schedule follows the same rules. No model is called, and nothing here earns XP or activity.
 
 ## Security
 
@@ -129,5 +143,5 @@ environment variables. Session lifetimes are under `server.servlet.session`. Sev
 ## Deployment and operations
 
 `scripts/start` builds and runs the stack locally. CI builds, tests on real PostgreSQL, proves the `graph-core` rule,
-starts the stack, checks roadmaps, the catalog, the builder in a browser and sign-in through the proxy, and tests a
+starts the stack, checks roadmaps, the catalog, enrollments, the builder in a browser and sign-in through the proxy, and tests a
 restore. No staging or production environment exists. See [deploy](../runbooks/deploy.md) and [backup and restore](../runbooks/backup-restore.md).
