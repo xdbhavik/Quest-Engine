@@ -3,15 +3,19 @@ package com.questengine.blueprint;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
-/** A deleted roadmap is found by neither query, so it looks missing to everyone. */
+/** A deleted roadmap is found by no query here, so it looks missing to everyone. */
 interface RoadmapRepository extends JpaRepository<Roadmap, UUID> {
 
     @Query("select r from Roadmap r where r.id = :id and r.deletedAt is null")
     Optional<Roadmap> findLive(UUID id);
+
+    Slice<Roadmap> findByOwnerIdAndDeletedAtIsNull(UUID ownerId, Pageable page);
 
     /**
      * Holds the row until the transaction ends, so changes to one roadmap take turns. Call it before anything else

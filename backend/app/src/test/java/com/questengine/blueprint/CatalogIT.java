@@ -93,6 +93,16 @@ class CatalogIT extends RoadmapApiTest {
         assertThat(roadmap.at("/latestVersion/nodes")).hasSize(2);
         assertThat(roadmap.at("/latestVersion/edges")).hasSize(1);
         assertThat(response.body()).doesNotContain("ownerId", "quest-engine", "approved", "sha256");
+        assertThat(roadmap.get("editable").asBoolean()).isFalse();
+    }
+
+    @Test
+    void aCuratedRoadmapIsNobodysOwnSoNobodyListsIt() throws Exception {
+        load(template("made-up", 1));
+
+        for (ApiClient client : List.of(signIn("ann"), signIn("root", "ADMIN"))) {
+            assertThat(ApiClient.body(client.get("/api/roadmaps")).get("roadmaps")).isEmpty();
+        }
     }
 
     @Test

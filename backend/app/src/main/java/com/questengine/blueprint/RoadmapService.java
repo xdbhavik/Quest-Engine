@@ -3,8 +3,14 @@ package com.questengine.blueprint;
 import com.questengine.identity.CurrentUser;
 import com.questengine.identity.OwnerCheck;
 import java.time.Clock;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 class RoadmapService {
+
+    /** A PLACEHOLDER: neither plan gives a page size. */
+    static final int PAGE_SIZE = 50;
+    static final int MAX_PAGE = 100_000;
+
+    // The ID settles ties, so that no roadmap is on two pages or on none.
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.asc("id"));
 
     private final RoadmapRepository roadmaps;
     private final RoadmapVersionRepository versions;
@@ -43,6 +56,21 @@ class RoadmapService {
                 roadmaps.saveAndFlush(new Roadmap(currentUser.id(), request.title(), goal)), null);
     }
 
+    /** Only the caller's own, so curated roadmaps are not listed here. The catalog lists those. */
+    @Transactional(readOnly = true)
+    RoadmapListResponse list(int page) {
+        Slice<Roadmap> found = roadmaps.findByOwnerIdAndDeletedAtIsNull(
+                currentUser.id(), PageRequest.of(page, PAGE_SIZE, NEWEST_FIRST));
+        Map<UUID, Integer> versionNos = versions
+                .findAllById(found.stream().map(Roadmap::latestVersionId).filter(Objects::nonNull).toList())
+                .stream()
+                .collect(Collectors.toMap(RoadmapVersion::id, RoadmapVersion::versionNo));
+        return new RoadmapListResponse(found.stream()
+                .map(roadmap -> RoadmapSummary.of(roadmap, roadmap.latestVersionId() == null ? null
+                        : versionNos.get(roadmap.latestVersionId())))
+                .toList(), page, found.hasNext());
+    }
+
     @Transactional(readOnly = true)
     RoadmapDetail get(UUID id) {
         Optional<Roadmap> found = roadmaps.findLive(id);
@@ -50,7 +78,8 @@ class RoadmapService {
                 ? found.get()
                 : owners.require(found, Roadmap::ownerId);
         VersionView latest = roadmap.latestVersionId() == null ? null : reader.read(roadmap.latestVersionId());
-        return new RoadmapDetail(RoadmapSummary.of(roadmap, latest == null ? null : latest.versionNo()), latest);
+        return new RoadmapDetail(RoadmapSummary.of(roadmap, latest == null ? null : latest.versionNo()),
+                roadmap.ownerId().equals(currentUser.id()), latest);
     }
 
     @Transactional
