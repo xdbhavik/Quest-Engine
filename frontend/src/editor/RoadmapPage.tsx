@@ -168,8 +168,15 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
 
   async function signedInAgain(who: Me) {
     if (who.id !== me.id) {
-      await request('POST', '/api/auth/logout')
-      const message = `That is a different account. Sign in as ${me.username} to keep these changes.`
+      let message = `That is a different account. Sign in as ${me.username} to keep these changes.`
+      try {
+        await request('POST', '/api/auth/logout')
+      } catch (failure) {
+        // A 401 means that account is already signed out.
+        if (!(failure instanceof ApiFailure && failure.status === 401)) {
+          message += ` Signing ${who.username} out failed, so that account is still signed in on this browser.`
+        }
+      }
       throw new ApiFailure(403, 'OTHER_ACCOUNT', message)
     }
     setSignedOut(false)

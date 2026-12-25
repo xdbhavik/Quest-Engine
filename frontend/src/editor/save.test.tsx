@@ -237,3 +237,16 @@ test('keeping mine asks again if their version has moved on since the notice', a
   await screen.findByText('Saved as version 8.')
   expect(sentBy(calls, 'PUT')[1]!.baseVersionId).toBe('v7')
 })
+
+test('says both things when another account signs in and cannot be signed out again', async () => {
+  await edit({ [PUT]: expired, [LOGIN]: json({ id: 'u2', username: 'bob' }), 'POST /api/auth/logout': offline })
+  press('Save')
+  await screen.findByRole('heading', { name: 'Sign in' })
+  signIn()
+
+  await screen.findByText(
+    'That is a different account. Sign in as ann to keep these changes. ' +
+      'Signing bob out failed, so that account is still signed in on this browser.',
+  )
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
+})
