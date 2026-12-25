@@ -283,6 +283,10 @@ class EnrollIT extends EnrollmentApiTest {
                 () -> enroll(ann, roadmap, body), () -> enroll(ann, roadmap, body));
 
         assertThat(answers).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(201, 409);
+        boolean firstWon = answers.getFirst().statusCode() == 201;
+        JsonNode created = ApiClient.body(answers.get(firstWon ? 0 : 1));
+        JsonNode refused = ApiClient.body(answers.get(firstWon ? 1 : 0));
+        assertThat(refused.at("/details/enrollmentId")).isEqualTo(created.get("id"));
         assertThat(count("enrollments")).isEqualTo(1);
         assertThat(count("node_progress")).isEqualTo(2);
     }
