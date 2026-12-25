@@ -2,6 +2,7 @@ package com.questengine.blueprint;
 
 import com.questengine.identity.SystemAccount;
 import com.questengine.shared.config.QuestEngineProperties;
+import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,7 +49,9 @@ class TemplateLoader implements ApplicationRunner {
     /** Safe to run again, and on several instances at once. */
     void load(String from) {
         systemAccount.ensure();
-        source.discover(from).forEach(this::load);
+        List<TemplateSource.Folder> folders = source.discover(from);
+        log.info("Catalog location {}: {} template folder(s) found", from, folders.size());
+        folders.forEach(this::load);
     }
 
     private void load(TemplateSource.Folder folder) {

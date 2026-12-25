@@ -82,6 +82,16 @@ class TemplateLoaderIT {
     }
 
     @Test
+    void theLocationAndTheNumberOfFoldersAreLogged(CapturedOutput output) {
+        loader.load("classpath:catalog-fixtures/two-goals/");
+        loader.load("classpath:no-such-catalog/");
+
+        assertThat(output)
+                .contains("Catalog location classpath:catalog-fixtures/two-goals/: 2 template folder(s) found")
+                .contains("Catalog location classpath:no-such-catalog/: 0 template folder(s) found");
+    }
+
+    @Test
     void theExampleInTheFormatGuideLoads() {
         loader.load(files.approved("sourdough-basics", 1, TemplateSamples.guideExample()).location());
 
