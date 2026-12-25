@@ -35,6 +35,8 @@ class SystemAccountIT {
     void onlyTheSystemAccount() {
         jdbc.sql("DELETE FROM rate_limit_counters").update();
         jdbc.sql("DELETE FROM users").update();
+        // The database is shared with other classes of the same configuration, which may leave sessions behind.
+        jdbc.sql("DELETE FROM spring_session").update();
         system.ensure();
     }
 
