@@ -60,11 +60,6 @@ final class Transitions {
      */
     static Map<UUID, Progress> settle(SkillGraph graph, UUID changed, Map<UUID, Progress> progress,
             Set<UUID> credited) {
-        Set<String> completed = progress.entrySet().stream()
-                .filter(node -> node.getValue().state() == NodeState.COMPLETED)
-                .map(node -> node.getKey().toString())
-                .collect(Collectors.toSet());
-        Set<String> placed = credited.stream().map(UUID::toString).collect(Collectors.toSet());
         Map<UUID, Progress> changes = new LinkedHashMap<>();
         for (GraphEdge edge : graph.edges()) {
             UUID key = UUID.fromString(edge.to());
@@ -72,7 +67,7 @@ final class Transitions {
                 continue;
             }
             Progress before = progress.get(key);
-            boolean holds = UnlockEvaluator.prerequisitesHold(graph, edge.to(), completed, placed);
+            boolean holds = holds(graph, key, progress, credited);
             Progress after = switch (before.state()) {
                 case LOCKED, AVAILABLE ->
                         new Progress(holds ? NodeState.AVAILABLE : NodeState.LOCKED, false);
@@ -83,5 +78,15 @@ final class Transitions {
             }
         }
         return changes;
+    }
+
+    /** Whether every prerequisite of a node is completed or credited. */
+    static boolean holds(SkillGraph graph, UUID node, Map<UUID, Progress> progress, Set<UUID> credited) {
+        Set<String> completed = progress.entrySet().stream()
+                .filter(other -> other.getValue().state() == NodeState.COMPLETED)
+                .map(other -> other.getKey().toString())
+                .collect(Collectors.toSet());
+        Set<String> placed = credited.stream().map(UUID::toString).collect(Collectors.toSet());
+        return UnlockEvaluator.prerequisitesHold(graph, node.toString(), completed, placed);
     }
 }
