@@ -5,7 +5,8 @@ How Quest Engine is built and why. The two sources of truth are [the project pla
 the code differs from a source, the record says so and cites the section.
 
 - [Architecture](architecture.md): the system overview.
-- Runbooks: [deploy](../runbooks/deploy.md), [backup and restore](../runbooks/backup-restore.md).
+- Runbooks: [deploy](../runbooks/deploy.md), [backup and restore](../runbooks/backup-restore.md),
+  [catalog](../runbooks/catalog.md), [XP mismatch](../runbooks/xp-reconciliation.md).
 - [Progress](../progress.md): what is done, with evidence.
 
 Update these after every package: add a record for each new decision and keep the architecture matching the code. Do not
@@ -55,3 +56,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0038](decisions/0038-placement-credit.md) | Placement credit is self-confirmed, limited and worth nothing |
 | [0039](decisions/0039-pacing-and-resources.md) | Pace and resources are worked out on read, and nothing is dropped |
 | [0040](decisions/0040-progress-engine.md) | Progress changes under two locks, and each effect happens once |
+| [0041](decisions/0041-xp-ledger.md) | XP is an append-only ledger, and the total is a cached sum |

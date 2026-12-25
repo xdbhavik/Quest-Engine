@@ -1,7 +1,7 @@
 # Architecture
 
 Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps), 1.5 (catalog), 1.6
-(manual builder), 1.7 (placement and enrollment) and 1.8 (progress engine). The reasons are in [decisions](README.md#decisions).
+(manual builder), 1.7 (placement and enrollment), 1.8 (progress engine) and 1.9 (XP ledger and levels). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -26,11 +26,11 @@ The backend keeps no state in memory that another instance needs, so it can run 
 
 | Package | Holds now | Later |
 | --- | --- | --- |
-| `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check, a learner's budget and date | |
-| `shared` | Error envelope, request ID, configuration, rate limiter, health | |
+| `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check, a learner's budget and date, level | |
+| `shared` | Error envelope, request ID, configuration, rate limiter, health, scheduling | |
 | `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
 | `progress` | Enrollments, placement, resource selection, pacing, node and checklist progress | Daily queue (1.10) |
-| `gamification` | The daily activity log | XP (1.9), streaks |
+| `gamification` | The daily activity log, the XP ledger and its reconciliation | Streaks |
 | `planning`, `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
 
@@ -109,10 +109,13 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `template_versions`, `node_placement_rules` | `V6` | Approval evidence; what each starting level may skip |
 | `enrollments` | `V7` | A learner, a pinned version, status, schedule, resource limits, progress revision |
 | `node_progress`, `checklist_progress` | `V7`, `V8` | State by stable node key and checklist ticks; the date first counted |
-| `daily_activity_log` | `V8` | One row for a learner's local day: nodes completed, XP (0 until 1.9), qualifying |
+| `daily_activity_log` | `V8` | One row for a learner's local day: nodes completed, XP earned, qualifying |
 | `placement_credits` | `V7` | Nodes the learner said they already know |
+| `xp_ledger` | `V9` | Every XP award; append-only, unique for an enrollment, reason and thing rewarded |
+| `shedlock` | `V10` | Which instance holds each scheduled job |
 
-`V1` only establishes Flyway history. Streak and XP columns exist but nothing changes them until 1.9 and 2.8.
+`V1` only establishes Flyway history. `users.total_xp` is a cached sum of the ledger. Streak columns exist but nothing
+changes them until 2.8.
 
 ## Curated catalog
 
@@ -132,7 +135,15 @@ so a change of schedule follows the same rules. No model is called, and enrollin
 Each action locks the user row, then the enrollment row, checks the move with the pure rules in `Transitions` and writes
 in one transaction. Completion records the day's activity, settles the direct successors and sets the enrollment
 completed when every required goal is completed or credited; reopening does the reverse and takes nothing back that was
-counted. Replays write nothing. No XP is awarded yet. See [0040](decisions/0040-progress-engine.md).
+counted. Replays write nothing. See [0040](decisions/0040-progress-engine.md).
+
+## XP
+
+The completion transaction writes each award to the ledger and adds only what it wrote to the account's total and the
+day's XP. A node earns its pinned version's value, the last node of a tier 50 and completing the roadmap 200, each once
+for an enrollment. `GET` and `PATCH /api/me`, and sign-in, report `xp: {total, level}`. A daily job compares totals with
+the ledger and reports a difference. See [0041](decisions/0041-xp-ledger.md) and the
+[runbook](../runbooks/xp-reconciliation.md).
 
 ## Security
 

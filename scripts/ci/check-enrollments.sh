@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks enrollments through the frontend proxy of a running local stack: enroll in a saved roadmap, read and list the
 # enrollment, change its schedule, work on its nodes and a checklist item, read it after the roadmap is deleted, then
-# abandon it. Removes the rows it created.
+# abandon it, checking the XP the work earns. Removes the rows it created.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -32,6 +32,11 @@ cleanup() {
   local versions="SELECT id FROM roadmap_versions WHERE roadmap_id IN ($roadmaps)"
   local nodes="SELECT id FROM nodes WHERE version_id IN ($versions)"
   {
+    echo "BEGIN;"
+    # The XP ledger is append-only. A transaction that names a user may delete that user's rows, as account deletion does.
+    echo "DO \$do\$ BEGIN PERFORM set_config('quest_engine.deleting_user', id::text, true)"
+    echo "    FROM users WHERE username = '$username'; END \$do\$;"
+    echo "DELETE FROM xp_ledger WHERE user_id IN ($owner);"
     echo "DELETE FROM checklist_progress WHERE enrollment_id IN ($enrollments);"
     echo "DELETE FROM node_progress WHERE enrollment_id IN ($enrollments);"
     echo "DELETE FROM placement_credits WHERE enrollment_id IN ($enrollments);"
@@ -50,6 +55,7 @@ cleanup() {
     for bucket in $(address_buckets); do
       grep -qxF "$bucket" <<<"$before" || echo "DELETE FROM rate_limit_counters WHERE bucket = '$bucket';"
     done
+    echo "COMMIT;"
   } | psql_db || echo "Could not remove the test rows of $username." >&2
   rm -rf "$work"
   exit "$status"
@@ -148,6 +154,12 @@ has '"done":true'
 has '"prerequisiteReopened":true'
 day=$(echo "SELECT tasks_completed, qualifying FROM daily_activity_log WHERE user_id = '$user_id';" | psql_db)
 [ "$day" = "2|t" ] || fail "the activity log holds $day, not 2|t"
+# Two nodes, their tier and the roadmap, each paid once however often they were completed.
+awards=$(echo "SELECT string_agg(reason, ',' ORDER BY reason) FROM xp_ledger WHERE user_id = '$user_id';" | psql_db)
+[ "$awards" = "NODE,NODE,ROADMAP,TIER" ] || fail "the XP ledger holds $awards, not NODE,NODE,ROADMAP,TIER"
+xp=$(echo "SELECT sum(amount) FROM xp_ledger WHERE user_id = '$user_id';" | psql_db)
+request GET /api/me 200
+has "\"xp\":{\"total\":$xp,\"level\":"
 
 request DELETE "/api/roadmaps/$roadmap" 204
 request GET "/api/enrollments/$enrollment" 200
