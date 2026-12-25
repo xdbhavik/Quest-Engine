@@ -66,7 +66,8 @@ class NodeStartIT extends ProgressApiTest {
     @CsvSource({
         "start, LOCKED", "start, IN_PROGRESS", "start, COMPLETED",
         "abandon, LOCKED", "abandon, AVAILABLE", "abandon, COMPLETED",
-        "complete, LOCKED", "complete, AVAILABLE"})
+        "complete, LOCKED", "complete, AVAILABLE",
+        "reopen, LOCKED", "reopen, AVAILABLE", "reopen, IN_PROGRESS"})
     void anIllegalActionNamesTheStateAndWritesNothing(String action, NodeState state) throws Exception {
         Quest quest = diamond(signIn("ann"));
         set(quest, "a", state);
@@ -79,7 +80,7 @@ class NodeStartIT extends ProgressApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"start", "abandon", "complete"})
+    @ValueSource(strings = {"start", "abandon", "complete", "reopen"})
     void aCreditedNodeAllowsNothing(String action) throws Exception {
         ApiClient ann = signIn("ann");
         UUID roadmap = curated();
@@ -99,10 +100,15 @@ class NodeStartIT extends ProgressApiTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"start, ABANDONED", "start, PAUSED", "complete, ABANDONED", "complete, PAUSED"})
+    @CsvSource({"start, ABANDONED", "start, PAUSED", "complete, ABANDONED", "complete, PAUSED", "reopen, ABANDONED",
+        "reopen, PAUSED"})
     void anEnrollmentThatIsNotLiveNamesItsStatus(String action, String status) throws Exception {
         Quest quest = diamond(signIn("ann"));
-        set(quest, "a", action.equals("complete") ? NodeState.IN_PROGRESS : NodeState.AVAILABLE);
+        set(quest, "a", switch (action) {
+            case "complete" -> NodeState.IN_PROGRESS;
+            case "reopen" -> NodeState.COMPLETED;
+            default -> NodeState.AVAILABLE;
+        });
         List<String> before = nodes(quest);
         jdbc.sql("UPDATE enrollments SET status = ?").param(status).update();
 
@@ -122,13 +128,17 @@ class NodeStartIT extends ProgressApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"start", "abandon", "complete"})
+    @ValueSource(strings = {"start", "abandon", "complete", "reopen"})
     void onlyTheOwnerWithACsrfTokenCanAct(String action) throws Exception {
         ApiClient ann = signIn("ann");
         ApiClient bob = signIn("bob");
         Quest quest = diamond(ann);
         Quest other = diamond(bob);
-        set(quest, "a", action.equals("start") ? NodeState.AVAILABLE : NodeState.IN_PROGRESS);
+        set(quest, "a", switch (action) {
+            case "start" -> NodeState.AVAILABLE;
+            case "reopen" -> NodeState.COMPLETED;
+            default -> NodeState.IN_PROGRESS;
+        });
         List<String> before = nodes(quest);
         String path = "/api/enrollments/" + quest.id() + "/nodes/";
 

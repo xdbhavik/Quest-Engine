@@ -62,6 +62,14 @@ class ProgressRepository {
         return first == 1;
     }
 
+    /** A reopened node was neither started nor completed. The date it was counted on stays. */
+    void reopen(UUID enrollmentId, UUID nodeKey, NodeState state) {
+        jdbc.sql("UPDATE node_progress SET state = ?, started_at = NULL, completed_at = NULL, "
+                + "prerequisite_reopened = false, updated_at = now() WHERE enrollment_id = ? AND node_key = ?")
+                .params(state.name(), enrollmentId, nodeKey)
+                .update();
+    }
+
     /** Writes what settling changed. */
     void write(UUID enrollmentId, Map<UUID, Transitions.Progress> changes) {
         changes.forEach((key, node) -> jdbc.sql("UPDATE node_progress SET state = ?, prerequisite_reopened = ?, "

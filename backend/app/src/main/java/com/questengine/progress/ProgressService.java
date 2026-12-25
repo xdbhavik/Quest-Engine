@@ -97,11 +97,47 @@ class ProgressService {
         }
         progress.write(enrollmentId, successors);
         return new ProgressChange(nodeKey, next, before.prerequisiteReopened(), status,
-                progress.revise(enrollmentId, status),
-                successors.entrySet().stream()
-                        .map(node -> new ProgressChange.Node(node.getKey(), node.getValue().state(),
-                                node.getValue().prerequisiteReopened()))
-                        .toList());
+                progress.revise(enrollmentId, status), changes(successors));
+    }
+
+    /**
+     * Takes back a completion (decision C4). What the learner did stays recorded: the day's activity and the date the
+     * node was counted on are kept, so completing it again counts for nothing. Reopening a goal makes a completed
+     * enrollment active again, unless a newer enrollment of the roadmap is already live.
+     */
+    @Transactional
+    ProgressChange reopen(UUID enrollmentId, UUID nodeKey) {
+        Target target = lock(enrollmentId, nodeKey);
+        Enrollment enrollment = target.enrollment();
+        requireLive(enrollment);
+        NodeState next = next(Transitions.Action.REOPEN, target);
+
+        Map<UUID, Transitions.Progress> nodes = new HashMap<>(target.nodes());
+        nodes.put(nodeKey, new Transitions.Progress(next, false));
+        Map<UUID, Transitions.Progress> successors = Transitions.settle(Placement.graph(target.version()), nodeKey,
+                nodes, target.credited());
+        EnrollmentStatus status = goalsSatisfied(target.version(), nodes, target.credited())
+                ? enrollment.status()
+                : EnrollmentStatus.ACTIVE;
+        // The user row is held, so no enrollment can start while this is decided.
+        if (status != enrollment.status()) {
+            enrollments.live(currentUser.id(), enrollment.roadmapId()).ifPresent(newer -> {
+                throw ApiException.conflict("You have a newer enrollment in this roadmap.",
+                        Map.of("enrollmentId", newer));
+            });
+        }
+
+        progress.reopen(enrollmentId, nodeKey, next);
+        progress.write(enrollmentId, successors);
+        return new ProgressChange(nodeKey, next, false, status, progress.revise(enrollmentId, status),
+                changes(successors));
+    }
+
+    private static List<ProgressChange.Node> changes(Map<UUID, Transitions.Progress> nodes) {
+        return nodes.entrySet().stream()
+                .map(node -> new ProgressChange.Node(node.getKey(), node.getValue().state(),
+                        node.getValue().prerequisiteReopened()))
+                .toList();
     }
 
     /** Whether every required goal is completed or credited. */

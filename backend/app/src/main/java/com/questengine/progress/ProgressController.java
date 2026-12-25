@@ -29,4 +29,9 @@ class ProgressController {
     ProgressChange abandon(@PathVariable UUID id, @PathVariable UUID nodeKey) {
         return progress.abandon(id, nodeKey);
     }
+
+    @PostMapping("/api/enrollments/{id}/nodes/{nodeKey}/reopen")
+    ProgressChange reopen(@PathVariable UUID id, @PathVariable UUID nodeKey) {
+        return progress.reopen(id, nodeKey);
+    }
 }
