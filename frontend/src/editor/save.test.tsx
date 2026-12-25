@@ -250,3 +250,35 @@ test('says both things when another account signs in and cannot be signed out ag
   )
   expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
 })
+
+const gone = json({ code: 'NOT_FOUND', message: 'No such roadmap.' }, 404)
+
+test('a save refused because another account signed in asks for this one again', async () => {
+  const { calls } = await edit({
+    [PUT]: [gone, saved(2)],
+    'GET /api/me': json({ id: 'u2', username: 'bob' }),
+    [LOGIN]: json(ann),
+  })
+  retitle('Typed')
+  press('Save')
+  await screen.findByRole('heading', { name: 'Sign in' })
+  expect(screen.getByText(/Another account signed in/).textContent).toContain('Sign in as ann to save them.')
+  expect(titleField().value).toBe('Typed')
+  signIn()
+  await screen.findByText('Signed in again. Your changes are not saved yet.')
+  press('Save')
+
+  await screen.findByText('Saved as version 2.')
+  expect(sentBy(calls, 'PUT')).toHaveLength(2)
+})
+
+test.each([
+  ['the same account is signed in', json(ann)],
+  ['the account cannot be checked', offline],
+])('a roadmap that is gone is reported as such when %s', async (_name, who) => {
+  await edit({ [PUT]: gone, 'GET /api/me': who })
+  press('Save')
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Not saved. No such roadmap.')
+  expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
+})

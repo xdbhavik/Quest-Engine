@@ -30,7 +30,8 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
   const [refused, setRefused] = useState<Problem[]>([])
   /** Set when someone else saved first. The number is that of their version. */
   const [conflict, setConflict] = useState<{ versionNo?: number } | null>(null)
-  const [signedOut, setSignedOut] = useState(false)
+  /** Why signing in again is needed, or null if it is not. */
+  const [signedOut, setSignedOut] = useState<'ended' | 'switched' | null>(null)
   /** The graph as the server has it, to tell whether there is anything to lose. */
   const [stored, setStored] = useState<Draft>({ nodes: [], edges: [] })
   const newNodes = useRef(0)
@@ -97,10 +98,28 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
     setRefused([])
   }
 
+  /**
+   * Asks for a sign-in if that is what the failure needs. A 404 does when another account has signed in since, because
+   * this roadmap is hidden from it.
+   */
+  async function sessionLost(failure: ApiFailure): Promise<boolean> {
+    let lost: 'ended' | 'switched' | null = failure.status === 401 ? 'ended' : null
+    if (failure.status === 404) {
+      try {
+        const who = await request<Me>('GET', '/api/me')
+        if (who.id !== me.id) lost = 'switched'
+      } catch (again) {
+        if (again instanceof ApiFailure && again.status === 401) lost = 'ended'
+      }
+    }
+    if (lost) setSignedOut(lost)
+    return lost !== null
+  }
+
   /** Whatever went wrong, the draft is untouched, so nothing typed is lost. */
-  function failed(failure: unknown, sent: Draft) {
+  async function failed(failure: unknown, sent: Draft) {
     if (!(failure instanceof ApiFailure)) return setSaveError(describe(failure))
-    if (failure.status === 401) return setSignedOut(true)
+    if (await sessionLost(failure)) return
     if (failure.status === 409) return setConflict({ versionNo: failure.details.latestVersionNo as number })
     const problems = serverProblems(failure, sent)
     setRefused(problems)
@@ -116,7 +135,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
       setConflict(null)
       setSaved(`Saved as version ${version.versionNo}.`)
     } catch (failure) {
-      failed(failure, sent)
+      await failed(failure, sent)
     }
   }
 
@@ -144,8 +163,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
       setConflict(null)
       await put(found.latestVersionId, mine.draft)
     } catch (failure) {
-      if (failure instanceof ApiFailure && failure.status === 401) setSignedOut(true)
-      else setSaveError(describe(failure))
+      if (!(failure instanceof ApiFailure && (await sessionLost(failure)))) setSaveError(describe(failure))
     }
     setSaving(false)
   }
@@ -160,8 +178,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
       setSelected(null)
       setConflict(null)
     } catch (failure) {
-      if (failure instanceof ApiFailure && failure.status === 401) setSignedOut(true)
-      else setSaveError(describe(failure))
+      if (!(failure instanceof ApiFailure && (await sessionLost(failure)))) setSaveError(describe(failure))
     }
     setSaving(false)
   }
@@ -179,7 +196,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
       }
       throw new ApiFailure(403, 'OTHER_ACCOUNT', message)
     }
-    setSignedOut(false)
+    setSignedOut(null)
     setSaved('Signed in again. Your changes are not saved yet.')
   }
 
@@ -201,7 +218,10 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
       {signedOut && (
         // Over the editor, which stays as it is. Signing in is a form of its own, so it sits outside the fieldset.
         <>
-          <p role="alert">Your session ended, so nothing was saved. Your changes are still here. Sign in to save them.</p>
+          <p role="alert">
+            {signedOut === 'ended' ? 'Your session ended' : 'Another account signed in on this browser'}, so nothing was
+            saved. Your changes are still here. Sign in{signedOut === 'switched' && ` as ${me.username}`} to save them.
+          </p>
           <SignIn onSignedIn={signedInAgain} />
         </>
       )}
