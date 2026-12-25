@@ -40,7 +40,7 @@ function ServerStatus() {
 type Session = Me | null | undefined
 
 /** Two real URLs and ordinary links. Package 1.11 replaces this with the app shell and a router. */
-export function App() {
+export function App({ reload = () => window.location.reload() }: { reload?: () => void }) {
   const [me, setMe] = useState<Session>(undefined)
   const [error, setError] = useState('')
   const unsaved = useRef(false)
@@ -58,6 +58,15 @@ export function App() {
         else setError(describe(failure))
       })
     return () => controller.abort()
+  }, [])
+
+  // Back can restore this page as it was left, with another session's data on it or a button still disabled.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) reload()
+    }
+    window.addEventListener('pageshow', restored)
+    return () => window.removeEventListener('pageshow', restored)
   }, [])
 
   async function signOut() {

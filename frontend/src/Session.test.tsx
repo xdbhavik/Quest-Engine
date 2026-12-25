@@ -44,3 +44,15 @@ test('says when the session cannot be checked', async () => {
   expect((await screen.findByRole('alert')).textContent).toMatch(/server is unavailable/)
   expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
 })
+
+test('reloads a page the browser restores from its cache, and only then', async () => {
+  fakeServer({ 'GET /api/health': health, 'GET /api/me': json({ code: 'UNAUTHORIZED', message: 'x' }, 401) })
+  const reload = vi.fn()
+  render(<App reload={reload} />)
+  await screen.findByRole('heading', { name: 'Sign in' })
+  fireEvent(window, new PageTransitionEvent('pageshow', { persisted: false }))
+  expect(reload).not.toHaveBeenCalled()
+  fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }))
+
+  expect(reload).toHaveBeenCalledTimes(1)
+})
