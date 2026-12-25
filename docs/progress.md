@@ -8,9 +8,8 @@ yet known. Later commits are local only. Statements below that nothing is pushed
 
 ## Handoff (2026-12-24): start here
 
-**Package 1.4 is done locally.** Work is stopped at the user's request. The 1.5 draft plan (`prompts/1.5-plan.md`, `4f52448`)
-is waiting for approval, revised so the catalog takes any number of goals, mechanism only (the user adds roadmaps later), with questions 2-11 open. The user decided on a shared cache
-of generated roadmaps for 2.2 (`design/decisions/0031-shared-generation-cache.md`). No 1.5 code exists. Read this file, `design/README.md` and
+**Package 1.4 is done locally. 1.5 is being built** from `prompts/1.5-plan.md`, approved on 2026-12-25 (mechanism only).
+The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file, `design/README.md` and
 `../README.md`.
 
 ### Where things stand
