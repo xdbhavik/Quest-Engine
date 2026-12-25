@@ -16,7 +16,7 @@ names; product content and account tasks stay open. At the 1.12 gate report ever
 
 **1.6 was pushed** (`fe1da9f..4b6a022`). **CI failed**, run 51760985155: `stack` at "Start the whole stack"; backend and
 frontend passed. Not reproduced locally (uncached build and empty-database start passed). Log needs a GitHub sign-in.
-Open for the user: re-run the failed job or send the log lines. **Next: the 1.7 plan.**
+Open for the user: re-run the failed job or send the log lines. **Now: building 1.7** (plan approved by the coordinator); see `git log`.
 
 **Package 1.6 is built, reviewed and committed locally. Nothing of it is pushed, and CI has not run its new steps. The next step is waiting for the user's "continue".**
 The 1.5 content tasks are the user's. The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
