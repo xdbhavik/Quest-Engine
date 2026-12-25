@@ -47,6 +47,26 @@ class EnrollmentRepository {
                 .optional();
     }
 
+    /** As {@link #find}, holding the row until the transaction ends. Lock the user row first. */
+    Optional<Owned> lock(UUID id) {
+        return jdbc.sql("SELECT * FROM enrollments WHERE id = ? FOR UPDATE")
+                .param(id)
+                .query((row, n) -> new Owned(row.getObject("user_id", UUID.class), map(row)))
+                .optional();
+    }
+
+    /** Writes the new values and raises the progress revision. */
+    Enrollment change(UUID id, int dailyMinutes, LocalDate targetDate, EnrollmentStatus status) {
+        return jdbc.sql("UPDATE enrollments SET daily_minutes = ?, target_date = ?, status = ?, "
+                + "progress_revision = progress_revision + 1, updated_at = now() WHERE id = ? RETURNING *")
+                .param(dailyMinutes)
+                .param(targetDate == null ? null : Date.valueOf(targetDate))
+                .param(status.name())
+                .param(id)
+                .query((row, n) -> map(row))
+                .single();
+    }
+
     /** The learner's enrollments, newest start first. The ID settles ties, so that pages do not overlap. */
     List<Enrollment> ofUser(UUID userId, int limit, long offset) {
         return jdbc.sql("SELECT * FROM enrollments WHERE user_id = ? ORDER BY started_at DESC, id LIMIT ? OFFSET ?")

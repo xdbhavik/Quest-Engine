@@ -178,4 +178,16 @@ abstract class EnrollmentApiTest {
     int count(String table) {
         return jdbc.sql("SELECT count(*) FROM " + table).query(Integer.class).single();
     }
+
+    static String start(ApiClient client, UUID roadmap, Object body) throws Exception {
+        HttpResponse<String> response = enroll(client, roadmap, body);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return ApiClient.body(response).get("id").asText();
+    }
+
+    static JsonNode read(ApiClient client, String id) throws Exception {
+        HttpResponse<String> response = client.get("/api/enrollments/" + id);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return ApiClient.body(response);
+    }
 }

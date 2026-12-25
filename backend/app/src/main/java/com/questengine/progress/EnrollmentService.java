@@ -86,6 +86,42 @@ class EnrollmentService {
         return enrollment;
     }
 
+    /**
+     * Changes the schedule or abandons an active enrollment. Nothing else is stored: the pace is worked out when the
+     * enrollment is read, by the same rules as before. The progress revision rises only if something really changes.
+     */
+    @Transactional
+    Enrollment update(UUID id, UpdateEnrollmentRequest changes) {
+        Learners.Learner learner = learners.lock(currentUser.id());
+        Enrollment enrollment = owners.require(enrollments.lock(id), EnrollmentRepository.Owned::userId)
+                .enrollment();
+        if (enrollment.status() != EnrollmentStatus.ACTIVE) {
+            throw ApiException.conflict("Only an active enrollment can be changed.",
+                    Map.of("status", enrollment.status()));
+        }
+        if (changes.status() != null && changes.status() != EnrollmentStatus.ABANDONED) {
+            throw invalid("status", "can only be ABANDONED");
+        }
+        boolean clear = Boolean.TRUE.equals(changes.clearTargetDate());
+        if (clear && changes.targetDate() != null) {
+            throw invalid("clearTargetDate", "cannot be true with a targetDate");
+        }
+        LocalDate target = enrollment.targetDate();
+        if (clear) {
+            target = null;
+        } else if (changes.targetDate() != null && !changes.targetDate().equals(target)) {
+            requireUsableTarget(changes.targetDate(), learner.today());
+            target = changes.targetDate();
+        }
+        int daily = changes.dailyMinutes() == null ? enrollment.dailyMinutes() : changes.dailyMinutes();
+        EnrollmentStatus status = changes.status() == null ? enrollment.status() : changes.status();
+        if (daily == enrollment.dailyMinutes() && Objects.equals(target, enrollment.targetDate())
+                && status == enrollment.status()) {
+            return enrollment;
+        }
+        return enrollments.change(id, daily, target, status);
+    }
+
     @Transactional(readOnly = true)
     EnrollmentListResponse list(int page) {
         // One more than a page, to see whether there is another.
