@@ -154,7 +154,7 @@ class EnrollmentService {
                 done.add(key);
             }
         });
-        Pacing.Pace pace = Pacing.of(version, done, learner.today(), enrollment.targetDate(),
+        Pacing.Pace pace = Pacing.of(version, done, ticked, learner.today(), enrollment.targetDate(),
                 enrollment.dailyMinutes(), learner.dailyBudgetMinutes());
         List<EnrollmentDetail.Node> nodes = version.nodes().stream()
                 .map(node -> view(node, credited.contains(node.key()) ? null : states.get(node.key()), ticked,

@@ -35,6 +35,16 @@ class ChecklistIT extends ProgressApiTest {
     }
 
     @Test
+    void aTickedItemReducesTheWorkThePaceStillExpects() throws Exception {
+        Quest quest = lists(signIn("ann"));
+        long before = read(quest.client(), quest.id()).at("/pace/requiredMinutes").asLong();
+
+        done(quest, "a2", true);
+
+        assertThat(read(quest.client(), quest.id()).at("/pace/requiredMinutes").asLong()).isEqualTo(before - 5);
+    }
+
+    @Test
     void settingTheSameValueWritesNothing() throws Exception {
         Quest quest = lists(signIn("ann"));
         assertThat(done(quest, "a1", false).get("progressRevision").asLong()).isZero();

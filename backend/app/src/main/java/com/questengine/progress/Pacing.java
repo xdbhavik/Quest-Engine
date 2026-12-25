@@ -55,10 +55,11 @@ final class Pacing {
 
     /**
      * @param done       the nodes completed or credited, which take no more time
+     * @param ticked     the checklist items ticked off now, which reduce the work left in their nodes
      * @param today      the learner's local date. It and the target date both count as work days
      * @param targetDate null if the learner set none. It may be in the past
      */
-    static Pace of(VersionView version, Set<UUID> done, LocalDate today, LocalDate targetDate,
+    static Pace of(VersionView version, Set<UUID> done, Set<UUID> ticked, LocalDate today, LocalDate targetDate,
             int enrollmentMinutes, int accountMinutes) {
         int daily = Math.min(enrollmentMinutes, accountMinutes);
         Map<String, Integer> levels = GraphLayers.of(new SkillGraph(
@@ -76,10 +77,12 @@ final class Pacing {
                         .thenComparing(node -> node.key().toString()))
                 .toList();
 
+        Map<UUID, Integer> minutes = left.stream()
+                .collect(Collectors.toMap(VersionView.NodeView::key, node -> WorkMinutes.remaining(node, ticked)));
         long required = 0;
         List<Step> schedule = new ArrayList<>();
         for (VersionView.NodeView node : left) {
-            required += node.estimatedMinutes();
+            required += minutes.get(node.key());
             schedule.add(new Step(node.key(), dayOf(today, required, daily)));
         }
         LocalDate finish = required == 0 ? today : dayOf(today, required, daily);
@@ -90,7 +93,7 @@ final class Pacing {
         long shortfall = Math.max(0, required - available);
         boolean offer = shortfall > 0 && !finish.isAfter(today.plusYears(EnrollmentService.MAX_TARGET_YEARS));
         return new Pace(daily, required, available, shortfall, finish, offer ? finish : null,
-                shortfall == 0 ? List.of() : goalsWithin(version, left, available), schedule);
+                shortfall == 0 ? List.of() : goalsWithin(version, left, minutes, available), schedule);
     }
 
     /** The day on which this many minutes of work, started today, are done. */
@@ -98,9 +101,8 @@ final class Pacing {
         return today.plusDays((minutes - 1) / daily);
     }
 
-    private static List<UUID> goalsWithin(VersionView version, List<VersionView.NodeView> left, long available) {
-        Map<UUID, Integer> minutes = left.stream()
-                .collect(Collectors.toMap(VersionView.NodeView::key, VersionView.NodeView::estimatedMinutes));
+    private static List<UUID> goalsWithin(VersionView version, List<VersionView.NodeView> left,
+            Map<UUID, Integer> minutes, long available) {
         Map<UUID, List<UUID>> before = version.edges().stream()
                 .collect(Collectors.groupingBy(VersionView.EdgeView::to,
                         Collectors.mapping(VersionView.EdgeView::from, Collectors.toList())));

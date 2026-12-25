@@ -24,7 +24,7 @@ class PacingTest {
 
     @Test
     void withoutATargetThereIsAFinishDateAndNothingElseToReport() {
-        Pacing.Pace pace = Pacing.of(version, Set.of(), TODAY, null, 60, 120);
+        Pacing.Pace pace = Pacing.of(version, Set.of(), Set.of(), TODAY, null, 60, 120);
 
         assertThat(pace.dailyMinutes()).isEqualTo(60);
         assertThat(pace.requiredMinutes()).isEqualTo(240);
@@ -37,20 +37,20 @@ class PacingTest {
 
     @Test
     void workIsLaidOutByLevelThenKey() {
-        assertThat(Pacing.of(version, Set.of(), TODAY, null, 60, 60).schedule()).containsExactly(
+        assertThat(Pacing.of(version, Set.of(), Set.of(), TODAY, null, 60, 60).schedule()).containsExactly(
                 new Pacing.Step(key(1), TODAY), new Pacing.Step(key(3), TODAY.plusDays(1)),
                 new Pacing.Step(key(2), TODAY.plusDays(2)), new Pacing.Step(key(4), TODAY.plusDays(3)));
     }
 
     @Test
     void theLowerOfTheTwoBudgetsCounts() {
-        assertThat(Pacing.of(version, Set.of(), TODAY, null, 240, 30).dailyMinutes()).isEqualTo(30);
-        assertThat(Pacing.of(version, Set.of(), TODAY, null, 30, 240).dailyMinutes()).isEqualTo(30);
+        assertThat(Pacing.of(version, Set.of(), Set.of(), TODAY, null, 240, 30).dailyMinutes()).isEqualTo(30);
+        assertThat(Pacing.of(version, Set.of(), Set.of(), TODAY, null, 30, 240).dailyMinutes()).isEqualTo(30);
     }
 
     @Test
     void todayAndTheTargetDateAreBothWorkDays() {
-        Pacing.Pace fits = Pacing.of(version, Set.of(), TODAY, TODAY.plusDays(3), 60, 60);
+        Pacing.Pace fits = Pacing.of(version, Set.of(), Set.of(), TODAY, TODAY.plusDays(3), 60, 60);
 
         assertThat(fits.availableMinutes()).isEqualTo(240);
         assertThat(fits.shortfallMinutes()).isZero();
@@ -60,19 +60,20 @@ class PacingTest {
 
     @Test
     void aShortfallOffersALaterDateOrTheGoalsThatFitAlone() {
-        Pacing.Pace pace = Pacing.of(version, Set.of(), TODAY, TODAY.plusDays(1), 60, 60);
+        Pacing.Pace pace = Pacing.of(version, Set.of(), Set.of(), TODAY, TODAY.plusDays(1), 60, 60);
 
         assertThat(pace.availableMinutes()).isEqualTo(120);
         assertThat(pace.shortfallMinutes()).isEqualTo(120);
         assertThat(pace.earliestDate()).isEqualTo(TODAY.plusDays(3));
         assertThat(pace.goalsThatFit()).containsExactly(key(2));
         assertThat(pace.schedule()).hasSize(4);
-        assertThat(Pacing.of(version, Set.of(), TODAY, pace.earliestDate(), 60, 60).shortfallMinutes()).isZero();
+        assertThat(Pacing.of(version, Set.of(), Set.of(), TODAY, pace.earliestDate(), 60, 60).shortfallMinutes())
+                .isZero();
     }
 
     @Test
     void aTargetInThePastLeavesNoTime() {
-        Pacing.Pace pace = Pacing.of(version, Set.of(), TODAY, TODAY.minusDays(5), 60, 60);
+        Pacing.Pace pace = Pacing.of(version, Set.of(), Set.of(), TODAY, TODAY.minusDays(5), 60, 60);
 
         assertThat(pace.availableMinutes()).isZero();
         assertThat(pace.shortfallMinutes()).isEqualTo(240);
@@ -84,10 +85,10 @@ class PacingTest {
         LocalDate latest = TODAY.plusYears(EnrollmentService.MAX_TARGET_YEARS);
         int lastDay = Math.toIntExact(ChronoUnit.DAYS.between(TODAY, latest)) + 1;
 
-        Pacing.Pace within = Pacing.of(version(List.of(node(1, lastDay, true)), List.of()), Set.of(), TODAY, TODAY,
-                1, 1);
-        Pacing.Pace beyond = Pacing.of(version(List.of(node(1, lastDay + 1, true)), List.of()), Set.of(), TODAY,
+        Pacing.Pace within = Pacing.of(version(List.of(node(1, lastDay, true)), List.of()), Set.of(), Set.of(), TODAY,
                 TODAY, 1, 1);
+        Pacing.Pace beyond = Pacing.of(version(List.of(node(1, lastDay + 1, true)), List.of()), Set.of(), Set.of(),
+                TODAY, TODAY, 1, 1);
 
         assertThat(within.earliestDate()).isEqualTo(latest);
         assertThat(beyond.earliestDate()).isNull();
@@ -97,7 +98,7 @@ class PacingTest {
 
     @Test
     void doneNodesTakeNoTime() {
-        Pacing.Pace pace = Pacing.of(version, Set.of(key(1), key(3)), TODAY, TODAY, 60, 60);
+        Pacing.Pace pace = Pacing.of(version, Set.of(key(1), key(3)), Set.of(), TODAY, TODAY, 60, 60);
 
         assertThat(pace.requiredMinutes()).isEqualTo(120);
         assertThat(pace.schedule()).extracting(Pacing.Step::nodeKey).containsExactly(key(2), key(4));
@@ -105,9 +106,26 @@ class PacingTest {
     }
 
     @Test
+    void tickedItemsReduceTheWorkLeftButNeverBelowAMinute() {
+        VersionView listed = version(List.of(
+                new VersionView.NodeView(key(1), "Listed", null, 1, 60, true, null, 5,
+                        List.of(new VersionView.ChecklistView(key(11), "Read", 25),
+                                new VersionView.ChecklistView(key(12), "Practise", 90)),
+                        List.of())), List.of());
+
+        assertThat(Pacing.of(listed, Set.of(), Set.of(key(11)), TODAY, TODAY, 20, 20).requiredMinutes()).isEqualTo(35);
+        assertThat(Pacing.of(listed, Set.of(), Set.of(key(11)), TODAY, TODAY, 20, 20).shortfallMinutes())
+                .isEqualTo(15);
+        Pacing.Pace over = Pacing.of(listed, Set.of(), Set.of(key(12)), TODAY, TODAY, 20, 20);
+        assertThat(over.requiredMinutes()).isEqualTo(1);
+        assertThat(over.goalsThatFit()).isEmpty();
+        assertThat(over.shortfallMinutes()).isZero();
+    }
+
+    @Test
     void withNothingLeftTheFinishIsToday() {
-        Pacing.Pace pace = Pacing.of(version, Set.of(key(1), key(2), key(3), key(4)), TODAY, TODAY.minusDays(1), 60,
-                60);
+        Pacing.Pace pace = Pacing.of(version, Set.of(key(1), key(2), key(3), key(4)), Set.of(), TODAY,
+                TODAY.minusDays(1), 60, 60);
 
         assertThat(pace.requiredMinutes()).isZero();
         assertThat(pace.shortfallMinutes()).isZero();
