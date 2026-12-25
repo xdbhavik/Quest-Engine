@@ -8,6 +8,16 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-25): start here
 
+**Standing instruction (user, 2026-12-25):** continue through the rest of Phase 1 (1.7 to 1.12) without waiting for the
+user. A coordinator Claude session reviews: for each package write the prompt, have planner draft, check, save, post the
+summary with open questions and wait for the coordinator's go-ahead; then build, review, report, wait for "continue".
+Still no push, deploy, cloud resources, spending, secrets, plan-document edits, scope change or dependency neither plan
+names; product content and account tasks stay open. At the 1.12 gate report every item and stop.
+
+**1.6 was pushed** (`fe1da9f..4b6a022`). **CI failed**, run 51760985155: `stack` at "Start the whole stack"; backend and
+frontend passed. Not reproduced locally (uncached build and empty-database start passed). Log needs a GitHub sign-in.
+Open for the user: re-run the failed job or send the log lines. **Next: the 1.7 plan.**
+
 **Package 1.6 is built, reviewed and committed locally. Nothing of it is pushed, and CI has not run its new steps. The next step is waiting for the user's "continue".**
 The 1.5 content tasks are the user's. The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
 `design/README.md` and `../README.md`.
