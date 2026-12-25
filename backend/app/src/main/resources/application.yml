@@ -93,6 +93,9 @@ logging:
       console: ecs
 
 quest-engine:
+  # When the XP totals are compared with the ledger, in UTC: daily at 03:30. "-" turns the job off.
+  xp-reconciliation:
+    cron: "0 30 3 * * *"
   # One folder for each template, inside the app. A new folder needs no code change, only a rebuild.
   catalog:
     location: classpath:catalog/

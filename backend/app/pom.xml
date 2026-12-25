@@ -17,6 +17,8 @@
 
   <properties>
     <java.version>21</java.version>
+    <!-- 6.x is the line built against Spring 6 and Boot 3; 7.x needs Spring 7. -->
+    <shedlock.version>6.10.0</shedlock.version>
   </properties>
 
   <dependencies>
@@ -62,6 +64,16 @@
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+      <version>${shedlock.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-provider-jdbc-template</artifactId>
+      <version>${shedlock.version}</version>
     </dependency>
     <dependency>
       <groupId>io.micrometer</groupId>

@@ -1,5 +1,8 @@
 # Added to the application's own settings in tests. The catalog is empty unless a test names a folder of made-up
 # templates, so tests do not depend on what ships.
 quest-engine:
+  # No scheduled job runs during a test unless the test asks for it.
+  xp-reconciliation:
+    cron: "-"
   catalog:
     location: classpath:no-catalog/
