@@ -41,7 +41,8 @@ class AccountService {
     }
 
     User authenticate(LoginRequest request) {
-        User user = users.findByEmail(request.email()).orElse(null);
+        // The system account looks like no account, and takes as long to refuse.
+        User user = users.findByEmail(request.email()).filter(found -> found.role() != Role.SYSTEM).orElse(null);
         boolean matches = passwords.matches(request.password(),
                 user == null ? unknownUserHash : user.passwordHash());
         if (user == null || !matches) {
