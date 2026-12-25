@@ -8,7 +8,7 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-25): start here
 
-**Now: the 1.9 draft plan (`prompts/1.9-plan.md`) waits for approval; no 1.9 code.** 1.8 is built and committed locally, not pushed. Evidence is in the 1.8 section at the end of this file.
+**Now: building 1.9** (`prompts/1.9-plan.md`, approved); see `git log` for which of its 6 commits exist. 1.8 is built and committed locally, not pushed. Evidence is in the 1.8 section at the end of this file.
 
 **Standing instruction (user, 2026-12-25):** continue through the rest of Phase 1 (1.7 to 1.12) without waiting for the
 user. A coordinator Claude session reviews: for each package write the prompt, have planner draft, check, save, post the
