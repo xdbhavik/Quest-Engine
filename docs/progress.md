@@ -8,9 +8,9 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-25): start here
 
-**Now: building 1.10** (`prompts/1.10-plan.md`, approved); see `git log` for which of its 6 commits exist.
+**Now: 1.10 built and committed locally, not pushed.** Seven build commits, `b9d0ff7` to `5e5862e`, plus the prompt and plan commits `0d43827`, `ab1855b`, `e8699c8` (`git log`). Report sent; waiting before 1.11. 1.7, 1.8, 1.9 and 1.10 are unpushed. Evidence is in the 1.10 section at the end of this file.
 
-**Now: 1.9 built and committed locally, not pushed.** Eight commits, `a1cd84e` to `f59a8d6` (`git log`). Report sent; waiting before 1.10. 1.7, 1.8 and 1.9 are unpushed. Evidence is in the 1.9 section at the end of this file.
+**Previous: 1.9 built and committed locally, not pushed.** Eight commits, `a1cd84e` to `f59a8d6` (`git log`). Report sent; waiting before 1.10. 1.7, 1.8 and 1.9 are unpushed. Evidence is in the 1.9 section at the end of this file.
 
 **Standing instruction (user, 2026-12-25):** continue through the rest of Phase 1 (1.7 to 1.12) without waiting for the
 user. A coordinator Claude session reviews: for each package write the prompt, have planner draft, check, save, post the
@@ -22,14 +22,14 @@ names; product content and account tasks stay open. At the 1.12 gate report ever
 frontend passed. Not reproduced locally (uncached build and empty-database start passed). Log needs a GitHub sign-in.
 Open for the user: re-run the failed job or send the log lines. **1.7, 1.8 and 1.9 are built and committed locally, not pushed.**
 
-**Packages 1.7, 1.8 and 1.9 are built and committed locally. Nothing of them is pushed, and CI has not run them. The next step is the coordinator's go-ahead for 1.10.** Evidence is in the 1.7, 1.8 and 1.9 sections at the end of this file.
+**Packages 1.7, 1.8 and 1.9 are built and committed locally. Nothing of them is pushed, and CI has not run them. 1.10 is built too (see the handoff line above). The next step is the coordinator's go-ahead for 1.11.** Evidence is in the 1.7 to 1.10 sections at the end of this file.
 The 1.5 content tasks are the user's. The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
 `design/README.md` and `../README.md`.
 
 ### Where things stand
 
 - 1.1 to 1.9 are built and pass the local checks (sections below). 1.6 to 1.9 are evidenced in their own sections, at the end of this file.
-- HEAD is `f59a8d6` (1.9). The commits from `1739ff4` to `f59a8d6` are not on `origin/main`; run `git log origin/main..HEAD` (36 commits on 2026-12-25 at this check).
+- HEAD is `5e5862e` (1.10). The commits from `1739ff4` to `5e5862e` are not on `origin/main`; run `git log origin/main..HEAD` (47 commits at the 1.10 check on 2026-12-26).
 - 1.6 review: the reviewer checked commits 1, 2, 6 and 8 of the ten build commits (`0a8ad51`, `3f6616f`, `8ca5a66`, `1b56f40`) and `097b860`. No blocker or high finding. Its 9 lower findings were fixed in the eight commits `d8a9c14..1008e43`; those fixes were not re-reviewed. Real browser Back was not exercised.
 - `main` was pushed to GitHub on 2026-12-25 up to `fe1da9f`, at the user's request, and CI passed. Nothing is deployed.
 - The local Docker stack was last started at `f59a8d6` (1.9, `scripts/start.ps1`, exit 0) and is running.
@@ -79,6 +79,10 @@ confirms. At a phase's exit gate, stop and show every gate item.
 - **1.7, low findings fixed but not re-reviewed:** `c192eef` and `6957052`.
 - **1.8, not pushed:** CI has not run 1.8. Nothing is pushed; pushing needs the user's approval.
 - **1.9, not pushed:** CI has not run 1.9. Pushing needs the user's approval.
+- **1.10, not pushed:** CI has not run 1.10. Pushing needs the user's approval.
+- **1.10, review gap:** the reviewer checked `b9d0ff7..14822d6` (no defect above low). The two test gaps were closed in `5e5862e`, which is not re-reviewed.
+- **For 1.11 (the screen):** a partial session with nothing ticked uses no budget, so the same work is offered again. The screen must say so (decision 0042).
+- **For the user, 1.10:** decision 0042 differs from the plans in a third empty reason (`NOT_IN_TODAYS_QUEUE`) and in the change to 1.7's pacing. Confirm or change.
 - **1.9.5, open, for the user:** alert delivery needs a host and Prometheus. Until then the mismatch is an ERROR log and a counter only (`docs/runbooks/xp-reconciliation.md`).
 - **1.9, review gaps:** `f59a8d6` (fix to the script-cleanup finding in `7edc0a2`) is not re-reviewed. `133358e` and `7408ebe` (1.9.4) have no reviewer check; the plan did not ask for one.
 - **For the user, 1.8:** `POST /api/enrollments/{id}/nodes/{nodeKey}/abandon` was added (`ProgressController`), though the project plan's endpoint list has no such endpoint. Confirm it or ask for it to be removed.
@@ -489,4 +493,58 @@ Open:
 - CI has not run 1.9. Pushing needs the user's approval.
 - 1.9.5 alert delivery (user: a host and Prometheus).
 - `f59a8d6` not re-reviewed; `133358e` and `7408ebe` have no reviewer check.
+
+## 1.10 Daily queue
+
+Checked on 2026-12-26 at HEAD `5e5862e`, on Windows with local Docker. Clean tree at HEAD before the run. Nothing pushed or deployed; CI has not run these commits.
+
+**Overall: Done locally.** All six tasks have code and tests committed, and every check below passed in this run. Decision: `design/decisions/0042-daily-queue.md` (in `2ff8dec`).
+
+The commits, from `git log` in order: `b9d0ff7` (1.10.1, 1.10.6), `052bddb` (1.10.2, 1.10.3), `9e77872` (1.10.1, 1.10.2), `2b1e69b` (1.10.1 to 1.10.5), `14822d6` (1.10.5), `2ff8dec` (1.10.1, 1.10.4 to 1.10.6: stack check, decision 0042, design docs), `5e5862e` (rounding test and read-consistency test, review gaps). Plan and prompt: `0d43827`, `ab1855b`, `e8699c8`.
+
+| Task | Status | Commits | Evidence from this run / open |
+| --- | --- | --- | --- |
+| 1.10.1 Rank AVAILABLE and IN_PROGRESS work across enrollments (score 3, 2, 1) | Done | `b9d0ff7`, `9e77872`, `2b1e69b` | `DailyRankingTest` 10 passed, including `theScoreWeighsPathUrgencyAndBeingStarted` and `theLongerPathComesFirstAndAStartedNodeMovesUp`; `DailyIT` 18 passed; `check-enrollments.sh` passed |
+| 1.10.2 Fill the remaining minutes of the one account budget; ties by estimate, then key | Done | `052bddb`, `9e77872`, `2b1e69b` | `WorkMinutesTest` 6 passed; `PacingTest` 11 passed; `DailyRankingTest` `whatFitsIsTakenInOrderAndTheRestPassedOver` and `tiesGoToFewerMinutesThenTheSmallerKeyThenTheSmallerEnrollment`; `DailyIT` `oneAccountBudgetIsSharedAndTheEnrollmentMinutesOnlyChangeUrgency` |
+| 1.10.3 Timed partial session when a node is larger than the budget; a partial session does not complete the node | Done | `052bddb`, `2b1e69b` | `DailyRankingTest` `aNodeThatExactlyFitsIsNotPartial` and `theHighestPassedOverNodeFillsWhatIsLeftAsAPartialSessionListedLast`; `DailyIT` `aPartialSessionIsListedLastAndWritesNothing`. Note for 1.11: a partial session with nothing ticked uses no budget |
+| 1.10.4 Distinct empty states: spent budget and no eligible work | Done | `2b1e69b`, `2ff8dec` | `DailyIT` asserts `BUDGET_SPENT` and `NO_ELIGIBLE_WORK`; `check-enrollments.sh` asserts `"emptyReason":"NO_ELIGIBLE_WORK"` over the stack. Third reason `NOT_IN_TODAYS_QUEUE` is outside the plan (see Open) |
+| 1.10.5 `GET /me/daily`; `GET /enrollments/{id}/daily` filters the same queue | Done | `2b1e69b`, `14822d6`, `2ff8dec` | `DailyIT` 18 passed, including `anEnrollmentsViewIsItsPartOfTheSameQueue` and `anEnrollmentsViewSaysWhyItIsEmpty`; `DailyMidnightIT` 1 passed; `check-enrollments.sh` checks both endpoints |
+| 1.10.6 Deterministic ranking: the same input always gives the same order | Done | `b9d0ff7`, `2ff8dec`, `5e5862e` | `DailyRankingTest` `theOrderNeverDependsOnTheOrderOfTheInput` and `roundingErrorDoesNotDecideTheOrder` (made to bite in `5e5862e`); `DailyIT` `theSameDataAlwaysGivesTheSameQueue` and `aCompletionCommittedDuringTheReadIsNotSeenByIt` (added in `5e5862e`) passed |
+
+### Measured daily timings (`check-enrollments.sh`, 5 enrollments of 200 nodes, against the 300 ms p95 of 1.12.6)
+
+| Endpoint | Median | p95 | Slowest |
+| --- | --- | --- | --- |
+| `GET /api/me/daily` | 43 ms | 63 ms | 94 ms |
+| `GET /api/enrollments/{id}/daily` | 42 ms | 48 ms | 52 ms |
+
+Both are under the 300 ms p95 bound. The script line: `ENROLLMENT CHECK PASSED: enroll, read, list, reschedule, progress, the daily queue and abandon work through http://127.0.0.1:8080.`
+
+### Checks run for package 1.10 (2026-12-26, HEAD `5e5862e`)
+
+Run in this order, one after another, on a clean tree at HEAD. Nothing was skipped. No Docker failure occurred, so no rerun was needed.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend `.\mvnw.cmd -B -ntp verify` from `backend/` (JDK 21, `JAVA_HOME` set) | graph-core unit: `Tests run: 87, Failures: 0, Errors: 0, Skipped: 0`. App unit: `Tests run: 370, Failures: 0, Errors: 0, Skipped: 0`. Integration: `Tests run: 573, Failures: 0, Errors: 0, Skipped: 1` (`MigrationIT`, previous release). `BUILD SUCCESS`, `Total time: 02:23 min`. 0 "Could not find a valid Docker environment" messages | 0 |
+| Frontend `npm test` | `Test Files 14 passed (14)`, `Tests 109 passed (109)` | 0 |
+| Frontend `npm run build` | `built in 169ms` | 0 |
+| `scripts/ci/check-graph-core-ban.sh` with the Maven wrapper binary | `ok: graph-core passes as it is`; `ok: org.springframework:spring-context:6.2.0 is rejected`; `ok: jakarta.persistence:jakarta.persistence-api:3.1.0 is rejected` | 0 |
+| `scripts/start.ps1` (stderr not redirected) | `Container questengine-backend-1 Healthy`; `Container questengine-frontend-1 Healthy`; `Quest Engine is running at http://127.0.0.1:8080` | 0 |
+| `scripts/ci/check-builder.sh` | `4 passed (7.4s)` (Playwright, chromium) | 0 |
+| `scripts/ci/check-catalog.sh` | `CATALOG CHECK PASSED: 0 approved versions loaded, 0 entries listed.` | 0 |
+| `scripts/ci/check-enrollments.sh` | `ENROLLMENT CHECK PASSED: enroll, read, list, reschedule, progress, the daily queue and abandon work through http://127.0.0.1:8080.`; timings above | 0 |
+| `scripts/ci/check-roadmaps.sh` | `ROADMAP CHECK PASSED: the proxy refused over-limit requests and the roadmap was deleted.` | 0 |
+| `scripts/ci/check-auth.sh` (last of the five) | `AUTH CHECK PASSED: forged X-Forwarded-For headers still reached the limit.` | 0 |
+| `scripts/db/restore-test.sh` | `restore_test.marker|1000|a367bb6bd5ea4a28e8b96e7c04b045ce`; `RESTORE TEST PASSED: every table matches, in 3 seconds.` | 0 |
+
+Totals: 87 graph-core and 370 app unit tests passed; 573 integration tests passed, 1 skipped (`MigrationIT`, previous release); 109 frontend tests passed; 4 browser tests passed. Nothing failed and nothing was left unrun. The counts are higher than 1.9's (77, 362, 553) by the 1.10 tests.
+
+Review: the reviewer checked `b9d0ff7..14822d6`. No defect above low. The two test gaps were closed in `5e5862e`, which is not re-reviewed.
+
+Open:
+- CI has not run 1.10. Pushing needs the user's approval.
+- `5e5862e` not re-reviewed.
+- Decision 0042 differs from the plans (third empty reason; the change to 1.7's pacing). For the user to confirm.
+- 1.11 screen: a partial session with nothing ticked uses no budget, so the screen must say so.
 
