@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { ApiFailure, describe, request, type Me } from './api'
+import { RoadmapList } from './RoadmapList'
+import { SignIn } from './SignIn'
 
 type Health = 'checking' | 'up' | 'down'
 
@@ -8,8 +11,7 @@ const messages: Record<Health, string> = {
   down: 'The server is unavailable.',
 }
 
-/** Placeholder page. Package 1.11 replaces it with the app shell. */
-export function App() {
+function ServerStatus() {
   const [health, setHealth] = useState<Health>('checking')
 
   useEffect(() => {
@@ -27,9 +29,71 @@ export function App() {
   }, [])
 
   return (
-    <main>
-      <h1>Quest Engine</h1>
+    <footer>
       <p role="status">{messages[health]}</p>
-    </main>
+    </footer>
+  )
+}
+
+/** Null means nobody is signed in, and undefined that it is not known yet. */
+type Session = Me | null | undefined
+
+/** Two real URLs and ordinary links. Package 1.11 replaces this with the app shell and a router. */
+export function App() {
+  const [me, setMe] = useState<Session>(undefined)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    request<Me | undefined>('GET', '/api/me', undefined, controller.signal)
+      .then((answer) => {
+        if (typeof answer?.username === 'string') setMe(answer)
+        else setError('The server gave an answer that could not be read. Reload to try again.')
+      })
+      .catch((failure) => {
+        if (controller.signal.aborted) return
+        if (failure instanceof ApiFailure && failure.status === 401) setMe(null)
+        else setError(describe(failure))
+      })
+    return () => controller.abort()
+  }, [])
+
+  async function signOut() {
+    setError('')
+    try {
+      await request('POST', '/api/auth/logout')
+      setMe(null)
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401) setMe(null)
+      else setError(describe(failure))
+    }
+  }
+
+  const path = window.location.pathname
+
+  return (
+    <>
+      <header>
+        <h1>
+          <a href="/">Quest Engine</a>
+        </h1>
+        {me && (
+          <p>
+            Signed in as {me.username}{' '}
+            <button type="button" onClick={signOut}>
+              Sign out
+            </button>
+          </p>
+        )}
+      </header>
+      <main>
+        {error && <p role="alert">{error}</p>}
+        {me === undefined && !error && <p>Loading…</p>}
+        {me === null && <SignIn onSignedIn={setMe} />}
+        {me && path === '/' && <RoadmapList onSignedOut={() => setMe(null)} />}
+        {me && path !== '/' && <p>There is no such page. <a href="/">My roadmaps</a></p>}
+      </main>
+      <ServerStatus />
+    </>
   )
 }

@@ -1,0 +1,39 @@
+/* Plain and readable. Package 1.11 brings the styled shell. */
+body {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  margin: 0 auto;
+  max-width: 70rem;
+  padding: 1rem;
+}
+
+header h1 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+label {
+  display: block;
+  margin-block: 0.5rem;
+}
+
+label input:not([type='checkbox']),
+label textarea,
+label select {
+  display: block;
+  width: min(100%, 30rem);
+}
+
+button {
+  margin-inline-end: 0.5rem;
+}
+
+:focus-visible {
+  outline: 3px solid #1a5fb4;
+  outline-offset: 2px;
+}
+
+[role='alert'] {
+  border-inline-start: 4px solid #a51d2d;
+  padding-inline-start: 0.5rem;
+}

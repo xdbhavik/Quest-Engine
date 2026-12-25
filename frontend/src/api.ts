@@ -1,0 +1,94 @@
+/** The calls to the server. Every change sends the session cookie and the CSRF header (decision 0011). */
+
+export interface Me {
+  id: string
+  username: string
+}
+
+export interface RoadmapSummary {
+  id: string
+  title: string
+  goalText: string | null
+  visibility: string
+  latestVersionId: string | null
+  latestVersionNo: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RoadmapList {
+  roadmaps: RoadmapSummary[]
+  page: number
+  hasMore: boolean
+}
+
+/** A refused or failed call. Status 0 means the server gave no answer. */
+export class ApiFailure extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(message)
+  }
+}
+
+const UNAVAILABLE = 'The server is unavailable. Check your connection and try again.'
+
+function csrfToken(): string | undefined {
+  // Read again for every change, because signing in and out replaces the token.
+  return document.cookie
+    .split('; ')
+    .find((pair) => pair.startsWith('XSRF-TOKEN='))
+    ?.slice('XSRF-TOKEN='.length)
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, { credentials: 'same-origin', ...init })
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    throw new ApiFailure(0, 'UNAVAILABLE', UNAVAILABLE)
+  }
+}
+
+export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (method !== 'GET') {
+    // Any answer sets the cookie, even a refusal.
+    if (!csrfToken()) await send('/api/me', { method: 'GET' })
+    headers['X-XSRF-TOKEN'] = csrfToken() ?? ''
+  }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const response = await send(path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  })
+
+  const text = await response.text()
+  let answer: unknown
+  try {
+    answer = text === '' ? undefined : JSON.parse(text)
+  } catch {
+    throw new ApiFailure(response.status, 'UNAVAILABLE', UNAVAILABLE)
+  }
+  if (response.ok) return answer as T
+
+  const error = (answer ?? {}) as { code?: string; message?: string; details?: Record<string, unknown> }
+  if (response.status === 429) {
+    throw new ApiFailure(429, 'TOO_MANY_REQUESTS', 'Too many attempts. Wait a few minutes, then try again.')
+  }
+  throw new ApiFailure(response.status, error.code ?? 'UNAVAILABLE', error.message ?? UNAVAILABLE, error.details)
+}
+
+/** What to tell the user, with the fields the server named. */
+export function describe(failure: unknown): string {
+  if (!(failure instanceof ApiFailure)) return 'Something went wrong. Try again.'
+  const fields = failure.details.fields
+  if (!Array.isArray(fields)) return failure.message
+  const named = (fields as { field: string; message: string }[]).map((f) => `${f.field} ${f.message}`)
+  return `${failure.message} ${named.join('; ')}`
+}
