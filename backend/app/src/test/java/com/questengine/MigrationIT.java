@@ -92,6 +92,32 @@ class MigrationIT {
                 + "SELECT 'made-up', 'A goal', id FROM roadmaps")).isEqualTo(1);
     }
 
+    @Test
+    void upgradesADatabaseThatAlreadyHasRoadmapVersions() throws SQLException {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .target("6")
+                .load()
+                .migrate();
+        execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
+                + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60)");
+        execute("INSERT INTO roadmaps (owner_id, title) SELECT id, 't' FROM users");
+        execute("INSERT INTO roadmap_versions (roadmap_id, version_no, created_by) "
+                + "SELECT id, 1, 'USER' FROM roadmaps");
+
+        Flyway current = flyway("classpath:db/migration");
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        assertThat(current.info().pending()).isEmpty();
+
+        // The version is still there, can be enrolled in, and can name the enrollment it was made for.
+        assertThat(execute("INSERT INTO enrollments (user_id, roadmap_id, version_id, plan_source, starting_level, "
+                + "daily_minutes) SELECT r.owner_id, r.id, v.id, 'MANUAL', 'BEGINNER', 60 "
+                + "FROM roadmaps r JOIN roadmap_versions v ON v.roadmap_id = r.id")).isEqualTo(1);
+        assertThat(execute("UPDATE roadmap_versions SET enrollment_scope_id = (SELECT id FROM enrollments)"))
+                .isEqualTo(1);
+    }
+
     private int execute(String sql) throws SQLException {
         try (Connection connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
