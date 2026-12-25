@@ -8,7 +8,7 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-25): start here
 
-**Now: the 1.10 draft plan (`prompts/1.10-plan.md`) waits for approval; no 1.10 code.**
+**Now: building 1.10** (`prompts/1.10-plan.md`, approved); see `git log` for which of its 6 commits exist.
 
 **Now: 1.9 built and committed locally, not pushed.** Eight commits, `a1cd84e` to `f59a8d6` (`git log`). Report sent; waiting before 1.10. 1.7, 1.8 and 1.9 are unpushed. Evidence is in the 1.9 section at the end of this file.
 
