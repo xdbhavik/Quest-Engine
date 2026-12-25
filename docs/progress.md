@@ -8,7 +8,7 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-24): start here
 
-**The 1.5 mechanism is done locally; its content tasks are the user's.** The 1.6 draft plan (`prompts/1.6-plan.md`) waits for approval with 7 open questions; no 1.6 code exists.
+**The 1.5 mechanism is done locally; its content tasks are the user's.** The 1.6 plan (`prompts/1.6-plan.md`) is approved (2026-12-25, all 7 recommendations) and being built; see `git log` for which of its 10 commits exist. Nothing of 1.6 is pushed.
 The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
 `design/README.md` and `../README.md`.
 
