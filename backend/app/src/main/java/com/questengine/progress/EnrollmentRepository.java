@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,42 @@ class EnrollmentRepository {
                 .params(userId, roadmapId)
                 .query(UUID.class)
                 .optional();
+    }
+
+    /** An enrollment and whose it is, for the owner check. */
+    record Owned(UUID userId, Enrollment enrollment) {
+    }
+
+    Optional<Owned> find(UUID id) {
+        return jdbc.sql("SELECT * FROM enrollments WHERE id = ?")
+                .param(id)
+                .query((row, n) -> new Owned(row.getObject("user_id", UUID.class), map(row)))
+                .optional();
+    }
+
+    /** The learner's enrollments, newest start first. The ID settles ties, so that pages do not overlap. */
+    List<Enrollment> ofUser(UUID userId, int limit, long offset) {
+        return jdbc.sql("SELECT * FROM enrollments WHERE user_id = ? ORDER BY started_at DESC, id LIMIT ? OFFSET ?")
+                .params(userId, limit, offset)
+                .query((row, n) -> map(row))
+                .list();
+    }
+
+    /** The state of every node that has one. Credited nodes have none. */
+    Map<UUID, NodeState> states(UUID enrollmentId) {
+        return jdbc.sql("SELECT node_key, state FROM node_progress WHERE enrollment_id = ?")
+                .param(enrollmentId)
+                .query((row, n) -> Map.entry(row.getObject("node_key", UUID.class),
+                        NodeState.valueOf(row.getString("state"))))
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    Set<UUID> credits(UUID enrollmentId) {
+        return jdbc.sql("SELECT node_key FROM placement_credits WHERE enrollment_id = ?")
+                .param(enrollmentId)
+                .query(UUID.class)
+                .set();
     }
 
     Enrollment insert(UUID userId, UUID roadmapId, PlanSource source, EnrollRequest request, int dailyMinutes) {

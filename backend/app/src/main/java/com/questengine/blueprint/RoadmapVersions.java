@@ -1,9 +1,12 @@
 package com.questengine.blueprint;
 
 import com.questengine.identity.OwnerCheck;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +46,12 @@ public class RoadmapVersions {
         boolean curated = found.isPresent() && catalog.isListed(roadmapId);
         Roadmap roadmap = curated ? found.get() : owners.require(found, Roadmap::ownerId);
         return new Enrollable(roadmap.latestVersionId(), curated);
+    }
+
+    /** The titles of roadmaps, deleted ones too. No permission check: the caller must already have one. */
+    public Map<UUID, String> titles(Collection<UUID> roadmapIds) {
+        return roadmaps.findAllById(roadmapIds).stream()
+                .collect(Collectors.toMap(Roadmap::id, Roadmap::title));
     }
 
     /** No permission check: the caller must already have one. A deleted roadmap's versions can still be read. */

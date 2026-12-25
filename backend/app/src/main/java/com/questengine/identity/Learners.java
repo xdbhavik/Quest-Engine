@@ -3,6 +3,7 @@ package com.questengine.identity;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.stereotype.Component;
@@ -34,8 +35,17 @@ public class Learners {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Learner lock(UUID userId) {
-        User user = users.lockById(userId)
-                .orElseThrow(() -> new AuthenticationCredentialsNotFoundException("The account no longer exists"));
+        return learner(users.lockById(userId));
+    }
+
+    /** The same without a lock, for reading. */
+    public Learner find(UUID userId) {
+        return learner(users.findById(userId));
+    }
+
+    private Learner learner(Optional<User> found) {
+        User user = found.orElseThrow(
+                () -> new AuthenticationCredentialsNotFoundException("The account no longer exists"));
         return new Learner(user.dailyBudgetMinutes(), LocalDate.now(clock.withZone(ZoneId.of(user.timezone()))));
     }
 }

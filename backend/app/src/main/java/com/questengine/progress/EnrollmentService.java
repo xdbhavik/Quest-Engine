@@ -4,8 +4,10 @@ import com.questengine.blueprint.RoadmapVersions;
 import com.questengine.blueprint.VersionView;
 import com.questengine.identity.CurrentUser;
 import com.questengine.identity.Learners;
+import com.questengine.identity.OwnerCheck;
 import com.questengine.shared.error.ApiException;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,17 +28,23 @@ class EnrollmentService {
     /** A PLACEHOLDER: neither plan limits how far off a target date may be. */
     static final int MAX_TARGET_YEARS = 10;
 
+    /** A PLACEHOLDER: neither plan gives a page size. */
+    static final int PAGE_SIZE = 50;
+    static final int MAX_PAGE = 100_000;
+
     private final EnrollmentRepository enrollments;
     private final RoadmapVersions versions;
     private final Learners learners;
     private final CurrentUser currentUser;
+    private final OwnerCheck owners;
 
     EnrollmentService(EnrollmentRepository enrollments, RoadmapVersions versions, Learners learners,
-            CurrentUser currentUser) {
+            CurrentUser currentUser, OwnerCheck owners) {
         this.enrollments = enrollments;
         this.versions = versions;
         this.learners = learners;
         this.currentUser = currentUser;
+        this.owners = owners;
     }
 
     /**
@@ -76,6 +84,54 @@ class EnrollmentService {
         enrollments.insertCredits(enrollment.id(), confirmed);
         enrollments.insertProgress(enrollment.id(), Placement.start(version, confirmed));
         return enrollment;
+    }
+
+    @Transactional(readOnly = true)
+    EnrollmentListResponse list(int page) {
+        // One more than a page, to see whether there is another.
+        List<Enrollment> found = enrollments.ofUser(currentUser.id(), PAGE_SIZE + 1, (long) page * PAGE_SIZE);
+        List<Enrollment> shown = found.subList(0, Math.min(found.size(), PAGE_SIZE));
+        Map<UUID, String> titles = versions.titles(shown.stream().map(Enrollment::roadmapId).toList());
+        return new EnrollmentListResponse(shown.stream()
+                .map(enrollment -> new EnrollmentListResponse.Item(enrollment, titles.get(enrollment.roadmapId())))
+                .toList(), page, found.size() > PAGE_SIZE);
+    }
+
+    /**
+     * Reads the pinned version through the enrollment, so it stays readable after the roadmap is deleted or retired. The
+     * pace and the resources are worked out now, from the enrollment's and the account's present values.
+     */
+    @Transactional(readOnly = true)
+    EnrollmentDetail get(UUID id) {
+        Enrollment enrollment = owners.require(enrollments.find(id), EnrollmentRepository.Owned::userId)
+                .enrollment();
+        Learners.Learner learner = learners.find(currentUser.id());
+        VersionView version = versions.read(enrollment.versionId());
+        Map<UUID, NodeState> states = enrollments.states(id);
+        Set<UUID> credited = enrollments.credits(id);
+        Set<UUID> done = new HashSet<>(credited);
+        states.forEach((key, state) -> {
+            if (state == NodeState.COMPLETED) {
+                done.add(key);
+            }
+        });
+        Pacing.Pace pace = Pacing.of(version, done, learner.today(), enrollment.targetDate(),
+                enrollment.dailyMinutes(), learner.dailyBudgetMinutes());
+        List<EnrollmentDetail.Node> nodes = version.nodes().stream()
+                .map(node -> view(node, credited.contains(node.key()) ? "CREDITED" : states.get(node.key()).name(),
+                        enrollment))
+                .toList();
+        return new EnrollmentDetail(enrollment,
+                versions.titles(List.of(enrollment.roadmapId())).get(enrollment.roadmapId()), version.versionNo(),
+                pace, nodes, version.edges());
+    }
+
+    private static EnrollmentDetail.Node view(VersionView.NodeView node, String state, Enrollment enrollment) {
+        ResourceSelection.Choice choice = ResourceSelection.select(node.resources(), enrollment.freeOnly(),
+                enrollment.language(), enrollment.startingLevel());
+        return new EnrollmentDetail.Node(node.key(), node.title(), node.description(), node.tier(),
+                node.estimatedMinutes(), node.requiredGoal(), node.position(), node.xpValue(), state,
+                node.checklist(), choice.fit(), choice.resources());
     }
 
     private static void requireUsableTarget(LocalDate target, LocalDate today) {
