@@ -16,7 +16,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void | Promise<
     setError('')
     try {
       // Registering does not sign in.
-      if (registering) await request('POST', '/api/auth/register', { email, username, password })
+      if (registering) {
+        await request('POST', '/api/auth/register', { email, username, password })
+        // The account exists now, so a failed sign-in must not offer to register it again.
+        setRegistering(false)
+      }
       await onSignedIn(await request<Me>('POST', '/api/auth/login', { email, password }))
     } catch (failure) {
       setError(describe(failure))

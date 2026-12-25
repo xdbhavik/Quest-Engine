@@ -63,3 +63,19 @@ test.each([
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in' }).disabled).toBe(false)
   expect(onSignedIn).not.toHaveBeenCalled()
 })
+
+test('after registering, a failed sign-in leaves the form for signing in', async () => {
+  const calls = fakeServer({ 'POST /api/auth/register': empty(201), 'POST /api/auth/login': [offline, json(me)] })
+  const onSignedIn = vi.fn()
+  render(<SignIn onSignedIn={onSignedIn} />)
+  fireEvent.click(screen.getByRole('button', { name: 'I need an account' }))
+  fill('Email', 'ann@example.com')
+  fill(/Username/, 'ann')
+  fill('Password', 'correct horse battery')
+  fireEvent.click(screen.getByRole('button', { name: 'Register and sign in' }))
+
+  expect((await screen.findByRole('alert')).textContent).toMatch(/server is unavailable/)
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(me))
+  expect(calls.map((c) => c.path)).toEqual(['/api/auth/register', '/api/auth/login', '/api/auth/login'])
+})
