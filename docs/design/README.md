@@ -45,3 +45,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0028](decisions/0028-plain-text-and-urls.md) | Text is stored as cleaned plain text, and URLs must be web URLs |
 | [0029](decisions/0029-request-bounds.md) | Requests are bounded before they are parsed |
 | [0030](decisions/0030-hostile-input.md) | Invalid input must be cheap to refuse |
+| [0031](decisions/0031-shared-generation-cache.md) | Generated roadmaps are cached and shared between users (not built) |
