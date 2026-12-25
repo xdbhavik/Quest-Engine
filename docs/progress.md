@@ -16,19 +16,19 @@ names; product content and account tasks stay open. At the 1.12 gate report ever
 
 **1.6 was pushed** (`fe1da9f..4b6a022`). **CI failed**, run 51760985155: `stack` at "Start the whole stack"; backend and
 frontend passed. Not reproduced locally (uncached build and empty-database start passed). Log needs a GitHub sign-in.
-Open for the user: re-run the failed job or send the log lines. **Now: building 1.7** (plan approved by the coordinator); see `git log`.
+Open for the user: re-run the failed job or send the log lines. **1.7 is built and committed locally, not pushed. Next: write and plan 1.8.**
 
-**Package 1.6 is built, reviewed and committed locally. Nothing of it is pushed, and CI has not run its new steps. The next step is waiting for the user's "continue".**
+**Package 1.7 is built, reviewed and committed locally. Nothing of it is pushed, and CI has not run it. The next step is writing and planning 1.8, then waiting for the coordinator's go-ahead.** Evidence is in the 1.7 section at the end of this file.
 The 1.5 content tasks are the user's. The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
 `design/README.md` and `../README.md`.
 
 ### Where things stand
 
-- 1.1 to 1.6 are built and reviewed, and pass the local checks (sections below). 1.6 is evidenced in its own section, at the end of this file.
-- HEAD is `1008e43` (1.6). The 22 commits from `9b1915d` to `1008e43` are not on `origin/main`; run `git log origin/main..HEAD`.
+- 1.1 to 1.7 are built and reviewed, and pass the local checks (sections below). 1.6 and 1.7 are evidenced in their own sections, at the end of this file.
+- HEAD is `6957052` (1.7). The 12 commits from `1739ff4` to `6957052` are not on `origin/main`; run `git log origin/main..HEAD`.
 - 1.6 review: the reviewer checked commits 1, 2, 6 and 8 of the ten build commits (`0a8ad51`, `3f6616f`, `8ca5a66`, `1b56f40`) and `097b860`. No blocker or high finding. Its 9 lower findings were fixed in the eight commits `d8a9c14..1008e43`; those fixes were not re-reviewed. Real browser Back was not exercised.
 - `main` was pushed to GitHub on 2026-12-25 up to `fe1da9f`, at the user's request, and CI passed. Nothing is deployed.
-- The local Docker stack was last started at `1008e43` (1.6, `scripts/start.ps1`, exit 0) and is running. Docker Desktop may need starting.
+- The local Docker stack was last started at `6957052` (1.7, `scripts/start.ps1`, exit 0) and is running. Docker Desktop may need starting.
 - **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
   rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
 
@@ -70,6 +70,9 @@ confirms. At a phase's exit gate, stop and show every gate item.
 
 - **GitHub CI failure on `b02f952`** at "Prove graph-core rejects Spring and JPA": the cause was not found. The step passes now (see the CI note at the top).
 - **1.6, not yet done:** CI has not run the new steps added in `551289e` (the browser builder tests and the roadmap checks). Nothing is pushed; pushing needs the user's approval.
+- **1.7, not pushed:** CI has not run `check-enrollments.sh` or the 1.7 tests. Nothing is pushed; pushing needs the user's approval.
+- **1.7, low findings fixed but not re-reviewed:** `c192eef` and `6957052`.
+- **For 1.8:** uncredited nodes have no progress row and must be handled; credited nodes must give 409 (`EnrollmentService`, around line 157).
 - **1.6, not yet verified:** the browser Back button with unsaved changes (1.6.7) was not exercised in a real browser. The eight fix commits `d8a9c14..1008e43` are not re-reviewed.
 - **From 1.1, for the user:** choose a host, then managed PostgreSQL, staging, rolling deploys and daily backups with a
   restore test.
@@ -315,4 +318,53 @@ Open:
 - Real browser Back with unsaved changes (1.6.7) has not been exercised.
 - The eight fix commits `d8a9c14..1008e43` have not been re-reviewed.
 - CI has not run the new steps from `551289e`. Pushing needs the user's approval.
+
+## 1.7 Placement, personalization and enrollment
+
+Checked on 2026-12-25 at HEAD `6957052`, on Windows with local Docker. Nothing pushed or deployed; CI has not run these commits.
+
+**Overall: Done locally.** All eight tasks have their code and tests committed, and every check below passed.
+
+The commits, from `git log origin/main..HEAD`: package prompt and approval `1739ff4`, `5cd6ed4`, `af1f9fc`; build commits `36ad688` (1.7.1), `1a72bc4` (1.7.3, 1.7.6), `b2a7085` (1.7.5), `b63eb2f` (1.7.2 to 1.7.4), `4056ccc` (1.7.7), `043a83d` (1.7.8), `34e474f` (two-learner proof, CI step, design docs); review fixes `c192eef` and `6957052`.
+
+| Task | Status | Commits | Evidence from this run / open |
+| --- | --- | --- | --- |
+| 1.7.1 Enrollment, progress and placement-credit tables, pinned version | Done | `36ad688` | `EnrollmentSchemaIT` 13 passed; `MigrationIT` 5 (1 skipped, previous release) |
+| 1.7.2 `POST /roadmaps/{id}/enroll`, pin the version without copying | Done | `b63eb2f` | `EnrollIT` 32 passed (pinning, stale version, races, 404s, no partial writes). `EnrollmentApiTest` is the abstract base, not run itself |
+| 1.7.3 Placement credits first, then AVAILABLE and LOCKED | Done | `1a72bc4` | `PlacementTest` 6 passed |
+| 1.7.4 Placement credit earns no XP, activity or bonus | Done | `b63eb2f`, `c192eef` | `EnrollIT` 32 passed, including "a confirmed prerequisite is credited first and earns nothing" (`total_xp` 0) |
+| 1.7.5 Pacing across the daily budget, shortfall offered | Done | `b2a7085`, `6957052` | `PacingTest` 9 passed |
+| 1.7.6 Resource selection against the learner's constraints | Done | `1a72bc4` | `ResourceSelectionTest` 9 passed |
+| 1.7.7 Reschedule with the same deterministic rules | Done | `4056ccc` | `EnrollmentUpdateIT` 17 passed (including concurrent PATCH) |
+| 1.7.8 `GET /enrollments` and `GET /enrollments/{id}` with node states | Done | `043a83d` | `EnrollmentReadIT` 10 passed |
+| Two learners with different plans on one roadmap | Done | `34e474f` | `TwoLearnersIT` 1 passed |
+| `check-enrollments.sh` in CI | Done locally | `34e474f` | Script passed (below). CI has not run it |
+
+### Checks run for package 1.7 (2026-12-25, HEAD `6957052`)
+
+Run in this order, one after another, on a clean tree at HEAD. Nothing was skipped.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend `.\mvnw.cmd -B -ntp verify` from `backend/` (JDK 21, `JAVA_HOME` set) | graph-core unit: `Tests run: 77, Failures: 0, Errors: 0, Skipped: 0`. App unit: `Tests run: 320, Failures: 0, Errors: 0, Skipped: 0`. Integration: `Tests run: 447, Failures: 0, Errors: 0, Skipped: 1` (`MigrationIT`, previous release). `BUILD SUCCESS`. No Docker failure this run | 0 |
+| Frontend `npm test` | `Test Files 14 passed (14)`, `Tests 109 passed (109)` | 0 |
+| Frontend `npm run build` | `built in 155ms` | 0 |
+| `scripts/ci/check-graph-core-ban.sh` with the Maven wrapper binary | `ok: graph-core passes as it is`; `ok: org.springframework:spring-context:6.2.0 is rejected`; `ok: jakarta.persistence:jakarta.persistence-api:3.1.0 is rejected` | 0 |
+| `scripts/start.ps1` (stderr not redirected) | `Container questengine-backend-1 Healthy`; `Container questengine-frontend-1 Healthy`; `Quest Engine is running at http://127.0.0.1:8080` | 0 |
+| `scripts/ci/check-builder.sh` | `4 passed (7.5s)` (Playwright, chromium) | 0 |
+| `scripts/ci/check-catalog.sh` | `CATALOG CHECK PASSED: 0 approved versions loaded, 0 entries listed.` | 0 |
+| `scripts/ci/check-enrollments.sh` | `ENROLLMENT CHECK PASSED: enroll, read, list, reschedule and abandon work through http://127.0.0.1:8080.` | 0 |
+| `scripts/ci/check-roadmaps.sh` | `ROADMAP CHECK PASSED: the proxy refused over-limit requests and the roadmap was deleted.` | 0 |
+| `scripts/ci/check-auth.sh` (last of the five) | `AUTH CHECK PASSED: forged X-Forwarded-For headers still reached the limit.` | 0 |
+| `scripts/db/restore-test.sh` | `restore_test.marker|1000|...`; `RESTORE TEST PASSED: every table matches, in 4 seconds.` | 0 |
+
+Totals: 77 graph-core and 320 app unit tests passed; 447 integration tests passed, 1 skipped (`MigrationIT`, previous
+release); 109 frontend tests passed; 4 browser tests passed. Nothing failed and nothing was left unrun.
+
+Review: the reviewer checked `36ad688`, `b63eb2f`, `043a83d`, `4056ccc` and `b2a7085`. No blocker, high or medium finding.
+Two low findings were fixed in `c192eef` and `6957052`; those fixes were not re-reviewed.
+
+Open:
+- CI has not run these commits, including `check-enrollments.sh`. Pushing needs the user's approval.
+- For 1.8: uncredited nodes have no progress row and must be handled; credited nodes must give 409 (`EnrollmentService`, around line 157).
 
