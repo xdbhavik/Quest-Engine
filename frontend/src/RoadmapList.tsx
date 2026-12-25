@@ -1,12 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ApiFailure, describe, request, type RoadmapList as Page, type RoadmapSummary } from './api'
+import { ApiFailure, describe, request, type Me, type RoadmapList as Page, type RoadmapSummary } from './api'
 
 interface Props {
+  /** Who this list is shown to. */
+  me: Me
+  /** Called when another account has signed in since, for example in another tab. */
+  onUserChanged: (who: Me) => void
   onSignedOut: () => void
   open?: (path: string) => void
 }
 
-export function RoadmapList({ onSignedOut, open = (path) => window.location.assign(path) }: Props) {
+export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => window.location.assign(path) }: Props) {
   const [page, setPage] = useState(0)
   const [list, setList] = useState<Page>()
   const [error, setError] = useState('')
@@ -36,6 +40,8 @@ export function RoadmapList({ onSignedOut, open = (path) => window.location.assi
     setBusy(true)
     setError('')
     try {
+      const who = await request<Me>('GET', '/api/me')
+      if (who.id !== me.id) return onUserChanged(who)
       const created = await request<RoadmapSummary>('POST', '/api/roadmaps', { title, goalText })
       open(`/roadmaps/${created.id}`)
     } catch (failure) {

@@ -104,7 +104,18 @@ export function App({ reload = () => window.location.reload() }: { reload?: () =
         {error && <p role="alert">{error}</p>}
         {me === undefined && !error && <p>Loading…</p>}
         {me === null && <SignIn onSignedIn={setMe} />}
-        {me && path === '/' && <RoadmapList onSignedOut={() => setMe(null)} />}
+        {me && path === '/' && (
+          // Keyed by the account, so nothing typed or listed for one is left for the next.
+          <RoadmapList
+            key={me.id}
+            me={me}
+            onUserChanged={(who) => {
+              setMe(who)
+              setError(`You are now signed in as ${who.username}, so nothing was created.`)
+            }}
+            onSignedOut={() => setMe(null)}
+          />
+        )}
         {me && roadmapId && <RoadmapPage
             id={roadmapId}
             me={me}

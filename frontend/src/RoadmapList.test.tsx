@@ -12,6 +12,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const ann = { id: 'u1', username: 'ann' }
 const none = { roadmaps: [], page: 0, hasMore: false }
 
 function roadmap(id: string, title: string, latestVersionNo: number | null) {
@@ -26,7 +27,7 @@ test('lists roadmaps as links, with markup left inert', async () => {
       hasMore: false,
     }),
   })
-  const view = render(<RoadmapList onSignedOut={vi.fn()} />)
+  const view = render(<RoadmapList me={ann} onUserChanged={vi.fn()} onSignedOut={vi.fn()} />)
 
   const link = await screen.findByRole('link', { name: '<img src=x onerror=alert(1)>' })
   expect(link.getAttribute('href')).toBe('/roadmaps/a')
@@ -40,7 +41,7 @@ test('pages through older roadmaps', async () => {
     'GET /api/roadmaps?page=0': json({ roadmaps: [roadmap('a', 'New one', 1)], page: 0, hasMore: true }),
     'GET /api/roadmaps?page=1': json({ roadmaps: [roadmap('b', 'Old one', 1)], page: 1, hasMore: false }),
   })
-  render(<RoadmapList onSignedOut={vi.fn()} />)
+  render(<RoadmapList me={ann} onUserChanged={vi.fn()} onSignedOut={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Older' }))
 
   await screen.findByRole('link', { name: 'Old one' })
@@ -50,10 +51,11 @@ test('pages through older roadmaps', async () => {
 test('creates a roadmap and opens it', async () => {
   const calls = fakeServer({
     'GET /api/roadmaps?page=0': json(none),
+    'GET /api/me': json(ann),
     'POST /api/roadmaps': json({ id: 'new-id' }, 201),
   })
   const open = vi.fn()
-  render(<RoadmapList onSignedOut={vi.fn()} open={open} />)
+  render(<RoadmapList me={ann} onUserChanged={vi.fn()} onSignedOut={vi.fn()} open={open} />)
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Learn C++' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -68,7 +70,7 @@ test.each([
   ['there were too many requests', json({ code: 'RATE_LIMITED', message: 'x' }, 429), /Too many attempts/],
 ])('says that %s', async (_name, answer, shown) => {
   fakeServer({ 'GET /api/roadmaps?page=0': answer })
-  render(<RoadmapList onSignedOut={vi.fn()} />)
+  render(<RoadmapList me={ann} onUserChanged={vi.fn()} onSignedOut={vi.fn()} />)
 
   expect((await screen.findByRole('alert')).textContent).toMatch(shown)
 })
@@ -76,7 +78,7 @@ test.each([
 test('goes back to signing in when the session has ended', async () => {
   fakeServer({ 'GET /api/roadmaps?page=0': json({ code: 'UNAUTHORIZED', message: 'x' }, 401) })
   const onSignedOut = vi.fn()
-  render(<RoadmapList onSignedOut={onSignedOut} />)
+  render(<RoadmapList me={ann} onUserChanged={vi.fn()} onSignedOut={onSignedOut} />)
 
   await waitFor(() => expect(onSignedOut).toHaveBeenCalled())
 })

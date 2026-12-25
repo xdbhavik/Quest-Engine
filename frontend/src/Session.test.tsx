@@ -56,3 +56,19 @@ test('reloads a page the browser restores from its cache, and only then', async 
 
   expect(reload).toHaveBeenCalledTimes(1)
 })
+
+test('creates nothing when another account has signed in elsewhere, and shows that account', async () => {
+  const calls = fakeServer({
+    'GET /api/health': health,
+    'GET /api/me': [json({ id: 'u1', username: 'ann' }), json({ id: 'u2', username: 'bob' })],
+    'GET /api/roadmaps?page=0': none,
+  })
+  render(<App />)
+  fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'For ann' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('You are now signed in as bob, so nothing was created.')
+  expect(screen.getByText(/Signed in as bob/)).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>('Title').value).toBe('')
+  expect(calls.filter((c) => c.method === 'POST')).toEqual([])
+})
