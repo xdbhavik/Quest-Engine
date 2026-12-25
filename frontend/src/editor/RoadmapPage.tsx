@@ -133,6 +133,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
       setRoadmap((old) => old && { ...old, latestVersionId: version.id, latestVersionNo: version.versionNo })
       setSelected((key) => (key === null ? null : (assignedKeys[key] ?? key)))
       setConflict(null)
+      setSignedOut(null)
       setSaved(`Saved as version ${version.versionNo}.`)
     } catch (failure) {
       await failed(failure, sent)

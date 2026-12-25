@@ -282,3 +282,15 @@ test.each([
   expect((await screen.findByRole('alert')).textContent).toBe('Not saved. No such roadmap.')
   expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
 })
+
+test('the sign-in request goes away once a save succeeds, for example after signing in elsewhere', async () => {
+  await edit({ [PUT]: [expired, saved(2)] })
+  retitle('Typed')
+  press('Save')
+  await screen.findByRole('heading', { name: 'Sign in' })
+  press('Save')
+
+  await screen.findByText('Saved as version 2.')
+  expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
+  expect(screen.queryByText(/Your session ended/)).toBeNull()
+})
