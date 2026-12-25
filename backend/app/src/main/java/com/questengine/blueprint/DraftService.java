@@ -1,15 +1,8 @@
 package com.questengine.blueprint;
 
-import com.questengine.graph.GraphEdge;
 import com.questengine.graph.GraphFailure;
-import com.questengine.graph.GraphFailureCode;
-import com.questengine.graph.GraphLimits;
-import com.questengine.graph.GraphNode;
-import com.questengine.graph.GraphValidator;
-import com.questengine.graph.SkillGraph;
 import com.questengine.graph.ValidationResult;
 import com.questengine.identity.OwnerCheck;
-import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.error.ApiException;
 import java.util.List;
 import java.util.Map;
@@ -29,9 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class DraftService {
 
-    private static final Set<GraphFailureCode> LIMITS =
-            Set.of(GraphFailureCode.TOO_MANY_NODES, GraphFailureCode.TOO_MANY_EDGES);
-
     private final RoadmapRepository roadmaps;
     private final RoadmapVersionRepository versions;
     private final NodeRepository nodes;
@@ -39,11 +29,11 @@ class DraftService {
     private final VersionWriter writer;
     private final VersionReader reader;
     private final OwnerCheck owners;
-    private final GraphLimits limits;
+    private final DraftGraph graph;
 
     DraftService(RoadmapRepository roadmaps, RoadmapVersionRepository versions, NodeRepository nodes,
             ChecklistItemRepository checklistItems, VersionWriter writer, VersionReader reader, OwnerCheck owners,
-            QuestEngineProperties properties) {
+            DraftGraph graph) {
         this.roadmaps = roadmaps;
         this.versions = versions;
         this.nodes = nodes;
@@ -51,7 +41,7 @@ class DraftService {
         this.writer = writer;
         this.reader = reader;
         this.owners = owners;
-        this.limits = new GraphLimits(properties.graph().maxNodes(), properties.graph().maxEdges());
+        this.graph = graph;
     }
 
     /** Every valid save becomes the latest version (decision C10). Nothing is written unless all of it is. */
@@ -81,10 +71,10 @@ class DraftService {
      * are checked, then every graph gate. Failures name nodes by the keys the client sent.
      */
     private void check(DraftRequest draft, UUID base) {
-        ValidationResult result = GraphValidator.validate(graphOf(draft), limits);
+        ValidationResult result = graph.validate(draft);
         if (result instanceof ValidationResult.Invalid invalid) {
             List<GraphFailure> overLimit = invalid.failures().stream()
-                    .filter(failure -> LIMITS.contains(failure.code()))
+                    .filter(failure -> DraftGraph.OVER_LIMIT.contains(failure.code()))
                     .toList();
             if (!overLimit.isEmpty()) {
                 throw refused(overLimit);
@@ -94,15 +84,6 @@ class DraftService {
         if (result instanceof ValidationResult.Invalid invalid) {
             throw refused(invalid.failures());
         }
-    }
-
-    private static SkillGraph graphOf(DraftRequest draft) {
-        return new SkillGraph(
-                draft.nodes().stream()
-                        .map(node -> new GraphNode(node.key(), node.estimatedMinutes(), node.requiredGoal(),
-                                node.prerequisiteMode()))
-                        .toList(),
-                draft.edges().stream().map(edge -> new GraphEdge(edge.from(), edge.to())).toList());
     }
 
     private Map<UUID, Set<UUID>> keysOf(UUID versionId) {
