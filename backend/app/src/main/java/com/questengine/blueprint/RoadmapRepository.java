@@ -17,6 +17,11 @@ interface RoadmapRepository extends JpaRepository<Roadmap, UUID> {
 
     Slice<Roadmap> findByOwnerIdAndDeletedAtIsNull(UUID ownerId, Pageable page);
 
+    /** As {@link #lockLive}, but other sharers may hold the row too. A change to the roadmap waits. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select r from Roadmap r where r.id = :id and r.deletedAt is null")
+    Optional<Roadmap> shareLive(UUID id);
+
     /**
      * Holds the row until the transaction ends, so changes to one roadmap take turns. Call it before anything else
      * loads the roadmap, so that what is compared is what is locked.

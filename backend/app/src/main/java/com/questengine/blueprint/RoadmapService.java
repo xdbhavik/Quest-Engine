@@ -3,6 +3,7 @@ package com.questengine.blueprint;
 import com.questengine.identity.CurrentUser;
 import com.questengine.identity.OwnerCheck;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -78,8 +79,9 @@ class RoadmapService {
                 ? found.get()
                 : owners.require(found, Roadmap::ownerId);
         VersionView latest = roadmap.latestVersionId() == null ? null : reader.read(roadmap.latestVersionId());
+        List<PlacementQuestion> placement = latest == null ? List.of() : reader.placement(latest.id());
         return new RoadmapDetail(RoadmapSummary.of(roadmap, latest == null ? null : latest.versionNo()),
-                roadmap.ownerId().equals(currentUser.id()), latest);
+                roadmap.ownerId().equals(currentUser.id()), latest, placement);
     }
 
     @Transactional

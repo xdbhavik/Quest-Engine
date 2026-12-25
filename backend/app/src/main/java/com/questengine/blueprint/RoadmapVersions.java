@@ -1,0 +1,57 @@
+package com.questengine.blueprint;
+
+import com.questengine.identity.OwnerCheck;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Versions as other modules may see them. */
+@Component
+public class RoadmapVersions {
+
+    /**
+     * @param latestVersionId null if nothing has been saved
+     * @param curated         whether the catalog lists the roadmap
+     */
+    public record Enrollable(UUID latestVersionId, boolean curated) {
+    }
+
+    private final RoadmapRepository roadmaps;
+    private final CatalogRepository catalog;
+    private final VersionReader reader;
+    private final OwnerCheck owners;
+
+    RoadmapVersions(RoadmapRepository roadmaps, CatalogRepository catalog, VersionReader reader, OwnerCheck owners) {
+        this.roadmaps = roadmaps;
+        this.catalog = catalog;
+        this.reader = reader;
+        this.owners = owners;
+    }
+
+    /**
+     * Holds a shared lock on the roadmap until the caller's transaction ends, so that it is not deleted or given a new
+     * version meanwhile. Lock the user row before this, and an enrollment after it.
+     *
+     * @throws com.questengine.shared.error.ApiException a 404 unless the roadmap is the caller's own or in the catalog
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Enrollable lockForEnrollment(UUID roadmapId) {
+        Optional<Roadmap> found = roadmaps.shareLive(roadmapId);
+        boolean curated = found.isPresent() && catalog.isListed(roadmapId);
+        Roadmap roadmap = curated ? found.get() : owners.require(found, Roadmap::ownerId);
+        return new Enrollable(roadmap.latestVersionId(), curated);
+    }
+
+    /** No permission check: the caller must already have one. A deleted roadmap's versions can still be read. */
+    public VersionView read(UUID versionId) {
+        return reader.read(versionId);
+    }
+
+    /** The placement questions of a version, which only curated ones have. No permission check, as above. */
+    public List<PlacementQuestion> placement(UUID versionId) {
+        return reader.placement(versionId);
+    }
+}

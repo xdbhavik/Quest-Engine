@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /** Reads a stored version. It does no permission check: callers check who may see the roadmap first. */
@@ -15,14 +16,25 @@ class VersionReader {
     private final EdgeRepository edges;
     private final ChecklistItemRepository checklistItems;
     private final ResourceRepository resources;
+    private final JdbcClient jdbc;
 
     VersionReader(RoadmapVersionRepository versions, NodeRepository nodes, EdgeRepository edges,
-            ChecklistItemRepository checklistItems, ResourceRepository resources) {
+            ChecklistItemRepository checklistItems, ResourceRepository resources, JdbcClient jdbc) {
         this.versions = versions;
         this.nodes = nodes;
         this.edges = edges;
         this.checklistItems = checklistItems;
         this.resources = resources;
+        this.jdbc = jdbc;
+    }
+
+    List<PlacementQuestion> placement(UUID versionId) {
+        return jdbc.sql("SELECT node_key, from_level, question FROM node_placement_rules WHERE version_id = ? "
+                + "ORDER BY node_key")
+                .param(versionId)
+                .query((row, n) -> new PlacementQuestion(row.getObject("node_key", UUID.class),
+                        StartingLevel.valueOf(row.getString("from_level")), row.getString("question")))
+                .list();
     }
 
     VersionView read(UUID versionId) {
