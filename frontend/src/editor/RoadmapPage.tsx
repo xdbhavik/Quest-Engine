@@ -3,6 +3,8 @@ import { ApiFailure, describe, request, type RoadmapDetail } from '../api'
 import { fromVersion } from './draft'
 import { GraphCanvas } from './GraphCanvas'
 import { NodeList } from './NodeList'
+import { ProblemList } from './ProblemList'
+import { problemsOf } from './problems'
 
 interface Props {
   id: string
@@ -39,6 +41,7 @@ export function RoadmapPage({ id, onSignedOut }: Props) {
           Edit mode: {editing ? 'on' : 'off'}
         </button>
       )}
+      {editing && <ProblemList draft={draft} problems={problemsOf(draft)} />}
       <GraphCanvas draft={draft} />
       <NodeList draft={draft} />
     </>

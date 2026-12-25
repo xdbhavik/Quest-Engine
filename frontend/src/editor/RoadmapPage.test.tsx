@@ -23,6 +23,15 @@ test('the owner turns edit mode on and off', async () => {
   expect(screen.getByRole('button', { name: 'Edit mode: on' }).getAttribute('aria-pressed')).toBe('true')
 })
 
+test('edit mode lists what the server would refuse, naming the nodes', async () => {
+  const version = { id: 'v1', versionNo: 1, nodes: [nodeView('n1', 'Basics'), nodeView('n2', 'A game')], edges: [] }
+  open(json(roadmapDetail({ latestVersion: version })))
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit mode: off' }))
+
+  expect(screen.getByRole('heading', { name: 'Problems: 1' })).toBeTruthy()
+  expect(screen.getByText(/Mark at least one final node.*Nodes: Basics, A game\./)).toBeTruthy()
+})
+
 test('a roadmap that may not be edited has no toggle', async () => {
   open(json(roadmapDetail({ editable: false })))
 
