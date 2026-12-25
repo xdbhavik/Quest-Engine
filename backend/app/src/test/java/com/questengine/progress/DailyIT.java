@@ -2,6 +2,8 @@ package com.questengine.progress;
 
 import static com.questengine.ApiClient.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.questengine.ApiClient;
@@ -12,10 +14,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /** GET /api/me/daily against real PostgreSQL (tasks 1.10.1 to 1.10.6). */
 class DailyIT extends ProgressApiTest {
+
+    @MockitoSpyBean
+    private ProgressRepository progress;
 
     @Test
     void aLearnerWithNoEnrollmentHasNoEligibleWork() throws Exception {
@@ -298,6 +305,28 @@ class DailyIT extends ProgressApiTest {
         assertError(bob.get("/api/enrollments/" + hers.id() + "/daily"), 404, "NOT_FOUND");
         assertError(ann.get("/api/enrollments/" + UUID.randomUUID() + "/daily"), 404, "NOT_FOUND");
         assertError(new ApiClient(port).get("/api/enrollments/" + hers.id() + "/daily"), 401, "UNAUTHORIZED");
+    }
+
+    @Test
+    void aCompletionCommittedDuringTheReadIsNotSeenByIt() throws Exception {
+        ApiClient ann = signIn("ann");
+        Quest quest = quest(ann, List.of(new Step("a", 30, true)));
+        quest.done("start", "a");
+        JsonNode before = daily(ann);
+        AtomicBoolean completed = new AtomicBoolean();
+        // The nodes are already read. The completion is another request, so it commits on another connection.
+        doAnswer(invocation -> {
+            if (completed.compareAndSet(false, true)) {
+                quest.done("complete", "a");
+            }
+            return invocation.callRealMethod();
+        }).when(progress).countedOn(any(), any());
+
+        JsonNode during = daily(ann);
+
+        assertThat(completed).isTrue();
+        assertThat(during).isEqualTo(before);
+        assertThat(daily(ann).get("spentMinutes").asInt()).isEqualTo(30);
     }
 
     private static JsonNode daily(ApiClient client, String enrollment) throws Exception {

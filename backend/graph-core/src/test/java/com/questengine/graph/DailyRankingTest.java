@@ -49,13 +49,13 @@ class DailyRankingTest {
 
     @Test
     void roundingErrorDoesNotDecideTheOrder() {
-        // 3 x 0.1 + 2 x 0.35 and 3 x (1.0 / 3) differ only past the sixth decimal from 1.0.
+        // Both are 0.7, but in doubles 3 x 0.1 + 2 x 0.2 comes out just above it, which would put b first.
         List<Ranked> ranked = DailyRanking.rank(List.of(
-                candidate("b", 30, 0.1, 0.35, false),
-                candidate("a", 30, 1.0 / 3, 0, false)));
+                candidate("b", 30, 0.1, 0.2, false),
+                candidate("a", 30, 7.0 / 30, 0, false)));
 
         assertThat(keys(ranked)).containsExactly("a", "b");
-        assertThat(ranked).extracting(Ranked::score).containsOnly(1.0);
+        assertThat(ranked).extracting(Ranked::score).containsOnly(0.7);
     }
 
     @Test
