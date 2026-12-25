@@ -55,14 +55,7 @@ final class Placement {
      * prerequisites are credited, otherwise LOCKED.
      */
     static Map<UUID, NodeState> start(VersionView version, Set<UUID> credited) {
-        SkillGraph graph = new SkillGraph(
-                version.nodes().stream()
-                        .map(node -> new GraphNode(node.key().toString(), node.estimatedMinutes(),
-                                node.requiredGoal()))
-                        .toList(),
-                version.edges().stream()
-                        .map(edge -> new GraphEdge(edge.from().toString(), edge.to().toString()))
-                        .toList());
+        SkillGraph graph = graph(version);
         Set<String> eligible = UnlockEvaluator.eligible(graph, Set.of(),
                 credited.stream().map(UUID::toString).collect(Collectors.toSet()));
         Map<UUID, NodeState> states = new LinkedHashMap<>();
@@ -73,5 +66,17 @@ final class Placement {
             }
         }
         return states;
+    }
+
+    /** A version's nodes and edges as the graph rules take them, with keys as text. */
+    static SkillGraph graph(VersionView version) {
+        return new SkillGraph(
+                version.nodes().stream()
+                        .map(node -> new GraphNode(node.key().toString(), node.estimatedMinutes(),
+                                node.requiredGoal()))
+                        .toList(),
+                version.edges().stream()
+                        .map(edge -> new GraphEdge(edge.from().toString(), edge.to().toString()))
+                        .toList());
     }
 }
