@@ -67,6 +67,34 @@ button {
   stroke-width: 1.5;
 }
 
+.edge.selected {
+  stroke-dasharray: 6 3;
+  stroke-width: 4;
+}
+
+.hit {
+  cursor: pointer;
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.drawing {
+  pointer-events: none;
+  stroke: #1a5fb4;
+  stroke-dasharray: 4 4;
+  stroke-width: 2;
+}
+
+.handle {
+  cursor: crosshair;
+  fill: #1a5fb4;
+  touch-action: none;
+}
+
+.linking {
+  user-select: none;
+}
+
 .editor {
   border: 0;
   margin: 0;

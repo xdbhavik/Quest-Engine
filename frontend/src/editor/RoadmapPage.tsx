@@ -100,7 +100,11 @@ export function RoadmapPage({ id, onSignedOut }: Props) {
           {saved && <p aria-live="polite">{saved}</p>}
           {saveError && <p role="alert">Not saved. {saveError}</p>}
           <ProblemList draft={draft} problems={problemsOf(draft)} />
-          <GraphCanvas draft={draft} />
+          <GraphCanvas
+            draft={draft}
+            onLink={saving ? undefined : (from, to) => dispatch({ type: 'addEdge', from, to })}
+            onUnlink={saving ? undefined : (from, to) => dispatch({ type: 'removeEdge', from, to })}
+          />
           <button type="button" ref={addButton} onClick={addNode}>
             Add node
           </button>

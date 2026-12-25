@@ -8,3 +8,5 @@ backups/
 .vscode/
 *.iml
 *.log
+test-results/
+playwright-report/
