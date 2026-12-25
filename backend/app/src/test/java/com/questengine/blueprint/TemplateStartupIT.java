@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.questengine.PostgresContainer;
+import com.questengine.TestData;
 import com.questengine.QuestEngineApplication;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -43,7 +44,7 @@ class TemplateStartupIT {
             // Loaded by the time startup returned, and not again by the second instance.
             assertThat(count(jdbc, "roadmap_versions")).isEqualTo(1);
 
-            jdbc.sql("TRUNCATE roadmaps CASCADE").update();
+            TestData.truncateRoadmaps(jdbc);
             loadAtOnce(jdbc, first, other, files);
 
             assertThat(count(jdbc, "roadmaps")).isEqualTo(1);

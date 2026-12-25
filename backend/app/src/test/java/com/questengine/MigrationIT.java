@@ -150,6 +150,35 @@ class MigrationIT {
                 + "SELECT id, DATE '2026-03-01' FROM users")).isEqualTo(1);
     }
 
+    @Test
+    void upgradesADatabaseThatAlreadyHasActivity() throws SQLException {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .target("8")
+                .load()
+                .migrate();
+        execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
+                + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60)");
+        execute("INSERT INTO roadmaps (owner_id, title) SELECT id, 't' FROM users");
+        execute("INSERT INTO roadmap_versions (roadmap_id, version_no, created_by) "
+                + "SELECT id, 1, 'USER' FROM roadmaps");
+        execute("INSERT INTO enrollments (user_id, roadmap_id, version_id, plan_source, starting_level, "
+                + "daily_minutes) SELECT r.owner_id, r.id, v.id, 'MANUAL', 'BEGINNER', 60 "
+                + "FROM roadmaps r JOIN roadmap_versions v ON v.roadmap_id = r.id");
+        execute("INSERT INTO daily_activity_log (user_id, activity_date, tasks_completed) "
+                + "SELECT id, DATE '2026-03-01', 1 FROM users");
+
+        Flyway current = flyway("classpath:db/migration");
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        assertThat(current.info().pending()).isEmpty();
+
+        // Nothing is backfilled, and an award can now be recorded.
+        assertThat(execute("UPDATE daily_activity_log SET updated_at = now() WHERE xp_earned = 0")).isEqualTo(1);
+        assertThat(execute("INSERT INTO xp_ledger (user_id, enrollment_id, node_key, reason, award_key, amount) "
+                + "SELECT user_id, id, gen_random_uuid(), 'NODE', 'a', 5 FROM enrollments")).isEqualTo(1);
+    }
+
     private int execute(String sql) throws SQLException {
         try (Connection connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());

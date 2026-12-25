@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.questengine.ApiClient;
 import com.questengine.PostgresContainer;
+import com.questengine.TestData;
 import com.questengine.blueprint.CuratedRoadmaps;
 import com.questengine.identity.SystemAccount;
 import java.net.http.HttpResponse;
@@ -54,7 +55,7 @@ abstract class EnrollmentApiTest {
     @AfterEach
     void clear() {
         jdbc.sql("DELETE FROM daily_activity_log").update();
-        jdbc.sql("TRUNCATE roadmaps CASCADE").update();
+        TestData.truncateRoadmaps(jdbc);
         jdbc.sql("DELETE FROM rate_limit_counters").update();
         jdbc.sql("DELETE FROM users").update();
         jdbc.sql("DELETE FROM spring_session").update();

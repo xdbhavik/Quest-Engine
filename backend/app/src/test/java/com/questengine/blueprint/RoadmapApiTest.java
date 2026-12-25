@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.questengine.ApiClient;
 import com.questengine.PostgresContainer;
+import com.questengine.TestData;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -30,7 +31,7 @@ abstract class RoadmapApiTest {
     @AfterEach
     void clear() {
         // Other test classes may share the database and delete users, which roadmaps would block.
-        jdbc.sql("TRUNCATE roadmaps CASCADE").update();
+        TestData.truncateRoadmaps(jdbc);
         jdbc.sql("DELETE FROM rate_limit_counters").update();
         jdbc.sql("DELETE FROM users").update();
         jdbc.sql("DELETE FROM spring_session").update();

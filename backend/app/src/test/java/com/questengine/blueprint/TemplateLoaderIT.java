@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.questengine.PostgresContainer;
+import com.questengine.TestData;
 import com.questengine.identity.SystemAccount;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -66,7 +67,7 @@ class TemplateLoaderIT {
     @AfterEach
     void clear() {
         jdbc.sql("DROP TRIGGER IF EXISTS fail_midway ON template_versions").update();
-        jdbc.sql("TRUNCATE roadmaps CASCADE").update();
+        TestData.truncateRoadmaps(jdbc);
         jdbc.sql("DELETE FROM users").update();
     }
 

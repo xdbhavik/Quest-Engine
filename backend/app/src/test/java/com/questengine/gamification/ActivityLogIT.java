@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.questengine.PostgresContainer;
+import com.questengine.TestData;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -46,7 +47,7 @@ class ActivityLogIT {
     @AfterEach
     void clear() {
         jdbc.sql("DELETE FROM daily_activity_log").update();
-        jdbc.sql("TRUNCATE roadmaps CASCADE").update();
+        TestData.truncateRoadmaps(jdbc);
         jdbc.sql("DELETE FROM users").update();
     }
 
