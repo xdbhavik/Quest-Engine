@@ -1,6 +1,7 @@
 # Architecture
 
-Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps) and 1.5 (catalog). The reasons are in [decisions](README.md#decisions).
+Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps), 1.5 (catalog) and 1.6
+(manual builder). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -13,7 +14,7 @@ browser ──► nginx (frontend container, 8080)
 
 | Component | Responsibility |
 | --- | --- |
-| `frontend` | React and TypeScript. A placeholder page today; screens arrive in 1.11 |
+| `frontend` | React and TypeScript: sign-in, your roadmaps and the builder. The app shell arrives in 1.11 |
 | nginx | Static files, `/api` proxy, states the client address, error envelope when the backend is down |
 | `backend/app` | Spring Boot: HTTP, security, persistence |
 | `backend/graph-core` | Plain Java: validation, layers, critical path, unlock rules |
@@ -50,6 +51,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `POST /api/auth/register`, `/api/auth/login` | Public, rate limited, CSRF token needed |
 | `POST /api/auth/logout` | Signed in, rate limited |
 | `GET`, `PATCH /api/me` | Signed in |
+| `GET /api/roadmaps` | Signed in; lists your own |
 | `POST /api/roadmaps`; `GET`, `PATCH`, `DELETE /api/roadmaps/{id}` | Signed in, owner only |
 | `PUT /api/roadmaps/{id}/draft` | Signed in, owner only |
 | `GET /api/catalog` | Signed in |
@@ -59,6 +61,21 @@ The backend keeps no state in memory that another instance needs, so it can run 
 
 `/api/health` is public although §10 of the project plan lists public read access only for profiles and shared
 roadmaps. It returns only whether the service is up.
+
+## Frontend
+
+Two URLs with ordinary links: `/` lists your roadmaps and `/roadmaps/{id}` shows one, with Edit Mode for its owner.
+
+| File | Holds |
+| --- | --- |
+| `api.ts` | Every call, with the session cookie and CSRF header |
+| `editor/draft.ts` | The draft and the one reducer that changes it |
+| `editor/gates.ts` | The server's graph gates, for instant feedback |
+| `editor/layout.ts`, `GraphCanvas.tsx` | The SVG diagram and drawing links with the pointer |
+| `editor/NodeList.tsx`, `NodeForm.tsx` | The graph in words and every edit by form |
+| `editor/RoadmapPage.tsx` | Saving, refusals, conflicts, signing in again and the leave warning |
+
+User text is always rendered as text, and only `http` and `https` addresses become links.
 
 ## Graph core
 
@@ -112,5 +129,5 @@ environment variables. Session lifetimes are under `server.servlet.session`. Sev
 ## Deployment and operations
 
 `scripts/start` builds and runs the stack locally. CI builds, tests on real PostgreSQL, proves the `graph-core` rule,
-starts the stack, checks sign-in through the proxy and tests a restore. CI has run once, on the 1.1 code, and its backend job
-failed at the `graph-core` rule check. No staging or production environment exists. See [deploy](../runbooks/deploy.md) and [backup and restore](../runbooks/backup-restore.md).
+starts the stack, checks roadmaps, the catalog, the builder in a browser and sign-in through the proxy, and tests a
+restore. No staging or production environment exists. See [deploy](../runbooks/deploy.md) and [backup and restore](../runbooks/backup-restore.md).

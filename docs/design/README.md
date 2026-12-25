@@ -48,3 +48,6 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0031](decisions/0031-shared-generation-cache.md) | Generated roadmaps are cached and shared between users (not built) |
 | [0032](decisions/0032-curated-templates.md) | Curated roadmaps are approved template files loaded at startup |
 | [0033](decisions/0033-system-account-and-curated-reads.md) | A system account owns curated roadmaps, which signed-in users may read |
+| [0034](decisions/0034-manual-builder.md) | The builder edits a whole draft in the browser, with forms as the main route |
+| [0035](decisions/0035-saving-from-the-editor.md) | A save that fails keeps the draft |
+| [0036](decisions/0036-browser-tests.md) | Browser tests run against the whole stack |

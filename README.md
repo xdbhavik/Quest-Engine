@@ -30,6 +30,7 @@ You need JDK 21, Node 24 or later, and Docker for the integration tests.
 | Backend, unit tests only | `backend` | `./mvnw test` |
 | Frontend | `frontend` | `npm ci`, then `npm test` and `npm run build` |
 | graph-core dependency rule | root | `scripts/ci/check-graph-core-ban.sh` |
+| The builder in a browser | root, stack rebuilt and running; first `npm ci` and `npx playwright install chromium` in `frontend` | `scripts/ci/check-builder.sh` |
 | Accounts through the proxy | root, stack running | `scripts/ci/check-auth.sh` |
 | Backup and restore | root, stack running and unused | `scripts/db/restore-test.sh` |
 
