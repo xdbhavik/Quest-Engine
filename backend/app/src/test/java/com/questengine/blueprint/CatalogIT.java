@@ -108,6 +108,18 @@ class CatalogIT extends RoadmapApiTest {
     }
 
     @Test
+    void aDeletedRoadmapIsNeitherListedNorReadableThoughItsEntryIsActive() throws Exception {
+        load(template("made-up", 1), template("other", 1));
+        UUID deleted = roadmapId("made-up");
+        jdbc.sql("UPDATE roadmaps SET deleted_at = now() WHERE id = ?").param(deleted).update();
+        ApiClient ann = signIn("ann");
+
+        assertThat(ApiClient.body(ann.get("/api/catalog")).get("entries"))
+                .extracting(e -> e.get("goal").asText()).containsExactly("Learn other");
+        assertError(ann.get("/api/roadmaps/" + deleted), 404, "NOT_FOUND");
+    }
+
+    @Test
     void usersAndAdministratorsCannotChangeOrDeleteACuratedRoadmap() throws Exception {
         load(template("made-up", 1));
         UUID id = roadmapId("made-up");
