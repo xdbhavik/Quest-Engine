@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The XP that completing nodes earns, over HTTP against real PostgreSQL (task 1.9.2). */
+/** The XP that completing nodes earns, over HTTP against real PostgreSQL (tasks 1.9.2 and 1.9.3). */
 class XpAwardIT extends ProgressApiTest {
 
     @Test
@@ -132,6 +132,120 @@ class XpAwardIT extends ProgressApiTest {
         assertThat(total()).isEqualTo(6);
         assertThat(jdbc.sql("SELECT daily_budget_minutes FROM users WHERE username = 'ann'").query(Integer.class)
                 .single()).isEqualTo(45);
+    }
+
+    @Test
+    void theLastNodeOfATierPaysItsBonusOnce() throws Exception {
+        Quest quest = quest(signIn("ann"), List.of(step("a"), step("b"), goal("c").inTier(2), goal("d").inTier(2)),
+                "a>c", "b>c");
+
+        finish(quest, "a");
+        assertThat(total()).isEqualTo(6);
+        finish(quest, "b");
+
+        assertThat(ledger()).containsExactly("NODE a 6", "NODE b 6", "TIER b 50");
+        assertThat(total()).isEqualTo(62);
+        assertThat(earnedToday()).isEqualTo(62);
+
+        quest.done("complete", "b");
+        quest.done("reopen", "b");
+        finish(quest, "b");
+
+        assertThat(total()).isEqualTo(62);
+    }
+
+    @Test
+    void theRoadmapPaysWhenItsGoalIsReachedAndOnlyOnce() throws Exception {
+        Quest quest = quest(signIn("ann"), List.of(goal("a"), step("b")), "b>a");
+        finish(quest, "b");
+        quest.done("start", "a");
+        quest.done("reopen", "b");
+
+        quest.done("complete", "a");
+
+        // The tier lacks b again, so only the roadmap is finished.
+        assertThat(ledger()).containsExactly("NODE a 6", "NODE b 6", "ROADMAP a 200");
+
+        finish(quest, "b");
+
+        assertThat(ledger()).containsExactly("NODE a 6", "NODE b 6", "ROADMAP a 200", "TIER b 50");
+        assertThat(total()).isEqualTo(262);
+    }
+
+    @Test
+    void theLastNodePaysNodeTierAndRoadmapOnce() throws Exception {
+        Quest quest = quest(signIn("ann"), List.of(goal("a")));
+
+        finish(quest, "a");
+        quest.done("complete", "a");
+        quest.done("reopen", "a");
+        finish(quest, "a");
+
+        assertThat(ledger()).containsExactly("NODE a 6", "ROADMAP a 200", "TIER a 50");
+        assertThat(total()).isEqualTo(256);
+        assertThat(earnedToday()).isEqualTo(256);
+    }
+
+    @Test
+    void aPartlyCreditedTierPaysWhenTheRestIsDoneAndAFullyCreditedOneNever() throws Exception {
+        Quest quest = quest(signIn("ann"), List.of(step("a"), step("b").inTier(2), step("c").inTier(2),
+                goal("d").inTier(3)), "a>b", "b>d", "c>d");
+        credit(quest, "a");
+        credit(quest, "b");
+        assertThat(count("xp_ledger")).isZero();
+
+        finish(quest, "c");
+
+        assertThat(ledger()).containsExactly("NODE c 6", "TIER c 50");
+
+        finish(quest, "d");
+
+        // Nothing is ever paid for the first tier.
+        assertThat(ledger()).containsExactly("NODE c 6", "NODE d 6", "ROADMAP d 200", "TIER c 50", "TIER d 50");
+    }
+
+    @Test
+    void aRepeatCompletionCanFinishATier() throws Exception {
+        Quest quest = quest(signIn("ann"), List.of(step("a"), step("b"), goal("c").inTier(2)),
+                "a>c", "b>c");
+        finish(quest, "a");
+        quest.done("reopen", "a");
+        finish(quest, "b");
+        assertThat(total()).isEqualTo(12);
+        jdbc.sql("DELETE FROM daily_activity_log").update();
+
+        finish(quest, "a");
+
+        assertThat(ledger()).containsExactly("NODE a 6", "NODE b 6", "TIER a 50");
+        assertThat(total()).isEqualTo(62);
+        // The day gets the XP, but no task and nothing towards a streak.
+        assertThat(jdbc.sql("SELECT concat_ws(' ', tasks_completed, xp_earned, qualifying::text) "
+                + "FROM daily_activity_log").query(String.class).list()).containsExactly("0 50 false");
+    }
+
+    @Test
+    void theLastTwoNodesOfATierCompletedAtOncePayOneBonus() throws Exception {
+        Quest quest = quest(signIn("ann"), List.of(goal("a"), goal("b")));
+        quest.done("start", "a");
+        quest.done("start", "b");
+
+        List<HttpResponse<String>> answers = whileLocked("SELECT id FROM users FOR UPDATE", null,
+                () -> quest.act("complete", "a"), () -> quest.act("complete", "b"));
+
+        assertThat(answers).extracting(HttpResponse::statusCode).containsExactly(200, 200);
+        assertThat(jdbc.sql("SELECT reason FROM xp_ledger ORDER BY reason").query(String.class).list())
+                .containsExactly("NODE", "NODE", "ROADMAP", "TIER");
+        assertThat(total()).isEqualTo(262);
+        assertThat(earnedToday()).isEqualTo(262);
+    }
+
+    /** As placement would: no progress row, and a credit. */
+    private void credit(Quest quest, String node) {
+        jdbc.sql("DELETE FROM node_progress WHERE enrollment_id = ?::uuid AND node_key = ?::uuid")
+                .params(quest.id(), quest.keys().get(node)).update();
+        jdbc.sql("INSERT INTO placement_credits (enrollment_id, node_key, basis) "
+                + "VALUES (?::uuid, ?::uuid, 'SELF_CONFIRMED')")
+                .params(quest.id(), quest.keys().get(node)).update();
     }
 
     /** Starts and completes a node. */

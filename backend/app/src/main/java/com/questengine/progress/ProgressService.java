@@ -94,11 +94,15 @@ class ProgressService {
                 ? EnrollmentStatus.COMPLETED
                 : enrollment.status();
 
-        if (progress.complete(enrollmentId, nodeKey, target.learner().today())) {
-            int xp = ledger.node(currentUser.id(), enrollmentId, nodeKey, target.node().xpValue());
+        boolean first = progress.complete(enrollmentId, nodeKey, target.learner().today());
+        // Bonuses are checked on every completion: a node done again can be what finishes its tier.
+        int xp = award(target, first, nodes, status);
+        if (xp > 0) {
             learners.addXp(currentUser.id(), xp);
-            activity.record(currentUser.id(), target.learner().today(), 1, xp,
-                    target.node().estimatedMinutes() >= QUALIFYING_MINUTES);
+        }
+        if (first || xp > 0) {
+            activity.record(currentUser.id(), target.learner().today(), first ? 1 : 0, xp,
+                    first && target.node().estimatedMinutes() >= QUALIFYING_MINUTES);
         }
         progress.write(enrollmentId, successors);
         return new ProgressChange(nodeKey, next, before.prerequisiteReopened(), status,
@@ -170,6 +174,35 @@ class ProgressService {
             activity.record(currentUser.id(), learner.today(), 0, 0, true);
         }
         return new ChecklistChange(itemKey, node.key(), done, progress.revise(enrollmentId, enrollment.status()));
+    }
+
+    /**
+     * Records what this completion earns: the node's XP the first time, and the tier and roadmap bonuses it finishes.
+     *
+     * @param nodes  the progress once the node is completed
+     * @param status the enrollment's status once the node is completed
+     * @return the XP recorded now
+     */
+    private int award(Target target, boolean first, Map<UUID, Transitions.Progress> nodes, EnrollmentStatus status) {
+        UUID user = currentUser.id();
+        UUID enrollment = target.enrollment().id();
+        VersionView.NodeView node = target.node();
+        int xp = first ? ledger.node(user, enrollment, node.key(), node.xpValue()) : 0;
+        if (tierCompleted(target.version(), node.tier(), nodes, target.credited())) {
+            xp += ledger.tier(user, enrollment, node.key(), node.tier());
+        }
+        if (status == EnrollmentStatus.COMPLETED) {
+            xp += ledger.roadmap(user, enrollment, node.key(), target.enrollment().roadmapId());
+        }
+        return xp;
+    }
+
+    /** Whether every node of a tier that placement did not credit is completed. */
+    private static boolean tierCompleted(VersionView version, int tier, Map<UUID, Transitions.Progress> nodes,
+            Set<UUID> credited) {
+        return version.nodes().stream()
+                .filter(node -> node.tier() == tier && !credited.contains(node.key()))
+                .allMatch(node -> nodes.get(node.key()).state() == NodeState.COMPLETED);
     }
 
     private static List<ProgressChange.Node> changes(Map<UUID, Transitions.Progress> nodes) {

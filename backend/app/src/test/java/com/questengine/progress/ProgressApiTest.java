@@ -21,10 +21,18 @@ abstract class ProgressApiTest extends EnrollmentApiTest {
      *
      * @param items the minutes of each checklist item. The items are named {@code a1}, {@code a2} and so on.
      */
-    record Step(String name, int minutes, boolean goal, List<Integer> items) {
+    record Step(String name, int minutes, boolean goal, List<Integer> items, int tier) {
 
         Step(String name, int minutes, boolean goal) {
             this(name, minutes, goal, List.of());
+        }
+
+        Step(String name, int minutes, boolean goal, List<Integer> items) {
+            this(name, minutes, goal, items, 1);
+        }
+
+        Step inTier(int tier) {
+            return new Step(name, minutes, goal, items, tier);
         }
 
         List<Map<String, Object>> checklist() {
@@ -72,7 +80,7 @@ abstract class ProgressApiTest extends EnrollmentApiTest {
         Map<String, Object> draft = new HashMap<>();
         draft.put("baseVersionId", null);
         draft.put("nodes", steps.stream()
-                .map(step -> Map.of("key", "new:" + step.name(), "title", step.name(), "tier", 1,
+                .map(step -> Map.of("key", "new:" + step.name(), "title", step.name(), "tier", step.tier(),
                         "estimatedMinutes", step.minutes(), "requiredGoal", step.goal(), "checklist", step.checklist(),
                         "resources", List.of()))
                 .toList());
