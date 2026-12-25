@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiFailure, describe, request } from './api'
-import { empty, fakeServer, json, offline } from './testServer'
+import { checkRouted, empty, fakeServer, json, offline } from './testServer'
 
 afterEach(() => {
   document.cookie = 'XSRF-TOKEN=; Max-Age=0'
@@ -56,4 +56,12 @@ test('names the fields the server refused', () => {
     fields: [{ field: 'title', message: 'must not be blank' }],
   })
   expect(describe(failure)).toBe('Some fields are not valid. title must not be blank')
+})
+
+test('a call with no route is reported even though the caller sees only an unavailable server', async () => {
+  fakeServer({})
+  await expect(request('GET', '/api/nowhere')).rejects.toMatchObject({ code: 'UNAVAILABLE' })
+
+  expect(checkRouted).toThrow('No route for GET /api/nowhere')
+  expect(checkRouted).not.toThrow()
 })
