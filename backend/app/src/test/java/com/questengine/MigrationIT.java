@@ -70,6 +70,28 @@ class MigrationIT {
         assertThat(execute("INSERT INTO roadmaps (owner_id, title) SELECT id, 't' FROM users")).isEqualTo(1);
     }
 
+    @Test
+    void upgradesADatabaseThatAlreadyHasRoadmaps() throws SQLException {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .target("5")
+                .load()
+                .migrate();
+        execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes, role) "
+                + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60, 'ADMIN')");
+        execute("INSERT INTO roadmaps (owner_id, title) SELECT id, 't' FROM users");
+
+        Flyway current = flyway("classpath:db/migration");
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        assertThat(current.info().pending()).isEmpty();
+
+        // The rows are still there, the new role is accepted and the roadmap can be listed in the catalog.
+        assertThat(execute("UPDATE users SET role = 'SYSTEM' WHERE role = 'ADMIN'")).isEqualTo(1);
+        assertThat(execute("INSERT INTO catalog_entries (template_key, goal, roadmap_id) "
+                + "SELECT 'made-up', 'A goal', id FROM roadmaps")).isEqualTo(1);
+    }
+
     private int execute(String sql) throws SQLException {
         try (Connection connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
