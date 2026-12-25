@@ -56,6 +56,11 @@ export interface VersionView {
   edges: { from: string; to: string }[]
 }
 
+export interface DraftSaved {
+  version: VersionView
+  assignedKeys: Record<string, string>
+}
+
 export interface RoadmapDetail extends RoadmapSummary {
   editable: boolean
   latestVersion: VersionView | null

@@ -50,6 +50,84 @@ export function fromVersion(version: VersionView | null): Draft {
   }
 }
 
+export type Change =
+  | { type: 'load'; draft: Draft }
+  | { type: 'addNode'; key: string }
+  | { type: 'change'; key: string; patch: Partial<Omit<DraftNode, 'key'>> }
+  | { type: 'removeNode'; key: string }
+  | { type: 'addEdge'; from: string; to: string }
+  | { type: 'removeEdge'; from: string; to: string }
+
+/** Every edit goes through here, whether it came from a form or the pointer. */
+export function reduce(draft: Draft, change: Change): Draft {
+  switch (change.type) {
+    case 'load':
+      return change.draft
+    case 'addNode':
+      return {
+        ...draft,
+        nodes: [
+          ...draft.nodes,
+          {
+            key: change.key,
+            title: '',
+            description: '',
+            tier: 1,
+            estimatedMinutes: 30,
+            requiredGoal: false,
+            position: null,
+            checklist: [],
+            resources: [],
+          },
+        ],
+      }
+    case 'change':
+      return {
+        ...draft,
+        nodes: draft.nodes.map((node) => (node.key === change.key ? { ...node, ...change.patch } : node)),
+      }
+    case 'removeNode':
+      return {
+        nodes: draft.nodes.filter((node) => node.key !== change.key),
+        edges: draft.edges.filter((edge) => edge.from !== change.key && edge.to !== change.key),
+      }
+    case 'addEdge': {
+      const { from, to } = change
+      if (from === to || draft.edges.some((edge) => edge.from === from && edge.to === to)) return draft
+      return { ...draft, edges: [...draft.edges, { from, to }] }
+    }
+    case 'removeEdge':
+      return { ...draft, edges: draft.edges.filter((edge) => edge.from !== change.from || edge.to !== change.to) }
+  }
+}
+
+/** The body of a draft save. The server refuses fields it does not know, so each one is named. */
+export function toRequest(baseVersionId: string | null, draft: Draft) {
+  return {
+    baseVersionId,
+    nodes: draft.nodes.map((node) => ({
+      key: node.key,
+      title: node.title,
+      description: node.description === '' ? null : node.description,
+      // An emptied number field is NaN, which is sent as null and refused by name.
+      tier: node.tier,
+      estimatedMinutes: node.estimatedMinutes,
+      requiredGoal: node.requiredGoal,
+      position: node.position,
+      checklist: node.checklist.map(({ key, label, estimatedMinutes }) => ({ key, label, estimatedMinutes })),
+      resources: node.resources.map(({ kind, url, title, cost, language, level }) => ({
+        kind,
+        url,
+        title,
+        cost,
+        language,
+        level,
+      })),
+    })),
+    edges: draft.edges,
+  }
+}
+
 export function titleOf(node: DraftNode): string {
   return node.title.trim() === '' ? 'Untitled node' : node.title
 }

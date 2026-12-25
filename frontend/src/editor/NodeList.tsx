@@ -5,15 +5,30 @@ export function prerequisitesOf(draft: Draft, node: DraftNode): DraftNode[] {
   return draft.nodes.filter((other) => before.has(other.key))
 }
 
-/** The graph in words, for reading. */
-export function NodeList({ draft }: { draft: Draft }) {
+interface Props {
+  draft: Draft
+  /** Given in edit mode, where each node can be chosen. */
+  onSelect?: (key: string) => void
+  selected?: string | null
+}
+
+/** The graph in words. */
+export function NodeList({ draft, onSelect, selected }: Props) {
   return (
     <ul aria-label="Nodes">
       {draft.nodes.map((node) => {
         const before = prerequisitesOf(draft, node)
         return (
           <li key={node.key}>
-            <h3>{titleOf(node)}</h3>
+            <h3>
+              {onSelect ? (
+                <button type="button" aria-pressed={node.key === selected} onClick={() => onSelect(node.key)}>
+                  {titleOf(node)}
+                </button>
+              ) : (
+                titleOf(node)
+              )}
+            </h3>
             <p>
               {node.estimatedMinutes} minutes, tier {node.tier}
               {node.requiredGoal && ', required goal'}
