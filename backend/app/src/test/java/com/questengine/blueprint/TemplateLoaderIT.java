@@ -82,6 +82,16 @@ class TemplateLoaderIT {
     }
 
     @Test
+    void theExampleInTheFormatGuideLoads() {
+        loader.load(files.approved("sourdough-basics", 1, TemplateSamples.guideExample()).location());
+
+        assertThat(strings("SELECT goal FROM catalog_entries")).containsExactly("Bake sourdough bread");
+        assertThat(count("nodes")).isEqualTo(2);
+        assertThat(count("node_resources")).isEqualTo(3);
+        assertThat(count("node_placement_rules")).isEqualTo(1);
+    }
+
+    @Test
     void aFirstLoadStoresTheRoadmapAndItsCatalogEntry() {
         loader.load(files.approved(template("made-up", 1)).location());
 

@@ -4,6 +4,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.questengine.shared.config.QuestEngineProperties;
 import jakarta.validation.Validation;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -73,6 +79,24 @@ final class TemplateSamples {
     static byte[] approvalOf(byte[] template) {
         return bytes(map("sha256", TemplateApproval.hash(template), "approvedBy", "test-reviewer",
                 "approvedOn", "2026-01-02", "linksCheckedOn", "2026-01-01"));
+    }
+
+    /** The one example in the format guide. */
+    static byte[] guideExample() {
+        try {
+            String guide = Files.readString(Path.of("../../docs/content/templates.md"));
+            Matcher example = Pattern.compile("(?s)```json\\R(.*?)```").matcher(guide);
+            if (!example.find()) {
+                throw new IllegalStateException("The format guide has no example");
+            }
+            byte[] file = example.group(1).getBytes(StandardCharsets.UTF_8);
+            if (example.find()) {
+                throw new IllegalStateException("A second example would go unchecked");
+            }
+            return file;
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
     }
 
     static Map<String, Object> map(Object... pairs) {
