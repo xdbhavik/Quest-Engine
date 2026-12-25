@@ -1,7 +1,8 @@
 # Architecture
 
 Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps), 1.5 (catalog), 1.6
-(manual builder), 1.7 (placement and enrollment), 1.8 (progress engine) and 1.9 (XP ledger and levels). The reasons are in [decisions](README.md#decisions).
+(manual builder), 1.7 (placement and enrollment), 1.8 (progress engine), 1.9 (XP ledger and levels) and 1.10 (daily
+queue). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -17,7 +18,7 @@ browser ──► nginx (frontend container, 8080)
 | `frontend` | React and TypeScript: sign-in, your roadmaps and the builder. The app shell arrives in 1.11 |
 | nginx | Static files, `/api` proxy, states the client address, error envelope when the backend is down |
 | `backend/app` | Spring Boot: HTTP, security, persistence |
-| `backend/graph-core` | Plain Java: validation, layers, critical path, unlock rules |
+| `backend/graph-core` | Plain Java: validation, layers, critical path, unlock rules, daily ranking |
 | PostgreSQL | All state: accounts, sessions, rate limit counts |
 
 The backend keeps no state in memory that another instance needs, so it can run as several instances.
@@ -29,7 +30,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `identity` | Accounts, sign-in, sessions, CSRF, roles, `/me`, owner check, a learner's budget and date, level | |
 | `shared` | Error envelope, request ID, configuration, rate limiter, health, scheduling | |
 | `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
-| `progress` | Enrollments, placement, resource selection, pacing, node and checklist progress | Daily queue (1.10) |
+| `progress` | Enrollments, placement, resource selection, pacing, node and checklist progress, daily queue | |
 | `gamification` | The daily activity log, the XP ledger and its reconciliation | Streaks |
 | `planning`, `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
@@ -61,6 +62,8 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `GET`, `PATCH /api/enrollments/{id}` | Signed in, owner only |
 | `POST /api/enrollments/{id}/nodes/{nodeKey}/start`, `complete`, `abandon`, `reopen` | Signed in, owner only |
 | `PUT /api/enrollments/{id}/checklist/{itemId}` | Signed in, owner only; `itemId` is the item's stable key |
+| `GET /api/me/daily` | Signed in |
+| `GET /api/enrollments/{id}/daily` | Signed in, owner only |
 | `GET /api/roadmaps/{id}` of a listed curated roadmap | Any signed-in user |
 | `/api/admin/**` | Admin role. No endpoints yet |
 | Anything else under `/api` | Signed in |
@@ -85,7 +88,8 @@ User text is always rendered as text, and only `http` and `https` addresses beco
 
 ## Graph core
 
-The draft save calls the validator. Enrolling and progress actions use the unlock rules, and pacing the levels.
+The draft save calls the validator. Enrolling and progress actions use the unlock rules, pacing the levels, and the daily
+queue the critical path and the ranking.
 
 | Entry point | Answers |
 | --- | --- |
@@ -93,6 +97,7 @@ The draft save calls the validator. Enrolling and progress actions use the unloc
 | `GraphLayers.of` | Levels, parallel groups and critical path |
 | `CriticalPath.of` | Longest path and each node's weight, from remaining minutes |
 | `UnlockEvaluator` | Which nodes are eligible, given completed and placement-credited ones |
+| `DailyRanking` | The order of the open nodes, and which fit in the minutes left |
 
 Edges run from a prerequisite to the node that needs it. No algorithm recurses, so long chains are safe.
 
@@ -144,6 +149,13 @@ day's XP. A node earns its pinned version's value, the last node of a tier 50 an
 for an enrollment. `GET` and `PATCH /api/me`, and sign-in, report `xp: {total, level}`. A daily job compares totals with
 the ledger and reports a difference. See [0041](decisions/0041-xp-ledger.md) and the
 [runbook](../runbooks/xp-reconciliation.md).
+
+## Daily queue
+
+`GET /api/me/daily` ranks the available and started nodes of every active enrollment and fills what is left of the
+account's budget, ending with a partial session if only larger work remains. An enrollment's view filters the same queue.
+It is worked out on each read in one read-only `REPEATABLE_READ` transaction, takes no lock and stores nothing. See
+[0042](decisions/0042-daily-queue.md).
 
 ## Security
 

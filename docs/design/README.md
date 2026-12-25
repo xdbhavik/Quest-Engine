@@ -57,3 +57,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0039](decisions/0039-pacing-and-resources.md) | Pace and resources are worked out on read, and nothing is dropped |
 | [0040](decisions/0040-progress-engine.md) | Progress changes under two locks, and each effect happens once |
 | [0041](decisions/0041-xp-ledger.md) | XP is an append-only ledger, and the total is a cached sum |
+| [0042](decisions/0042-daily-queue.md) | The daily queue is worked out on read, within one budget |
