@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiFailure, describe, request, type Me } from './api'
 import { RoadmapPage } from './editor/RoadmapPage'
 import { RoadmapList } from './RoadmapList'
@@ -43,6 +43,7 @@ type Session = Me | null | undefined
 export function App() {
   const [me, setMe] = useState<Session>(undefined)
   const [error, setError] = useState('')
+  const unsaved = useRef(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -60,6 +61,8 @@ export function App() {
   }, [])
 
   async function signOut() {
+    // Signing out stays on the page, so the browser would not ask.
+    if (unsaved.current && !window.confirm('You have unsaved changes. Sign out and lose them?')) return
     setError('')
     try {
       await request('POST', '/api/auth/logout')
@@ -93,7 +96,12 @@ export function App() {
         {me === undefined && !error && <p>Loading…</p>}
         {me === null && <SignIn onSignedIn={setMe} />}
         {me && path === '/' && <RoadmapList onSignedOut={() => setMe(null)} />}
-        {me && roadmapId && <RoadmapPage id={roadmapId} me={me} onSignedOut={() => setMe(null)} />}
+        {me && roadmapId && <RoadmapPage
+            id={roadmapId}
+            me={me}
+            onSignedOut={() => setMe(null)}
+            onUnsaved={(value) => (unsaved.current = value)}
+          />}
         {me && path !== '/' && !roadmapId && <p>There is no such page. <a href="/">My roadmaps</a></p>}
       </main>
       <ServerStatus />

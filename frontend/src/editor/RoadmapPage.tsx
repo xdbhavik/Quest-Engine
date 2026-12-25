@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { ApiFailure, describe, request, type DraftSaved, type Me, type RoadmapDetail } from '../api'
 import { SignIn } from '../SignIn'
-import { fromVersion, rebase, reduce, toRequest, type Draft } from './draft'
+import { fromVersion, rebase, reduce, sameGraph, toRequest, type Draft } from './draft'
 import { GraphCanvas } from './GraphCanvas'
 import { NodeForm } from './NodeForm'
 import { NodeList } from './NodeList'
@@ -13,9 +13,11 @@ interface Props {
   /** Who opened it. Only they may continue the draft after their session ends. */
   me: Me
   onSignedOut: () => void
+  /** Told whether leaving now would lose changes. */
+  onUnsaved?: (unsaved: boolean) => void
 }
 
-export function RoadmapPage({ id, me, onSignedOut }: Props) {
+export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
   const [roadmap, setRoadmap] = useState<RoadmapDetail>()
   const [draft, dispatch] = useReducer(reduce, { nodes: [], edges: [] })
   const [loadError, setLoadError] = useState('')
@@ -29,6 +31,8 @@ export function RoadmapPage({ id, me, onSignedOut }: Props) {
   /** Set when someone else saved first. The number is that of their version. */
   const [conflict, setConflict] = useState<{ versionNo?: number } | null>(null)
   const [signedOut, setSignedOut] = useState(false)
+  /** The graph as the server has it, to tell whether there is anything to lose. */
+  const [stored, setStored] = useState<Draft>({ nodes: [], edges: [] })
   const newNodes = useRef(0)
   const addButton = useRef<HTMLButtonElement>(null)
 
@@ -36,7 +40,7 @@ export function RoadmapPage({ id, me, onSignedOut }: Props) {
     const controller = new AbortController()
     request<RoadmapDetail>('GET', `/api/roadmaps/${encodeURIComponent(id)}`, undefined, controller.signal)
       .then((found) => {
-        dispatch({ type: 'load', draft: fromVersion(found.latestVersion) })
+        show(fromVersion(found.latestVersion))
         setRoadmap(found)
       })
       .catch((failure) => {
@@ -46,6 +50,26 @@ export function RoadmapPage({ id, me, onSignedOut }: Props) {
       })
     return () => controller.abort()
   }, [id])
+
+  const unsaved = !sameGraph(draft, stored)
+
+  // Links and closing the tab are the ways out of this page, and the browser asks before either.
+  useEffect(() => {
+    onUnsaved?.(unsaved)
+    if (!unsaved) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      onUnsaved?.(false)
+    }
+  }, [unsaved])
+
+  /** Puts a graph the server holds into the editor. */
+  function show(found: Draft) {
+    dispatch({ type: 'load', draft: found })
+    setStored(found)
+  }
 
   if (loadError) return <p role="alert">{loadError}</p>
   if (!roadmap) return <p>Loading the roadmap…</p>
@@ -86,7 +110,7 @@ export function RoadmapPage({ id, me, onSignedOut }: Props) {
   async function put(base: string | null, sent: Draft) {
     try {
       const { version, assignedKeys } = await request<DraftSaved>('PUT', `${path}/draft`, toRequest(base, sent))
-      dispatch({ type: 'load', draft: fromVersion(version) })
+      show(fromVersion(version))
       setRoadmap((old) => old && { ...old, latestVersionId: version.id, latestVersionNo: version.versionNo })
       setSelected((key) => (key === null ? null : (assignedKeys[key] ?? key)))
       setConflict(null)
@@ -125,7 +149,7 @@ export function RoadmapPage({ id, me, onSignedOut }: Props) {
     starting()
     try {
       const found = await request<RoadmapDetail>('GET', path)
-      dispatch({ type: 'load', draft: fromVersion(found.latestVersion) })
+      show(fromVersion(found.latestVersion))
       setRoadmap(found)
       setSelected(null)
       setConflict(null)

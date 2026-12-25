@@ -157,6 +157,11 @@ export function toRequest(baseVersionId: string | null, draft: Draft) {
   }
 }
 
+/** Whether two drafts would save the same thing. */
+export function sameGraph(a: Draft, b: Draft): boolean {
+  return JSON.stringify(toRequest(null, a)) === JSON.stringify(toRequest(null, b))
+}
+
 export function titleOf(node: DraftNode): string {
   return node.title.trim() === '' ? 'Untitled node' : node.title
 }
