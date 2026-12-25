@@ -23,7 +23,10 @@ record DailyQueue(
         EmptyReason emptyReason) {
 
     enum EmptyReason {
-        NO_ELIGIBLE_WORK, BUDGET_SPENT
+        NO_ELIGIBLE_WORK,
+        BUDGET_SPENT,
+        /** Only for one enrollment's view: it has work and there are minutes left, but other work took them. */
+        NOT_IN_TODAYS_QUEUE
     }
 
     /**

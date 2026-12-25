@@ -6,6 +6,7 @@ import com.questengine.graph.CriticalPath;
 import com.questengine.graph.DailyRanking;
 import com.questengine.identity.CurrentUser;
 import com.questengine.identity.Learners;
+import com.questengine.identity.OwnerCheck;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,19 +32,56 @@ class DailyService {
     private final RoadmapVersions versions;
     private final Learners learners;
     private final CurrentUser currentUser;
+    private final OwnerCheck owners;
 
     DailyService(EnrollmentRepository enrollments, ProgressRepository progress, RoadmapVersions versions,
-            Learners learners, CurrentUser currentUser) {
+            Learners learners, CurrentUser currentUser, OwnerCheck owners) {
         this.enrollments = enrollments;
         this.progress = progress;
         this.versions = versions;
         this.learners = learners;
         this.currentUser = currentUser;
+        this.owners = owners;
     }
 
     /** The combined queue of every active enrollment, within the account's one budget (decision C2). */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     DailyQueue queue() {
+        return combined();
+    }
+
+    /**
+     * The combined queue filtered to one enrollment (project plan, section 12). The budget and the minutes are still the
+     * account's, so this is never a queue of its own.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    DailyQueue queue(UUID enrollmentId) {
+        owners.require(enrollments.find(enrollmentId), EnrollmentRepository.Owned::userId);
+        DailyQueue all = combined();
+        List<DailyQueue.Item> items = all.items().stream()
+                .filter(item -> item.enrollmentId().equals(enrollmentId))
+                .toList();
+        DailyQueue.EmptyReason reason = null;
+        if (items.isEmpty()) {
+            if (!hasEligibleWork(enrollmentId)) {
+                reason = DailyQueue.EmptyReason.NO_ELIGIBLE_WORK;
+            } else {
+                reason = all.remainingMinutes() == 0
+                        ? DailyQueue.EmptyReason.BUDGET_SPENT
+                        : DailyQueue.EmptyReason.NOT_IN_TODAYS_QUEUE;
+            }
+        }
+        return new DailyQueue(all.date(), all.budgetMinutes(), all.spentMinutes(), all.remainingMinutes(), items,
+                reason);
+    }
+
+    /** Whether an owned enrollment has work that could be queued. */
+    private boolean hasEligibleWork(UUID enrollmentId) {
+        return enrollments.active(currentUser.id()).stream().anyMatch(active -> active.id().equals(enrollmentId))
+                && progress.nodes(enrollmentId).values().stream().anyMatch(DailyService::eligible);
+    }
+
+    private DailyQueue combined() {
         UUID userId = currentUser.id();
         Learners.Learner learner = learners.find(userId);
         List<Enrollment> active = enrollments.active(userId);

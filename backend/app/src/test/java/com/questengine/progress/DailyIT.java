@@ -251,6 +251,61 @@ class DailyIT extends ProgressApiTest {
         }
     }
 
+    @Test
+    void anEnrollmentsViewIsItsPartOfTheSameQueue() throws Exception {
+        ApiClient ann = signIn("ann");
+        budget(ann, 45);
+        Quest first = quest(ann, List.of(new Step("a", 30, true)));
+        Quest second = quest(ann, List.of(new Step("b", 40, true)));
+
+        JsonNode all = daily(ann);
+        JsonNode one = daily(ann, first.id());
+        JsonNode two = daily(ann, second.id());
+
+        assertThat(sessions(all)).containsExactly("a 30", "b 15 partial");
+        assertThat(one.get("items")).containsExactly(all.at("/items/0"));
+        assertThat(two.get("items")).containsExactly(all.at("/items/1"));
+        for (String field : List.of("date", "budgetMinutes", "spentMinutes", "remainingMinutes")) {
+            assertThat(one.get(field)).isEqualTo(all.get(field));
+        }
+        assertThat(one.get("emptyReason").isNull()).isTrue();
+    }
+
+    @Test
+    void anEnrollmentsViewSaysWhyItIsEmpty() throws Exception {
+        ApiClient ann = signIn("ann");
+        budget(ann, 30);
+        Quest first = quest(ann, List.of(new Step("a", 30, true)));
+        Quest second = quest(ann, List.of(new Step("b", 40, true)));
+
+        // All 30 minutes go to a.
+        assertThat(daily(ann, second.id()).get("emptyReason").asText()).isEqualTo("NOT_IN_TODAYS_QUEUE");
+
+        finish(first, "a");
+        assertThat(daily(ann, second.id()).get("emptyReason").asText()).isEqualTo("BUDGET_SPENT");
+        assertThat(daily(ann, first.id()).get("emptyReason").asText()).isEqualTo("NO_ELIGIBLE_WORK");
+
+        patch(ann, second, Map.of("status", "ABANDONED"));
+        assertThat(daily(ann, second.id()).get("emptyReason").asText()).isEqualTo("NO_ELIGIBLE_WORK");
+    }
+
+    @Test
+    void anotherLearnersEnrollmentAndAMissingOneAreNotFound() throws Exception {
+        ApiClient ann = signIn("ann");
+        Quest hers = quest(ann, List.of(new Step("a", 30, true)));
+        ApiClient bob = signIn("bob");
+
+        assertError(bob.get("/api/enrollments/" + hers.id() + "/daily"), 404, "NOT_FOUND");
+        assertError(ann.get("/api/enrollments/" + UUID.randomUUID() + "/daily"), 404, "NOT_FOUND");
+        assertError(new ApiClient(port).get("/api/enrollments/" + hers.id() + "/daily"), 401, "UNAUTHORIZED");
+    }
+
+    private static JsonNode daily(ApiClient client, String enrollment) throws Exception {
+        HttpResponse<String> response = client.get("/api/enrollments/" + enrollment + "/daily");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return ApiClient.body(response);
+    }
+
     static JsonNode daily(ApiClient client) throws Exception {
         HttpResponse<String> response = client.get("/api/me/daily");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
