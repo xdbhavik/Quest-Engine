@@ -222,3 +222,18 @@ test('another account cannot continue the draft', async () => {
   await waitFor(() => expect(calls.at(-1)!.path).toBe('/api/auth/logout'))
   expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
 })
+
+test('keeping mine asks again if their version has moved on since the notice', async () => {
+  const newer = json(roadmapDetail({ latestVersionId: 'v7', latestVersionNo: 7 }))
+  const { calls } = await edit({ [GET]: [json(mineAtFirst), newer], [PUT]: [conflict, saved(8)] })
+  retitle('Mine')
+  press('Save')
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep mine' }))
+
+  await screen.findByText(/It is now at version 7/)
+  expect(sentBy(calls, 'PUT')).toHaveLength(1)
+  expect(titleField().value).toBe('Mine')
+  press('Keep mine')
+  await screen.findByText('Saved as version 8.')
+  expect(sentBy(calls, 'PUT')[1]!.baseVersionId).toBe('v7')
+})

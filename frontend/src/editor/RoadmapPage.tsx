@@ -131,6 +131,12 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
     starting()
     try {
       const found = await request<RoadmapDetail>('GET', path)
+      // Only the version the notice named may be replaced, so a newer one has to be asked about.
+      if (found.latestVersionNo !== conflict!.versionNo) {
+        setConflict({ versionNo: found.latestVersionNo ?? undefined })
+        setSaving(false)
+        return
+      }
       const mine = rebase(draft, found.latestVersion, () => `new:${++newNodes.current}`)
       dispatch({ type: 'load', draft: mine.draft })
       setRoadmap(found)
