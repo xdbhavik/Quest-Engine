@@ -2,13 +2,13 @@
 
 A task is done only with evidence. "Open" lists what is still needed, and from whom.
 
-**CI, checked 2026-12-24.** `main` was pushed to GitHub up to `b02f952` (1.1). The one CI run there: `frontend` and `stack`
-passed; `backend` failed at "Prove graph-core rejects Spring and JPA" (exit 1), so its tests did not run. The cause is not
-yet known. Later commits are local only. Statements below that nothing is pushed or that CI has not run predate this check.
+**CI, checked 2026-12-25.** CI passed on `fe1da9f` (1.5): `backend`, `frontend` and `stack`; `63e9092` and `7ec1c01` passed too.
+The one failure was on `b02f952` (1.1), at the `graph-core` rule step, which passes now; its cause was not found. Statements
+below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-24): start here
 
-**The 1.5 mechanism is done locally; its content tasks are the user's.** Next is 1.6, after the user says "continue".
+**The 1.5 mechanism is done locally; its content tasks are the user's.** 1.6 is being planned (`prompts/1.6.md`); no code until the user approves.
 The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
 `design/README.md` and `../README.md`.
 
@@ -16,8 +16,7 @@ The shared generation cache for 2.2 is in `design/decisions/0031-shared-generati
 
 - 1.1 to 1.4 and the 1.5 mechanism are built and reviewed, and pass the local checks (sections below).
 - The last commit of code is `b86f940`. Run `git log -3` for HEAD.
-- `main` was pushed to GitHub on 2026-12-25 with the 1.5 commits, at the user's request. CI results of the pushes have
-  not been checked. Statements elsewhere that commits are not pushed predate this. Nothing is deployed.
+- `main` was pushed to GitHub on 2026-12-25 up to `fe1da9f`, at the user's request, and CI passed. Nothing is deployed.
 - The local Docker stack was last rebuilt at `2641eed` (1.5) and is running. Docker Desktop may need starting.
 - **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
   rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
