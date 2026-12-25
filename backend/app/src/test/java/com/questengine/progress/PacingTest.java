@@ -1,0 +1,100 @@
+package com.questengine.progress;
+
+import static com.questengine.progress.Versions.edge;
+import static com.questengine.progress.Versions.key;
+import static com.questengine.progress.Versions.node;
+import static com.questengine.progress.Versions.version;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.questengine.blueprint.VersionView;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class PacingTest {
+
+    private static final LocalDate TODAY = LocalDate.of(2026, 3, 10);
+
+    // 3 -> 2 (goal, 90 minutes in all), 1 -> 4 (goal, 150 minutes in all).
+    private final VersionView version = version(
+            List.of(node(4, 90, true), node(3, 60, false), node(2, 30, true), node(1, 60, false)),
+            List.of(edge(3, 2), edge(1, 4)));
+
+    @Test
+    void withoutATargetThereIsAFinishDateAndNothingElseToReport() {
+        Pacing.Pace pace = Pacing.of(version, Set.of(), TODAY, null, 60, 120);
+
+        assertThat(pace.dailyMinutes()).isEqualTo(60);
+        assertThat(pace.requiredMinutes()).isEqualTo(240);
+        assertThat(pace.availableMinutes()).isNull();
+        assertThat(pace.shortfallMinutes()).isZero();
+        assertThat(pace.finishDate()).isEqualTo(TODAY.plusDays(3));
+        assertThat(pace.earliestDate()).isNull();
+        assertThat(pace.goalsThatFit()).isEmpty();
+    }
+
+    @Test
+    void workIsLaidOutByLevelThenKey() {
+        assertThat(Pacing.of(version, Set.of(), TODAY, null, 60, 60).schedule()).containsExactly(
+                new Pacing.Step(key(1), TODAY), new Pacing.Step(key(3), TODAY.plusDays(1)),
+                new Pacing.Step(key(2), TODAY.plusDays(2)), new Pacing.Step(key(4), TODAY.plusDays(3)));
+    }
+
+    @Test
+    void theLowerOfTheTwoBudgetsCounts() {
+        assertThat(Pacing.of(version, Set.of(), TODAY, null, 240, 30).dailyMinutes()).isEqualTo(30);
+        assertThat(Pacing.of(version, Set.of(), TODAY, null, 30, 240).dailyMinutes()).isEqualTo(30);
+    }
+
+    @Test
+    void todayAndTheTargetDateAreBothWorkDays() {
+        Pacing.Pace fits = Pacing.of(version, Set.of(), TODAY, TODAY.plusDays(3), 60, 60);
+
+        assertThat(fits.availableMinutes()).isEqualTo(240);
+        assertThat(fits.shortfallMinutes()).isZero();
+        assertThat(fits.earliestDate()).isNull();
+        assertThat(fits.goalsThatFit()).isEmpty();
+    }
+
+    @Test
+    void aShortfallOffersALaterDateOrTheGoalsThatFitAlone() {
+        Pacing.Pace pace = Pacing.of(version, Set.of(), TODAY, TODAY.plusDays(1), 60, 60);
+
+        assertThat(pace.availableMinutes()).isEqualTo(120);
+        assertThat(pace.shortfallMinutes()).isEqualTo(120);
+        assertThat(pace.earliestDate()).isEqualTo(TODAY.plusDays(3));
+        assertThat(pace.goalsThatFit()).containsExactly(key(2));
+        assertThat(pace.schedule()).hasSize(4);
+        assertThat(Pacing.of(version, Set.of(), TODAY, pace.earliestDate(), 60, 60).shortfallMinutes()).isZero();
+    }
+
+    @Test
+    void aTargetInThePastLeavesNoTime() {
+        Pacing.Pace pace = Pacing.of(version, Set.of(), TODAY, TODAY.minusDays(5), 60, 60);
+
+        assertThat(pace.availableMinutes()).isZero();
+        assertThat(pace.shortfallMinutes()).isEqualTo(240);
+        assertThat(pace.goalsThatFit()).isEmpty();
+    }
+
+    @Test
+    void doneNodesTakeNoTime() {
+        Pacing.Pace pace = Pacing.of(version, Set.of(key(1), key(3)), TODAY, TODAY, 60, 60);
+
+        assertThat(pace.requiredMinutes()).isEqualTo(120);
+        assertThat(pace.schedule()).extracting(Pacing.Step::nodeKey).containsExactly(key(2), key(4));
+        assertThat(pace.goalsThatFit()).containsExactly(key(2));
+    }
+
+    @Test
+    void withNothingLeftTheFinishIsToday() {
+        Pacing.Pace pace = Pacing.of(version, Set.of(key(1), key(2), key(3), key(4)), TODAY, TODAY.minusDays(1), 60,
+                60);
+
+        assertThat(pace.requiredMinutes()).isZero();
+        assertThat(pace.shortfallMinutes()).isZero();
+        assertThat(pace.finishDate()).isEqualTo(TODAY);
+        assertThat(pace.schedule()).isEmpty();
+    }
+}
