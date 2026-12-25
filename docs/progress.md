@@ -8,7 +8,7 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-25): start here
 
-**Now: building 1.8** (`prompts/1.8-plan.md`, approved 2026-12-25); see `git log` for which of its 7 commits exist.
+**Now: 1.8 is built and committed locally, not pushed.** Report sent; waiting for the go-ahead before 1.9. Evidence is in the 1.8 section at the end of this file.
 
 **Standing instruction (user, 2026-12-25):** continue through the rest of Phase 1 (1.7 to 1.12) without waiting for the
 user. A coordinator Claude session reviews: for each package write the prompt, have planner draft, check, save, post the
@@ -18,19 +18,19 @@ names; product content and account tasks stay open. At the 1.12 gate report ever
 
 **1.6 was pushed** (`fe1da9f..4b6a022`). **CI failed**, run 51760985155: `stack` at "Start the whole stack"; backend and
 frontend passed. Not reproduced locally (uncached build and empty-database start passed). Log needs a GitHub sign-in.
-Open for the user: re-run the failed job or send the log lines. **1.7 is built and committed locally, not pushed. Next: write and plan 1.8.**
+Open for the user: re-run the failed job or send the log lines. **1.7 and 1.8 are built and committed locally, not pushed.**
 
-**Package 1.7 is built, reviewed and committed locally. Nothing of it is pushed, and CI has not run it. The next step is writing and planning 1.8, then waiting for the coordinator's go-ahead.** Evidence is in the 1.7 section at the end of this file.
+**Packages 1.7 and 1.8 are built and committed locally. Nothing of them is pushed, and CI has not run them. The next step is the coordinator's go-ahead for 1.9.** Evidence is in the 1.7 and 1.8 sections at the end of this file.
 The 1.5 content tasks are the user's. The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
 `design/README.md` and `../README.md`.
 
 ### Where things stand
 
-- 1.1 to 1.7 are built and reviewed, and pass the local checks (sections below). 1.6 and 1.7 are evidenced in their own sections, at the end of this file.
-- HEAD is `6957052` (1.7). The 12 commits from `1739ff4` to `6957052` are not on `origin/main`; run `git log origin/main..HEAD`.
+- 1.1 to 1.8 are built and pass the local checks (sections below). 1.6, 1.7 and 1.8 are evidenced in their own sections, at the end of this file.
+- HEAD is `618cb86` (1.8). The commits from `1739ff4` to `618cb86` are not on `origin/main`; run `git log origin/main..HEAD`.
 - 1.6 review: the reviewer checked commits 1, 2, 6 and 8 of the ten build commits (`0a8ad51`, `3f6616f`, `8ca5a66`, `1b56f40`) and `097b860`. No blocker or high finding. Its 9 lower findings were fixed in the eight commits `d8a9c14..1008e43`; those fixes were not re-reviewed. Real browser Back was not exercised.
 - `main` was pushed to GitHub on 2026-12-25 up to `fe1da9f`, at the user's request, and CI passed. Nothing is deployed.
-- The local Docker stack was last started at `6957052` (1.7, `scripts/start.ps1`, exit 0) and is running. Docker Desktop may need starting.
+- The local Docker stack was last started at `618cb86` (1.8, `scripts/start.ps1`, exit 0) and is running. Docker Desktop may need starting.
 - **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
   rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
 
@@ -74,7 +74,10 @@ confirms. At a phase's exit gate, stop and show every gate item.
 - **1.6, not yet done:** CI has not run the new steps added in `551289e` (the browser builder tests and the roadmap checks). Nothing is pushed; pushing needs the user's approval.
 - **1.7, not pushed:** CI has not run `check-enrollments.sh` or the 1.7 tests. Nothing is pushed; pushing needs the user's approval.
 - **1.7, low findings fixed but not re-reviewed:** `c192eef` and `6957052`.
-- **For 1.8:** uncredited nodes have no progress row and must be handled; credited nodes must give 409 (`EnrollmentService`, around line 157).
+- **1.8, not pushed:** CI has not run 1.8. Nothing is pushed; pushing needs the user's approval.
+- **1.8.2 step 4, open:** the XP write waits for 1.9.1's `xp_ledger`. It is a seam in `ProgressService.complete` (line ~93); 1.9 XP goes there.
+- **For the user, 1.8:** `POST /api/enrollments/{id}/nodes/{nodeKey}/abandon` was added (`ProgressController`), though the project plan's endpoint list has no such endpoint. Confirm it or ask for it to be removed.
+- **1.8 review gaps:** the reviewer's test gaps were closed in `618cb86`, which has not been re-reviewed.
 - **1.6, not yet verified:** the browser Back button with unsaved changes (1.6.7) was not exercised in a real browser. The eight fix commits `d8a9c14..1008e43` are not re-reviewed.
 - **From 1.1, for the user:** choose a host, then managed PostgreSQL, staging, rolling deploys and daily backups with a
   restore test.
@@ -369,4 +372,59 @@ Two low findings were fixed in `c192eef` and `6957052`; those fixes were not re-
 Open:
 - CI has not run these commits, including `check-enrollments.sh`. Pushing needs the user's approval.
 - For 1.8: uncredited nodes have no progress row and must be handled; credited nodes must give 409 (`EnrollmentService`, around line 157).
+
+## 1.8 Progress engine
+
+Checked on 2026-12-25 at HEAD `618cb86`, on Windows with local Docker. Nothing pushed or deployed; CI has not run these commits.
+
+**Overall: Partly done.** Tasks 1.8.1 and 1.8.3 to 1.8.7 are done locally. 1.8.2 is partly done: its XP write (step 4)
+waits for 1.9.1's `xp_ledger`, and is a seam in `ProgressService.complete`.
+
+The build commits, from `git log` in plan order: `4ebdd6b` (1.8.2, 1.8.4), `ae00eba` (1.8.5, 1.8.6), `b1b2283` (1.8.1,
+1.8.3), `3ab2040` (1.8.2, 1.8.7), `3c99939` (1.8.5 to 1.8.7), `ed4aa27` (1.8.4), `c482d1b` (1.8.4, 1.8.6, with the stack
+check and docs), `618cb86` (review test gaps). Plan and prompt: `2dfd8a5`, `8b4cba1`, `be3dd52`.
+
+| Task | Status | Commits | Evidence from this run / open |
+| --- | --- | --- | --- |
+| 1.8.1 Start and abandon | Done | `b1b2283`, `ae00eba` | `NodeStartIT` 32 passed; `TransitionsTest` 29 passed. Approved difference: abandon gives LOCKED if prerequisites no longer hold (plan says AVAILABLE) |
+| 1.8.2 Completion as one transaction | Partly done | `4ebdd6b`, `3ab2040` | `NodeCompletionIT` 14 passed (lock, repeat completion, successors, enrollment status); `ActivityLogIT` 5 passed; `MigrationIT` 6 (1 skipped, previous release). Open: step 4, the `xp_ledger` write, waits for 1.9.1 |
+| 1.8.3 409 for illegal transitions, state in `details` | Done | `b1b2283`, `618cb86` | `NodeStartIT` 32 and `TransitionsTest` 29 passed, including the refusal cases added in `618cb86` |
+| 1.8.4 Idempotent checklist `PUT`, LOCKED refused, activity for 5+ minutes | Done | `4ebdd6b`, `ed4aa27`, `c482d1b` | `ChecklistIT` 14 passed; `ActivityLogIT` 5 passed |
+| 1.8.5 Reopen: downstream LOCKED or flagged | Done | `ae00eba`, `3c99939` | `NodeReopenIT` 8 passed; `TransitionsTest` 29 passed |
+| 1.8.6 Clear the flag when the prerequisite is completed again | Done | `ae00eba`, `3c99939`, `c482d1b` | `NodeReopenIT` 8 passed; `TransitionsTest` 29 passed |
+| 1.8.7 Enrollment COMPLETED; recompute on goal reopen | Done | `3ab2040`, `3c99939` | `NodeCompletionIT` 14 passed; `NodeReopenIT` 8 passed. Approved difference: a goal reopen can be refused with 409 if a newer enrollment is live |
+| `POST .../nodes/{nodeKey}/abandon` | Added, not in plan | `b1b2283` | Exists in `ProgressController`; the project plan's endpoint list has no such endpoint. For the user to confirm |
+
+### Checks run for package 1.8 (2026-12-25, HEAD `618cb86`)
+
+Run in this order, one after another, on a clean tree at HEAD. Nothing was skipped; the backend was rerun once after a Docker failure.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend `mvnw.cmd -B -ntp verify` from `backend/` (JDK 21, `JAVA_HOME` set) | graph-core unit: `Tests run: 77, Failures: 0, Errors: 0, Skipped: 0`. App unit: `Tests run: 349, Failures: 0, Errors: 0, Skipped: 0`. Integration: `Tests run: 521, Failures: 0, Errors: 0, Skipped: 1` (`MigrationIT`, previous release). `BUILD SUCCESS`, total 02:00 min. The first attempt failed with `Could not find a valid Docker environment` (one JVM; `CatalogIT`, `CatalogSchemaIT`, `DraftBoundsIT` and others errored). Docker was up, the rerun passed | 0 (rerun) |
+| Frontend `npm test` | `Test Files 14 passed (14)`, `Tests 109 passed (109)` | 0 |
+| Frontend `npm run build` | `built in 167ms` | 0 |
+| `scripts/ci/check-graph-core-ban.sh` with the Maven wrapper binary | `ok: graph-core passes as it is`; `ok: org.springframework:spring-context:6.2.0 is rejected`; `ok: jakarta.persistence:jakarta.persistence-api:3.1.0 is rejected` | 0 |
+| `scripts/start.ps1` (stderr not redirected) | `Container questengine-backend-1 Healthy`; `Container questengine-frontend-1 Healthy`; `Quest Engine is running at http://127.0.0.1:8080` | 0 |
+| `scripts/ci/check-builder.sh` | `4 passed (7.8s)` (Playwright, chromium) | 0 |
+| `scripts/ci/check-catalog.sh` | `CATALOG CHECK PASSED: 0 approved versions loaded, 0 entries listed.` | 0 |
+| `scripts/ci/check-enrollments.sh` | `ENROLLMENT CHECK PASSED: enroll, read, list, reschedule, progress and abandon work through http://127.0.0.1:8080.` | 0 |
+| `scripts/ci/check-roadmaps.sh` | `ROADMAP CHECK PASSED: the proxy refused over-limit requests and the roadmap was deleted.` | 0 |
+| `scripts/ci/check-auth.sh` (last of the five) | `AUTH CHECK PASSED: forged X-Forwarded-For headers still reached the limit.` | 0 |
+| `scripts/db/restore-test.sh` | `restore_test.marker|1000|...`; `RESTORE TEST PASSED: every table matches, in 3 seconds.` | 0 |
+
+Totals: 77 graph-core and 349 app unit tests passed; 521 integration tests passed, 1 skipped (`MigrationIT`, previous
+release); 109 frontend tests passed; 4 browser tests passed. Nothing failed.
+
+Note: an earlier backend run in this session, logged at 14:31, showed `Tests run: 296` (unit) and `373` (integration) with
+`BUILD SUCCESS`, but its exit code was not captured and its wrapper call had a path error, so it is not cited. The
+unexplained difference in counts is open.
+
+Review: the reviewer checked `4ebdd6b`, `b1b2283`, `3ab2040`, `3c99939` and `ed4aa27`. No defect above low; only test
+gaps, which were closed in `618cb86`. `618cb86` has not been re-reviewed.
+
+Open:
+- CI has not run 1.8. Pushing needs the user's approval.
+- 1.8.2 step 4 (`xp_ledger`) waits for 1.9.1; 1.9 XP goes at the seam in `ProgressService.complete`.
+- The `abandon` endpoint is not in the project plan's endpoint list; the user to confirm.
 
