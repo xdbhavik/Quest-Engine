@@ -3,6 +3,7 @@ package com.questengine.progress;
 import com.questengine.blueprint.RoadmapVersions;
 import com.questengine.blueprint.VersionView;
 import com.questengine.gamification.ActivityLog;
+import com.questengine.gamification.XpLedger;
 import com.questengine.identity.CurrentUser;
 import com.questengine.identity.Learners;
 import com.questengine.identity.OwnerCheck;
@@ -33,9 +34,11 @@ class ProgressService {
     private final CurrentUser currentUser;
     private final OwnerCheck owners;
     private final ActivityLog activity;
+    private final XpLedger ledger;
 
     ProgressService(EnrollmentRepository enrollments, ProgressRepository progress, RoadmapVersions versions,
-            Learners learners, CurrentUser currentUser, OwnerCheck owners, ActivityLog activity) {
+            Learners learners, CurrentUser currentUser, OwnerCheck owners, ActivityLog activity,
+            XpLedger ledger) {
         this.enrollments = enrollments;
         this.progress = progress;
         this.versions = versions;
@@ -43,6 +46,7 @@ class ProgressService {
         this.currentUser = currentUser;
         this.owners = owners;
         this.activity = activity;
+        this.ledger = ledger;
     }
 
     @Transactional
@@ -66,7 +70,7 @@ class ProgressService {
 
     /**
      * Completes a started node in one transaction (project plan, section 6.4): both rows are locked, the node is
-     * completed, the day's activity is recorded, what follows it is unlocked and the goals are checked. Completing a
+     * completed, its XP is awarded on the first completion, the day's activity is recorded, what follows it is unlocked and the goals are checked. Completing a
      * completed node again succeeds and does nothing.
      */
     @Transactional
@@ -90,10 +94,10 @@ class ProgressService {
                 ? EnrollmentStatus.COMPLETED
                 : enrollment.status();
 
-        // Task 1.9 awards XP here, before the activity is recorded: node XP, then any tier or roadmap bonus, which
-        // the successors and the status above decide.
         if (progress.complete(enrollmentId, nodeKey, target.learner().today())) {
-            activity.record(currentUser.id(), target.learner().today(), 1,
+            int xp = ledger.node(currentUser.id(), enrollmentId, nodeKey, target.node().xpValue());
+            learners.addXp(currentUser.id(), xp);
+            activity.record(currentUser.id(), target.learner().today(), 1, xp,
                     target.node().estimatedMinutes() >= QUALIFYING_MINUTES);
         }
         progress.write(enrollmentId, successors);
@@ -102,8 +106,8 @@ class ProgressService {
     }
 
     /**
-     * Takes back a completion (decision C4). What the learner did stays recorded: the day's activity and the date the
-     * node was counted on are kept, so completing it again counts for nothing. Reopening a goal makes a completed
+     * Takes back a completion (decision C4). What the learner did stays recorded: the XP, the day's activity and the
+     * date the node was counted on are kept, so completing it again counts for nothing. Reopening a goal makes a completed
      * enrollment active again, unless a newer enrollment of the roadmap is already live.
      */
     @Transactional
@@ -163,7 +167,7 @@ class ProgressService {
         boolean longEnough = node.checklist().stream()
                 .anyMatch(item -> item.key().equals(itemKey) && item.estimatedMinutes() >= QUALIFYING_MINUTES);
         if (first && longEnough) {
-            activity.record(currentUser.id(), learner.today(), 0, true);
+            activity.record(currentUser.id(), learner.today(), 0, 0, true);
         }
         return new ChecklistChange(itemKey, node.key(), done, progress.revise(enrollmentId, enrollment.status()));
     }

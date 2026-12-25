@@ -58,12 +58,12 @@ class ActivityLogIT {
         record(DAY, 0, false);
         record(DAY.plusDays(1), 1, false);
 
-        assertThat(rows()).containsExactly("2026-03-01 2 0 true", "2026-03-02 1 0 false");
+        assertThat(rows()).containsExactly("2026-03-01 2 12 true", "2026-03-02 1 6 false");
     }
 
     @Test
     void itOnlyWritesInsideTheCallersTransaction() {
-        assertThatThrownBy(() -> activity.record(user, DAY, 1, true))
+        assertThatThrownBy(() -> activity.record(user, DAY, 1, 5, true))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThat(rows()).isEmpty();
     }
@@ -89,7 +89,7 @@ class ActivityLogIT {
     }
 
     private void record(LocalDate date, int tasks, boolean qualifying) {
-        transactions.executeWithoutResult(status -> activity.record(user, date, tasks, qualifying));
+        transactions.executeWithoutResult(status -> activity.record(user, date, tasks, tasks * 6, qualifying));
     }
 
     private List<String> rows() {

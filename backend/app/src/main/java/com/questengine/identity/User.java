@@ -102,6 +102,10 @@ class User {
         return role;
     }
 
+    void addXp(int xp) {
+        this.totalXp += xp;
+    }
+
     void changeTimezone(String timezone) {
         this.timezone = timezone;
     }

@@ -38,6 +38,12 @@ public class Learners {
         return learner(users.lockById(userId));
     }
 
+    /** Adds to the account's XP total. The caller holds the user row, taken with {@link #lock}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void addXp(UUID userId, int xp) {
+        users.findById(userId).orElseThrow().addXp(xp);
+    }
+
     /** The same without a lock, for reading. */
     public Learner find(UUID userId) {
         return learner(users.findById(userId));

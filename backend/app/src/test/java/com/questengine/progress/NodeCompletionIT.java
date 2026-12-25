@@ -61,8 +61,8 @@ class NodeCompletionIT extends ProgressApiTest {
         assertThat(last.get("enrollmentStatus").asText()).isEqualTo("COMPLETED");
         assertThat(read(quest.client(), quest.id()).get("status").asText()).isEqualTo("COMPLETED");
         assertThat(revision(quest)).isEqualTo(8);
-        assertThat(days()).containsExactly(today + " 4 0 true");
-        assertThat(jdbc.sql("SELECT total_xp FROM users WHERE username = 'ann'").query(Long.class).single()).isZero();
+        assertThat(days()).containsExactly(today + " 4 24 true");
+        assertThat(jdbc.sql("SELECT total_xp FROM users WHERE username = 'ann'").query(Long.class).single()).isEqualTo(24);
         assertThat(jdbc.sql("SELECT count(*) FROM node_progress WHERE completed_at IS NOT NULL "
                 + "AND counted_on = ?").param(today).query(Integer.class).single()).isEqualTo(4);
     }
@@ -102,7 +102,7 @@ class NodeCompletionIT extends ProgressApiTest {
         assertThat(again.get("progressRevision").asLong()).isEqualTo(2);
         assertThat(again.get("changed")).isEmpty();
         assertThat(rows()).isEqualTo(before);
-        assertThat(days()).containsExactly(today + " 1 0 true");
+        assertThat(days()).containsExactly(today + " 1 6 true");
     }
 
     @Test
@@ -114,7 +114,7 @@ class NodeCompletionIT extends ProgressApiTest {
 
         quest.done("complete", "a");
 
-        assertThat(days()).containsExactly(today + " 1 0 true");
+        assertThat(days()).containsExactly(today + " 1 6 true");
         assertThat(jdbc.sql("SELECT counted_on FROM node_progress WHERE counted_on IS NOT NULL")
                 .query(LocalDate.class).single()).isEqualTo(today);
     }
@@ -125,10 +125,10 @@ class NodeCompletionIT extends ProgressApiTest {
                 "a>b");
 
         finish(quest, "a");
-        assertThat(days()).containsExactly(today + " 1 0 false");
+        assertThat(days()).containsExactly(today + " 1 5 false");
 
         finish(quest, "b");
-        assertThat(days()).containsExactly(today + " 2 0 true");
+        assertThat(days()).containsExactly(today + " 2 10 true");
     }
 
     @Test
@@ -144,7 +144,7 @@ class NodeCompletionIT extends ProgressApiTest {
         at(midnight);
         finish(quest, "b");
 
-        assertThat(days()).containsExactly(today + " 1 0 true", today.plusDays(1) + " 1 0 true");
+        assertThat(days()).containsExactly(today + " 1 6 true", today.plusDays(1) + " 1 6 true");
     }
 
     @Test
@@ -181,6 +181,8 @@ class NodeCompletionIT extends ProgressApiTest {
         assertThat(nodes(quest)).isEqualTo(before);
         assertThat(revision(quest)).isEqualTo(1);
         assertThat(count("daily_activity_log")).isZero();
+        assertThat(count("xp_ledger")).isZero();
+        assertThat(jdbc.sql("SELECT total_xp FROM users WHERE username = 'ann'").query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM node_progress WHERE counted_on IS NOT NULL")
                 .query(Integer.class).single()).isZero();
     }
@@ -195,7 +197,8 @@ class NodeCompletionIT extends ProgressApiTest {
 
         assertThat(answers).extracting(HttpResponse::statusCode).containsExactly(200, 200);
         assertThat(revision(quest)).isEqualTo(2);
-        assertThat(days()).containsExactly(today + " 1 0 true");
+        assertThat(days()).containsExactly(today + " 1 6 true");
+        assertThat(count("xp_ledger")).isOne();
     }
 
     @Test
@@ -224,7 +227,7 @@ class NodeCompletionIT extends ProgressApiTest {
                 () -> first.act("complete", "a"), () -> second.act("complete", "a"));
 
         assertThat(answers).extracting(HttpResponse::statusCode).containsExactly(200, 200);
-        assertThat(days()).containsExactly(today + " 2 0 true");
+        assertThat(days()).containsExactly(today + " 2 12 true");
     }
 
     @Test

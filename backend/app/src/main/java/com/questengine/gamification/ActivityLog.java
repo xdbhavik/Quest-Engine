@@ -23,19 +23,21 @@ public class ActivityLog {
      *
      * @param date           the date where the learner is
      * @param tasksCompleted how many tasks to add
+     * @param xpEarned       how much XP to add
      * @param qualifying     whether this counts towards a streak
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void record(UUID userId, LocalDate date, int tasksCompleted, boolean qualifying) {
+    public void record(UUID userId, LocalDate date, int tasksCompleted, int xpEarned, boolean qualifying) {
         jdbc.sql("""
-                INSERT INTO daily_activity_log AS day (user_id, activity_date, tasks_completed, qualifying)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO daily_activity_log AS day (user_id, activity_date, tasks_completed, xp_earned, qualifying)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (user_id, activity_date) DO UPDATE SET
                     tasks_completed = day.tasks_completed + excluded.tasks_completed,
+                    xp_earned = day.xp_earned + excluded.xp_earned,
                     qualifying = day.qualifying OR excluded.qualifying,
                     updated_at = now()
                 """)
-                .params(userId, date, tasksCompleted, qualifying)
+                .params(userId, date, tasksCompleted, xpEarned, qualifying)
                 .update();
     }
 }
