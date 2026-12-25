@@ -2,6 +2,7 @@ package com.questengine.progress;
 
 import java.sql.Date;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -79,6 +80,43 @@ class ProgressRepository {
                 .param(enrollmentId)
                 .query(UUID.class)
                 .set();
+    }
+
+    /**
+     * Every node of the learner, in any enrollment and status, that was completed or had an item first ticked off on the
+     * given date, with all its items that were ever ticked off.
+     */
+    List<WorkMinutes.Counted> countedOn(UUID userId, LocalDate date) {
+        record Row(UUID progressId, int estimate, LocalDate countedOn, LocalDate itemCountedOn, int itemMinutes) {
+        }
+        return jdbc.sql("""
+                SELECT p.id, n.estimated_minutes, p.counted_on, c.counted_on AS item_counted_on,
+                       i.estimated_minutes AS item_minutes
+                FROM enrollments e
+                JOIN node_progress p ON p.enrollment_id = e.id
+                JOIN nodes n ON n.version_id = e.version_id AND n.node_key = p.node_key
+                LEFT JOIN checklist_progress c ON c.enrollment_id = p.enrollment_id AND c.node_key = p.node_key
+                    AND c.counted_on IS NOT NULL
+                LEFT JOIN node_checklist_items i ON i.node_id = n.id AND i.checklist_key = c.checklist_key
+                WHERE e.user_id = ? AND (p.counted_on = ? OR EXISTS (
+                    SELECT 1 FROM checklist_progress t
+                    WHERE t.enrollment_id = p.enrollment_id AND t.node_key = p.node_key AND t.counted_on = ?))
+                """)
+                .params(userId, date, date)
+                .query((row, n) -> new Row(row.getObject("id", UUID.class), row.getInt("estimated_minutes"),
+                        row.getObject("counted_on", LocalDate.class),
+                        row.getObject("item_counted_on", LocalDate.class), row.getInt("item_minutes")))
+                .list()
+                .stream()
+                .collect(Collectors.groupingBy(Row::progressId))
+                .values()
+                .stream()
+                .map(rows -> new WorkMinutes.Counted(rows.getFirst().estimate(), rows.getFirst().countedOn(),
+                        rows.stream()
+                                .filter(row -> row.itemCountedOn() != null)
+                                .map(row -> new WorkMinutes.CountedItem(row.itemCountedOn(), row.itemMinutes()))
+                                .toList()))
+                .toList();
     }
 
     /**

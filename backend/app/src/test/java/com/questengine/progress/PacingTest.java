@@ -123,6 +123,16 @@ class PacingTest {
     }
 
     @Test
+    void urgencyIsTheWorkRequiredOverTheTimeThereIs() {
+        assertThat(Pacing.of(version, Set.of(), Set.of(), TODAY, null, 60, 60).urgency()).isZero();
+        assertThat(Pacing.of(version, Set.of(), Set.of(), TODAY, TODAY.plusDays(7), 60, 60).urgency()).isEqualTo(0.5);
+        assertThat(Pacing.of(version, Set.of(), Set.of(), TODAY, TODAY.plusDays(1), 60, 60).urgency()).isEqualTo(1);
+        assertThat(Pacing.of(version, Set.of(), Set.of(), TODAY, TODAY.minusDays(1), 60, 60).urgency()).isEqualTo(1);
+        assertThat(Pacing.of(version, Set.of(key(1), key(2), key(3), key(4)), Set.of(), TODAY, TODAY.minusDays(1), 60,
+                60).urgency()).isZero();
+    }
+
+    @Test
     void withNothingLeftTheFinishIsToday() {
         Pacing.Pace pace = Pacing.of(version, Set.of(key(1), key(2), key(3), key(4)), Set.of(), TODAY,
                 TODAY.minusDays(1), 60, 60);

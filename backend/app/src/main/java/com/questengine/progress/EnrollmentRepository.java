@@ -74,6 +74,14 @@ class EnrollmentRepository {
                 .list();
     }
 
+    /** The enrollments whose work belongs in the daily queue. */
+    List<Enrollment> active(UUID userId) {
+        return jdbc.sql("SELECT * FROM enrollments WHERE user_id = ? AND status = 'ACTIVE' ORDER BY id")
+                .param(userId)
+                .query((row, n) -> map(row))
+                .list();
+    }
+
     Set<UUID> credits(UUID enrollmentId) {
         return jdbc.sql("SELECT node_key FROM placement_credits WHERE enrollment_id = ?")
                 .param(enrollmentId)

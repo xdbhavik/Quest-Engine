@@ -51,6 +51,17 @@ final class Pacing {
             LocalDate earliestDate,
             List<UUID> goalsThatFit,
             List<Step> schedule) {
+
+        /**
+         * How pressing the target date is, from 0 to 1 (decision C13): the minutes required over the minutes there are.
+         * 0 without a target date or with nothing left, 1 once the time has run out.
+         */
+        double urgency() {
+            if (availableMinutes == null || requiredMinutes == 0) {
+                return 0;
+            }
+            return availableMinutes == 0 ? 1 : Math.min(1, (double) requiredMinutes / availableMinutes);
+        }
     }
 
     /**
