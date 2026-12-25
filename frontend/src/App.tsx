@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiFailure, describe, request, type Me } from './api'
+import { RoadmapPage } from './editor/RoadmapPage'
 import { RoadmapList } from './RoadmapList'
 import { SignIn } from './SignIn'
 
@@ -70,6 +71,7 @@ export function App() {
   }
 
   const path = window.location.pathname
+  const roadmapId = /^\/roadmaps\/([0-9a-f-]+)$/i.exec(path)?.[1]
 
   return (
     <>
@@ -91,7 +93,8 @@ export function App() {
         {me === undefined && !error && <p>Loading…</p>}
         {me === null && <SignIn onSignedIn={setMe} />}
         {me && path === '/' && <RoadmapList onSignedOut={() => setMe(null)} />}
-        {me && path !== '/' && <p>There is no such page. <a href="/">My roadmaps</a></p>}
+        {me && roadmapId && <RoadmapPage id={roadmapId} onSignedOut={() => setMe(null)} />}
+        {me && path !== '/' && !roadmapId && <p>There is no such page. <a href="/">My roadmaps</a></p>}
       </main>
       <ServerStatus />
     </>

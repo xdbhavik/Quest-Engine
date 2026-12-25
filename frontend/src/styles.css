@@ -37,3 +37,32 @@ button {
   border-inline-start: 4px solid #a51d2d;
   padding-inline-start: 0.5rem;
 }
+
+.description {
+  white-space: pre-wrap;
+}
+
+.canvas {
+  border: 1px solid #777;
+  margin-block: 1rem;
+  overflow: auto;
+  padding: 0.5rem;
+}
+
+.node {
+  fill: #fff;
+  stroke: #333;
+}
+
+.node.goal {
+  stroke-width: 4;
+}
+
+.mark {
+  font-size: 0.8rem;
+}
+
+.edge {
+  stroke: #333;
+  stroke-width: 1.5;
+}

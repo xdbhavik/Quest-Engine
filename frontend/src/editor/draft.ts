@@ -1,0 +1,55 @@
+import type { NodeView, ResourceView, VersionView } from '../api'
+
+/** The graph as the editor holds it. A new node or checklist item has no key from the server yet. */
+
+export interface DraftItem {
+  key: string | null
+  label: string
+  estimatedMinutes: number
+}
+
+export type DraftResource = ResourceView
+
+export interface DraftNode {
+  key: string
+  title: string
+  description: string
+  tier: number
+  estimatedMinutes: number
+  requiredGoal: boolean
+  /** Not edited yet. A stored one is sent back as it is. */
+  position: NodeView['position']
+  checklist: DraftItem[]
+  resources: DraftResource[]
+}
+
+export interface DraftEdge {
+  from: string
+  to: string
+}
+
+export interface Draft {
+  nodes: DraftNode[]
+  edges: DraftEdge[]
+}
+
+export function fromVersion(version: VersionView | null): Draft {
+  return {
+    nodes: (version?.nodes ?? []).map((node) => ({
+      key: node.key,
+      title: node.title,
+      description: node.description ?? '',
+      tier: node.tier,
+      estimatedMinutes: node.estimatedMinutes,
+      requiredGoal: node.requiredGoal,
+      position: node.position,
+      checklist: node.checklist.map((item) => ({ ...item })),
+      resources: node.resources.map((resource) => ({ ...resource })),
+    })),
+    edges: (version?.edges ?? []).map((edge) => ({ from: edge.from, to: edge.to })),
+  }
+}
+
+export function titleOf(node: DraftNode): string {
+  return node.title.trim() === '' ? 'Untitled node' : node.title
+}

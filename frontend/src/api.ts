@@ -22,6 +22,45 @@ export interface RoadmapList {
   hasMore: boolean
 }
 
+export interface ChecklistView {
+  key: string
+  label: string
+  estimatedMinutes: number
+}
+
+export interface ResourceView {
+  kind: 'DOC' | 'VIDEO' | 'PRACTICE'
+  url: string
+  title: string
+  cost: 'FREE' | 'PAID'
+  language: string
+  level: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | null
+}
+
+export interface NodeView {
+  key: string
+  title: string
+  description: string | null
+  tier: number
+  estimatedMinutes: number
+  requiredGoal: boolean
+  position: { x: number; y: number } | null
+  checklist: ChecklistView[]
+  resources: ResourceView[]
+}
+
+export interface VersionView {
+  id: string
+  versionNo: number
+  nodes: NodeView[]
+  edges: { from: string; to: string }[]
+}
+
+export interface RoadmapDetail extends RoadmapSummary {
+  editable: boolean
+  latestVersion: VersionView | null
+}
+
 /** A refused or failed call. Status 0 means the server gave no answer. */
 export class ApiFailure extends Error {
   constructor(
