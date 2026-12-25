@@ -6,18 +6,19 @@ A task is done only with evidence. "Open" lists what is still needed, and from w
 The one failure was on `b02f952` (1.1), at the `graph-core` rule step, which passes now; its cause was not found. Statements
 below that CI has not run or that commits are not pushed predate this.
 
-## Handoff (2026-12-24): start here
+## Handoff (2026-12-25): start here
 
-**The 1.5 mechanism is done locally; its content tasks are the user's.** The 1.6 plan (`prompts/1.6-plan.md`) is approved (2026-12-25, all 7 recommendations) and being built; see `git log` for which of its 10 commits exist. Nothing of 1.6 is pushed.
-The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
+**Package 1.6 is built, reviewed and committed locally. Nothing of it is pushed, and CI has not run its new steps. The next step is waiting for the user's "continue".**
+The 1.5 content tasks are the user's. The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
 `design/README.md` and `../README.md`.
 
 ### Where things stand
 
-- 1.1 to 1.4 and the 1.5 mechanism are built and reviewed, and pass the local checks (sections below).
-- The last commit of code is `b86f940`. Run `git log -3` for HEAD.
+- 1.1 to 1.6 are built and reviewed, and pass the local checks (sections below). 1.6 is evidenced in its own section, at the end of this file.
+- HEAD is `1008e43` (1.6). The 22 commits from `9b1915d` to `1008e43` are not on `origin/main`; run `git log origin/main..HEAD`.
+- 1.6 review: the reviewer checked commits 1, 2, 6 and 8 of the ten build commits (`0a8ad51`, `3f6616f`, `8ca5a66`, `1b56f40`) and `097b860`. No blocker or high finding. Its 9 lower findings were fixed in the eight commits `d8a9c14..1008e43`; those fixes were not re-reviewed. Real browser Back was not exercised.
 - `main` was pushed to GitHub on 2026-12-25 up to `fe1da9f`, at the user's request, and CI passed. Nothing is deployed.
-- The local Docker stack was last rebuilt at `2641eed` (1.5) and is running. Docker Desktop may need starting.
+- The local Docker stack was last started at `1008e43` (1.6, `scripts/start.ps1`, exit 0) and is running. Docker Desktop may need starting.
 - **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
   rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
 
@@ -57,13 +58,13 @@ confirms. At a phase's exit gate, stop and show every gate item.
 
 ### Open items
 
-- **GitHub CI failed** on `b02f952` at "Prove graph-core rejects Spring and JPA". Cause unknown; the step's log is needed
-  from the user. Later code has not run in CI.
+- **GitHub CI failure on `b02f952`** at "Prove graph-core rejects Spring and JPA": the cause was not found. The step passes now (see the CI note at the top).
+- **1.6, not yet done:** CI has not run the new steps added in `551289e` (the browser builder tests and the roadmap checks). Nothing is pushed; pushing needs the user's approval.
+- **1.6, not yet verified:** the browser Back button with unsaved changes (1.6.7) was not exercised in a real browser. The eight fix commits `d8a9c14..1008e43` are not re-reviewed.
 - **From 1.1, for the user:** choose a host, then managed PostgreSQL, staging, rolling deploys and daily backups with a
   restore test.
 - **Placeholders to confirm:** default daily budget, all rate limits including `auth-per-email`, session lifetimes, and
   the 1.4 caps and size limits marked (P) in the plan.
-- **For 1.6:** add `GET /roadmaps`, the list of your own roadmaps.
 
 ## 1.1 Foundations
 
@@ -253,4 +254,55 @@ system account's name.
 Open:
 - `check-catalog.sh` has not compared a non-empty catalog; it will with the first approved template.
 - At least one approved template is needed before the 1.12 exit gate.
+
+## 1.6 Manual builder
+
+Checked on 2026-12-25 at HEAD `1008e43`, on Windows with local Docker. Nothing pushed or deployed; CI has not run the new steps.
+
+**Overall: Done locally.** One gap: the real browser Back button with unsaved changes was not exercised (1.6.7). The eight
+fix commits `d8a9c14..1008e43` are not re-reviewed.
+
+The ten build commits, in plan order, are: 1 `0a8ad51`, 2 `3f6616f`, 3 `a40b686`, 4 `032fb35`, 5 `eabff24`, 6 `8ca5a66`,
+7 `2dda277`, 8 `1b56f40`, 9 `097b860`, 10 `551289e`. Plan and prompt: `9b1915d`, `3d33138`, `7b9e88f`, `ba0351f`.
+
+| Task | Status | Commits | Evidence from this run / open |
+| --- | --- | --- | --- |
+| 1.6.1 Edit Mode toggle on the canvas | Done | `a40b686` | `frontend/src/editor/RoadmapPage.test.tsx`, `editor/layout.test.ts` (frontend 109 passed, below) |
+| 1.6.2 Add, edit, delete nodes; draw and remove prerequisites; required goals | Done | `eabff24`, `2dda277` | `editor/editing.test.tsx`, `editor/linking.test.tsx`; `check-builder.sh`: "a link is drawn by dragging, and removed by selecting it" passed |
+| 1.6.3 Checklist items and resources, with reordering | Done | `8ca5a66` | `editor/items.test.tsx` |
+| 1.6.4 Browser mirrors the server gates | Done | `032fb35` | `editor/gates.test.ts`; backend `GraphCasesTest` 21 passed (shared cases) |
+| 1.6.5 Server errors land on nodes; edits kept through 409, 401, lost network | Done | `1b56f40` | `editor/save.test.tsx`; `check-builder.sh`: "two tabs: a later save keeps its edits, and either side can be chosen" passed |
+| 1.6.6 Same actions through forms, keyboard only | Done | `eabff24` | `editor/editing.test.tsx`; `check-builder.sh`: "a roadmap is built with the keyboard alone" passed |
+| 1.6.7 Warn before leaving with unsaved changes | Done, gap | `097b860` | `editor/leaving.test.tsx`. Open: the real browser Back button was not exercised |
+| GET /roadmaps (own, not deleted, login required, bounded) | Done | `0a8ad51`, `3f6616f` | `RoadmapListIT` 10 passed; `RoadmapList.test.tsx`, `SignIn.test.tsx`; `check-roadmaps.sh` exit 0 |
+| Browser build, save, reload, edit; CI step; design record | Done | `551289e` | `check-builder.sh` 4 passed. Open: CI has not run it |
+| Review fixes | Done, not re-reviewed | `d8a9c14`, `14c93aa`, `82ee4c5`, `6d18039`, `54c4259`, `0dca5db`, `d05bc1c`, `1008e43` | All checks below ran after them. Open: the reviewer has not re-checked them |
+
+### Checks run for package 1.6 (2026-12-25, HEAD `1008e43`)
+
+Run in this order, on a clean tree at HEAD. Nothing was skipped.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend `.\mvnw.cmd -B -ntp verify` from `backend/` (JDK 21, `JAVA_HOME` set) | graph-core unit: `Tests run: 77, Failures: 0, Errors: 0, Skipped: 0`. App unit: `Tests run: 296, Failures: 0, Errors: 0, Skipped: 0`. Integration: `Tests run: 373, Failures: 0, Errors: 0, Skipped: 1` (`MigrationIT`, previous release). `BUILD SUCCESS`. No Docker error this run | 0 |
+| Frontend `npm test` | `Test Files 14 passed (14)`, `Tests 109 passed (109)` | 0 |
+| Frontend `npm run build` | `built in 87ms` | 0 |
+| `scripts/ci/check-graph-core-ban.sh` with the Maven wrapper binary | `ok: graph-core passes as it is`; `ok: org.springframework:spring-context:6.2.0 is rejected`; `ok: jakarta.persistence:jakarta.persistence-api:3.1.0 is rejected` | 0 |
+| `scripts/start.ps1` | `Container questengine-backend-1 Healthy`; `Container questengine-frontend-1 Healthy`; `Quest Engine is running at http://127.0.0.1:8080` | 0 |
+| `scripts/ci/check-builder.sh` | `4 passed (6.5s)` (Playwright, chromium) | 0 |
+| `scripts/ci/check-catalog.sh` | `CATALOG CHECK PASSED: 0 approved versions loaded, 0 entries listed.` | 0 |
+| `scripts/ci/check-roadmaps.sh` | `ROADMAP CHECK PASSED: the proxy refused over-limit requests and the roadmap was deleted.` | 0 |
+| `scripts/ci/check-auth.sh` (last of the four) | `AUTH CHECK PASSED: forged X-Forwarded-For headers still reached the limit.` | 0 |
+| `scripts/db/restore-test.sh` | `restore_test.marker|1000|...`; `RESTORE TEST PASSED: every table matches, in 3 seconds.` | 0 |
+
+Totals: 77 graph-core and 296 app unit tests passed; 373 integration tests passed, 1 skipped (`MigrationIT`, previous
+release); 109 frontend tests passed; 4 browser tests passed. Nothing failed and nothing was left unrun.
+
+Review: the reviewer checked commits 1, 2, 6 and 8 and `097b860`. No blocker or high finding. Its 9 lower findings were fixed
+in `d8a9c14..1008e43`; those fixes were not re-reviewed.
+
+Open:
+- Real browser Back with unsaved changes (1.6.7) has not been exercised.
+- The eight fix commits `d8a9c14..1008e43` have not been re-reviewed.
+- CI has not run the new steps from `551289e`. Pushing needs the user's approval.
 
