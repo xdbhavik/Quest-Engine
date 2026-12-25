@@ -61,7 +61,7 @@ class MeIT {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         JsonNode me = ApiClient.body(response);
         assertThat(me.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "username", "email", "role",
-                "timezone", "dailyBudgetMinutes", "streak");
+                "timezone", "dailyBudgetMinutes", "streak", "xp");
         assertThat(me.get("username").asText()).isEqualTo("ann");
         assertThat(me.get("timezone").asText()).isEqualTo("UTC");
         assertThat(me.get("dailyBudgetMinutes").asInt()).isEqualTo(60);
@@ -69,7 +69,22 @@ class MeIT {
         assertThat(me.at("/streak/longest").asInt()).isEqualTo(9);
         assertThat(me.at("/streak/lastActiveDate").asText()).isEqualTo("2026-12-20");
         assertThat(me.at("/streak/freezes").asInt()).isEqualTo(2);
+        assertThat(me.at("/xp/total").asLong()).isEqualTo(500);
+        assertThat(me.at("/xp/level").asInt()).isEqualTo(3);
         assertThat(response.body()).doesNotContain("bcrypt", "password");
+    }
+
+    @Test
+    void aNewAccountIsAtLevelOneAndAChangeReportsTheSameXp() throws Exception {
+        JsonNode me = ApiClient.body(client.get("/api/me"));
+        assertThat(me.at("/xp/total").asLong()).isZero();
+        assertThat(me.at("/xp/level").asInt()).isEqualTo(1);
+
+        jdbc.sql("UPDATE users SET total_xp = 400").update();
+
+        JsonNode changed = ApiClient.body(client.patch("/api/me", Map.of("dailyBudgetMinutes", 30)));
+        assertThat(changed.at("/xp/total").asLong()).isEqualTo(400);
+        assertThat(changed.at("/xp/level").asInt()).isEqualTo(3);
     }
 
     @Test
