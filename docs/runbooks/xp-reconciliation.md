@@ -13,6 +13,25 @@ Nothing delivers the alert yet. Once a host and Prometheus exist, alert on
 `increase(quest_engine_xp_reconciliation_mismatches_total[1d]) > 0`. Each instance has its own counter and restarts it
 at 0, so sum across instances.
 
+## The job stopped running
+
+A failed or missed run raises no mismatch, so also watch
+`quest_engine_xp_reconciliation_last_success_timestamp_seconds`: when a comparison last finished on that instance,
+whatever it found, and 0 if none has since the instance started. Once Prometheus exists, alert when no instance has
+finished one for 26 hours:
+
+```yaml
+- alert: XpReconciliationStale
+  expr: |
+    time() - max(max_over_time(quest_engine_xp_reconciliation_last_success_timestamp_seconds[3d])) > 26 * 3600
+    or absent(quest_engine_xp_reconciliation_last_success_timestamp_seconds)
+  for: 15m
+```
+
+Looking back 3 days keeps a restart from raising it. It does fire on a new installation until the first run, and while
+the job is turned off. Look for an exception from the scheduled task around 03:30 UTC, check the schedule setting, and
+check `lock_until` for `xp-reconciliation` in the `shedlock` table.
+
 ## What to do
 
 The job changes nothing. The ledger is the record and the total is a copy of it, so find what wrote one without the
