@@ -33,6 +33,16 @@ export function enrollmentDetail(changes: Partial<EnrollmentDetail> = {}): Enrol
     nodes: [questNode('n1', 'Basics'), questNode('n2', 'A game', { requiredGoal: true, state: 'LOCKED' })],
     edges: [{ from: 'n1', to: 'n2' }],
     criticalPath: ['n1', 'n2'],
+    pace: {
+      dailyMinutes: 60,
+      requiredMinutes: 60,
+      availableMinutes: null,
+      shortfallMinutes: 0,
+      finishDate: '2026-01-01',
+      earliestDate: null,
+      goalsThatFit: [],
+      schedule: [],
+    },
     ...changes,
   }
 }

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { ApiFailure, describe, request, type EnrollmentDetail } from '../api'
+import { Schedule, type ScheduleChange } from '../enroll/Schedule'
 import { Link } from '../router'
 import { NodeDrawer, type NodeAction } from './NodeDrawer'
 import { listButtonId, NodeListView } from './NodeListView'
@@ -26,7 +27,8 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
   })
   const [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  /** Why the last change was refused, and by which part of the page it was asked. */
+  const [refusal, setRefusal] = useState({ from: 'step', message: '' })
   const [newer, setNewer] = useState('')
   // One change at a time, also for two clicks before the page is drawn again.
   const sending = useRef(false)
@@ -40,7 +42,7 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
 
   function select(key: string) {
     setSelected(key)
-    setError('')
+    setRefusal({ from: 'step', message: '' })
     setNewer('')
   }
 
@@ -49,17 +51,23 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
     select('')
   }
 
-  async function send(method: string, to: string, body?: unknown) {
-    if (sending.current) return
+  /** Answers whether the change was made. */
+  async function send(from: 'step' | 'schedule', method: string, to: string, body?: unknown) {
+    if (sending.current) return false
     sending.current = true
+    let made = true
     setBusy(true)
-    setError('')
+    setRefusal({ from, message: '' })
     setNewer('')
     try {
       await request(method, `${path}${to}`, body)
     } catch (failure) {
-      if (failure instanceof ApiFailure && failure.status === 401) return onSignedOut()
-      setError(describe(failure))
+      made = false
+      if (failure instanceof ApiFailure && failure.status === 401) {
+        onSignedOut()
+        return made
+      }
+      setRefusal({ from, message: describe(failure) })
       if (failure instanceof ApiFailure && typeof failure.details.enrollmentId === 'string') {
         setNewer(failure.details.enrollmentId)
       }
@@ -68,6 +76,12 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
     await client.invalidateQueries({ queryKey: [userId] })
     sending.current = false
     setBusy(false)
+    return made
+  }
+
+  function abandon() {
+    const question = `Abandon "${detail!.title}"? It cannot be taken up again. XP already earned is kept.`
+    if (window.confirm(question)) void send('schedule', 'PATCH', '', { status: 'ABANDONED' })
   }
 
   function act(action: NodeAction) {
@@ -76,7 +90,7 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
       const question = `${open} checklist ${open === 1 ? 'item is' : 'items are'} not ticked. Complete anyway?`
       if (!window.confirm(question)) return
     }
-    void send('POST', `/nodes/${encodeURIComponent(node!.key)}/${action}`)
+    void send('step', 'POST', `/nodes/${encodeURIComponent(node!.key)}/${action}`)
   }
 
   function escape(event: KeyboardEvent) {
@@ -93,6 +107,15 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
           <Link href={`/enrollments/${newer}`}>Go to the newer quest</Link>
         </p>
       )}
+      {detail.status === 'ACTIVE' && (
+        <Schedule
+          detail={detail}
+          busy={busy}
+          error={refusal.from === 'schedule' ? refusal.message : ''}
+          onChange={(change: ScheduleChange) => send('schedule', 'PATCH', '', change)}
+          onAbandon={abandon}
+        />
+      )}
       <div className="quest">
         <NodeListView detail={detail} selected={selected} onSelect={select} />
         {node && (
@@ -100,9 +123,11 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
             detail={detail}
             node={node}
             busy={busy}
-            error={error}
+            error={refusal.from === 'step' ? refusal.message : ''}
             onAction={act}
-            onTick={(itemKey, done) => void send('PUT', `/checklist/${encodeURIComponent(itemKey)}`, { done })}
+            onTick={(itemKey, done) =>
+              void send('step', 'PUT', `/checklist/${encodeURIComponent(itemKey)}`, { done })
+            }
             onClose={close}
           />
         )}

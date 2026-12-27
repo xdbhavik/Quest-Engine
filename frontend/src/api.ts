@@ -227,4 +227,19 @@ export interface EnrollmentDetail extends Enrollment {
   nodes: QuestNode[]
   edges: { from: string; to: string }[]
   criticalPath: string[]
+  pace: Pace
+}
+
+/** How the work left spreads over the learner's days, worked out when the enrollment is read. */
+export interface Pace {
+  /** The lower of the enrollment's and the account's minutes a day. */
+  dailyMinutes: number
+  requiredMinutes: number
+  availableMinutes: number | null
+  shortfallMinutes: number
+  finishDate: string
+  /** Given with a shortfall, if a target date that late may be set. */
+  earliestDate: string | null
+  goalsThatFit: string[]
+  schedule: { nodeKey: string; finishDate: string }[]
 }
