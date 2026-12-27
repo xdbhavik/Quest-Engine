@@ -164,6 +164,8 @@ test('one change at a time, also after the page was left and opened again', asyn
   await screen.findByText(/still being saved/)
   expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
   await slow.send()
+  // Saved now, so there is nothing left to wait for.
+  await waitFor(() => expect(screen.queryByText(/still being saved/)).toBeNull())
   fireEvent.click(box())
   await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
 })

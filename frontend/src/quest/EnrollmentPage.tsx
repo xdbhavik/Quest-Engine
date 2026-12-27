@@ -25,10 +25,11 @@ const statusNotes: Partial<Record<EnrollmentDetail['status'], string>> = {
  * The enrollments with a change on its way: one at a time for each (§12), also after the page was left and opened again,
  * so that no prediction is made on top of another.
  */
-const changing = new WeakMap<QueryClient, Set<string>>()
+const changing = new WeakMap<QueryClient, Map<string, Promise<void>>>()
 
-function changingIn(client: QueryClient): Set<string> {
-  const found = changing.get(client) ?? new Set<string>()
+/** For each enrollment with a change on its way, a promise kept once it is answered. */
+function changingIn(client: QueryClient): Map<string, Promise<void>> {
+  const found = changing.get(client) ?? new Map<string, Promise<void>>()
   changing.set(client, found)
   return found
 }
@@ -85,11 +86,16 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
   ) {
     const inFlight = changingIn(client)
     const own = `${userId} ${id}`
-    if (inFlight.has(own)) {
-      setRefusal({ from, message: 'Your last change is still being saved. Try again in a moment.' })
+    const running = inFlight.get(own)
+    if (running) {
+      const waiting = { from, message: 'Your last change is still being saved. Try again in a moment.' }
+      setRefusal(waiting)
+      // Gone once that change is answered, unless something else is said by then.
+      void running.then(() => setRefusal((now) => (now === waiting ? { from, message: '' } : now)))
       return false
     }
-    inFlight.add(own)
+    let finished = () => {}
+    inFlight.set(own, new Promise<void>((done) => (finished = done)))
     let made = true
     setBusy(true)
     setRefusal({ from, message: '' })
@@ -123,6 +129,7 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
       await client.invalidateQueries({ queryKey: [userId] })
     } finally {
       inFlight.delete(own)
+      finished()
     }
     setBusy(false)
     return made
