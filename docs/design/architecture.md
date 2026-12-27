@@ -1,8 +1,8 @@
 # Architecture
 
 Covers packages 1.1 (foundations), 1.2 (accounts) 1.3 (graph core), 1.4 (roadmaps), 1.5 (catalog), 1.6
-(manual builder), 1.7 (placement and enrollment), 1.8 (progress engine), 1.9 (XP ledger and levels) and 1.10 (daily
-queue). The reasons are in [decisions](README.md#decisions).
+(manual builder), 1.7 (placement and enrollment), 1.8 (progress engine), 1.9 (XP ledger and levels), 1.10 (daily
+queue) and 1.11 (frontend). The reasons are in [decisions](README.md#decisions).
 
 ## Components
 
@@ -15,7 +15,7 @@ browser ──► nginx (frontend container, 8080)
 
 | Component | Responsibility |
 | --- | --- |
-| `frontend` | React and TypeScript: sign-in, your roadmaps and the builder. The app shell arrives in 1.11 |
+| `frontend` | React and TypeScript: sign-in, dashboard, daily quest, catalog, roadmaps, the builder and quests |
 | nginx | Static files, `/api` proxy, states the client address, error envelope when the backend is down |
 | `backend/app` | Spring Boot: HTTP, security, persistence |
 | `backend/graph-core` | Plain Java: validation, layers, critical path, unlock rules, daily ranking |
@@ -73,18 +73,31 @@ roadmaps. It returns only whether the service is up.
 
 ## Frontend
 
-Two URLs with ordinary links: `/` lists your roadmaps and `/roadmaps/{id}` shows one, with Edit Mode for its owner.
+| URL | Page |
+| --- | --- |
+| `/` | Dashboard: level, today's queue, active quests and ways to start |
+| `/daily` | Daily quest: budget used and left, sessions, one quest or all |
+| `/catalog` | Curated roadmaps |
+| `/roadmaps`, `/roadmaps/{id}` | Your roadmaps; one roadmap, with Edit Mode for its owner |
+| `/roadmaps/{id}/enroll` | Starting a quest |
+| `/enrollments/{id}` | A quest: skill tree or list, step drawer and schedule |
+
+Sign-in is shown in place of whatever page was asked for.
 
 | File | Holds |
 | --- | --- |
-| `api.ts` | Every call, with the session cookie and CSRF header |
-| `editor/draft.ts` | The draft and the one reducer that changes it |
-| `editor/gates.ts` | The server's graph gates, for instant feedback |
-| `editor/layout.ts`, `GraphCanvas.tsx` | The SVG diagram and drawing links with the pointer |
-| `editor/NodeList.tsx`, `NodeForm.tsx` | The graph in words and every edit by form |
+| `api.ts` | Every call, with the session cookie, CSRF header and `X-Account-Id` |
+| `router.tsx`, `queries.ts`, `useLive.ts` | URLs, the query cache, and ignoring late answers |
+| `Dashboard.tsx`, `DailyPage.tsx`, `Catalog.tsx`, `RoadmapList.tsx` | The list pages |
+| `enroll/` | The enrollment form, placement choices and the schedule |
+| `quest/` | Skill tree with keyboard moves, list mode, step drawer and optimistic changes |
+| `editor/draft.ts`, `gates.ts` | The draft, its one reducer, and the server's graph gates for instant feedback |
+| `editor/layout.ts` | Dagre placing, run by `quest/layout.worker.ts` |
 | `editor/RoadmapPage.tsx` | Saving, refusals, conflicts, signing in again and the leave warning |
 
-User text is always rendered as text, and only `http` and `https` addresses become links.
+User text is always rendered as text, and only `http` and `https` addresses become links. A step's state is told by
+icon, word and border, never by colour alone. See [0043](decisions/0043-app-shell-and-quest-screens.md) and
+[0044](decisions/0044-calls-name-their-account.md).
 
 ## Graph core
 
@@ -176,5 +189,5 @@ environment variables. Session lifetimes are under `server.servlet.session`. Sev
 ## Deployment and operations
 
 `scripts/start` builds and runs the stack locally. CI builds, tests on real PostgreSQL, proves the `graph-core` rule,
-starts the stack, checks roadmaps, the catalog, enrollments, the builder in a browser and sign-in through the proxy, and tests a
+starts the stack, checks roadmaps, the catalog, enrollments, the app in a browser and sign-in through the proxy, and tests a
 restore. No staging or production environment exists. See [deploy](../runbooks/deploy.md) and [backup and restore](../runbooks/backup-restore.md).

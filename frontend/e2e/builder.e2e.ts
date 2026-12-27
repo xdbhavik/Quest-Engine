@@ -183,3 +183,191 @@ test('two tabs: a later save keeps its edits, and either side can be chosen', as
   await expect(first.getByRole('button', { name: 'Late change', exact: true })).toHaveCount(0)
   await first.context().close()
 })
+
+/** The step's box in the skill tree. */
+const step = (page: Page, title: string) =>
+  page.locator('g.tree-node').filter({ has: page.locator('title', { hasText: title }) })
+
+const drawer = (page: Page) => page.getByRole('complementary')
+const used = (page: Page) => page.getByText(/of \d+ minutes used/)
+
+/** The quest the next tests work on, begun by the first of them. */
+let quest = ''
+
+test('after signing up, a roadmap is built, started and a daily session finished', async ({ browser, baseURL }) => {
+  const page = await signedIn(browser, baseURL)
+  await newRoadmap(page, 'Daily session')
+  await addNode(page, 'First lesson')
+  await page.getByRole('button', { name: 'Add checklist item' }).click()
+  await page.getByLabel('Label').fill('Read it')
+  await addNode(page, 'Final project')
+  await page.getByLabel('Required goal').check()
+  await page.getByLabel('Add a prerequisite').selectOption({ label: 'First lesson' })
+  await page.getByRole('button', { name: 'Add prerequisite' }).click()
+  await save(page)
+  await expect(page.getByText('Saved as version 1.')).toBeVisible()
+
+  await page.goto('/roadmaps')
+  await page.getByRole('link', { name: 'Start Daily session' }).click()
+  await page.getByRole('button', { name: 'Start this quest' }).click()
+  await expect(page.getByRole('heading', { name: 'Daily session', exact: true })).toBeVisible()
+  quest = new URL(page.url()).pathname
+
+  await page.getByRole('link', { name: 'Daily quest' }).click()
+  await expect(used(page)).toHaveText(/^0 of 60 minutes used/)
+  await page.getByRole('list', { name: "Today's sessions" }).getByRole('link', { name: 'First lesson' }).click()
+
+  await step(page, 'First lesson').click()
+  await drawer(page).getByRole('button', { name: 'Start', exact: true }).click()
+  // The box shows the tick a moment after the click, which check() does not wait for.
+  const item = drawer(page).getByRole('checkbox', { name: /Read it/ })
+  await item.click()
+  await expect(item).toBeChecked()
+  await drawer(page).getByRole('button', { name: 'Complete' }).click()
+  await expect(step(page, 'First lesson')).toHaveAccessibleName(/Completed/)
+  await expect(step(page, 'Final project')).toHaveAccessibleName(/Available/)
+
+  await page.getByRole('link', { name: 'Daily quest' }).click()
+  await expect(used(page)).toHaveText(/^[1-9]\d* of 60 minutes used/)
+  await expect(page.getByRole('list', { name: "Today's sessions" })).toContainText('Final project')
+  // And after a reload, which shows what the server holds.
+  await page.reload()
+  await expect(used(page)).toHaveText(/^[1-9]\d* of 60 minutes used/)
+  await page.context().close()
+})
+
+test('on a narrow screen the steps are listed, and nothing runs off the side', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, storageState: session, viewport: { width: 375, height: 800 } })
+  const page = await context.newPage()
+  await page.goto(quest)
+  const steps = page.getByRole('list', { name: 'Steps' })
+  await expect(steps).toBeVisible()
+  await expect(page.locator('g.tree-node')).toHaveCount(0)
+  await steps.getByRole('button', { name: 'Final project' }).click()
+  await expect(drawer(page).getByRole('button', { name: 'Start', exact: true })).toBeVisible()
+
+  for (const path of [quest, '/daily', '/']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  }
+  await context.close()
+})
+
+test('a quest is finished with the keyboard alone', async ({ browser, baseURL }) => {
+  const page = await signedIn(browser, baseURL)
+  await page.goto(quest)
+  // The tree is one tab stop, which starts at the first step.
+  await tabTo(page, step(page, 'First lesson'))
+  await page.keyboard.press('ArrowRight')
+  await expect(step(page, 'Final project')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(drawer(page).getByRole('heading', { name: 'Final project' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(step(page, 'Final project')).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await use(page, drawer(page).getByRole('button', { name: 'Start', exact: true }))
+  // Once started, the Start button is gone and the focus is put back on the step's name.
+  await expect(drawer(page).getByRole('button', { name: 'Complete' })).toBeEnabled()
+  await expect(drawer(page).getByRole('heading', { name: 'Final project' })).toBeFocused()
+  await use(page, drawer(page).getByRole('button', { name: 'Complete' }))
+  await expect(page.getByText('You have reached every required goal of this quest.')).toBeVisible()
+  await page.context().close()
+})
+
+test('Back with unsaved changes in the editor asks first', async ({ browser, baseURL }) => {
+  const page = await signedIn(browser, baseURL)
+  await page.goto('/roadmaps')
+  await page.getByRole('link', { name: 'Daily session', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit mode: off' }).click()
+  await page.getByRole('button', { name: 'First lesson', exact: true }).click()
+  await page.getByLabel('Node title').fill('Not saved yet')
+  const editor = page.url()
+
+  /** Presses Back and answers the browser's question. */
+  async function back(leave: boolean) {
+    const asked = page.waitForEvent('dialog')
+    await page.evaluate(() => window.history.back())
+    const dialog = await asked
+    expect(dialog.type()).toBe('beforeunload')
+    await (leave ? dialog.accept() : dialog.dismiss())
+  }
+
+  await back(false)
+  expect(page.url()).toBe(editor)
+  await expect(page.getByLabel('Node title')).toHaveValue('Not saved yet')
+
+  await back(true)
+  await expect(page.getByRole('heading', { name: 'My roadmaps' })).toBeVisible()
+  await page.context().close()
+})
+
+/** Four layers of 50 steps, the last layer the goals, each step linked to the next layer, up to `links` links. */
+function largeGraph(links: number) {
+  const nodes = Array.from({ length: 200 }, (_, i) => ({
+    key: `new:n${i}`,
+    title: `Node ${i}`,
+    tier: Math.floor(i / 50) + 1,
+    estimatedMinutes: 10 + (i % 50),
+    requiredGoal: i >= 150,
+    checklist: [],
+    resources: [],
+  }))
+  const edges: { from: string; to: string }[] = []
+  for (let shift = 0; edges.length < links; shift++) {
+    for (let from = 0; from < 150 && edges.length < links; from++) {
+      const to = (Math.floor(from / 50) + 1) * 50 + ((from + shift) % 50)
+      edges.push({ from: `new:n${from}`, to: `new:n${to}` })
+    }
+  }
+  return { baseVersionId: null, nodes, edges }
+}
+
+/** Saves a large roadmap, starts it and answers the quest's page. */
+async function largeQuest(page: Page, links: number) {
+  const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')!.value
+  const headers = { 'X-XSRF-TOKEN': token }
+  const sent = async (method: 'post' | 'put', path: string, data: unknown) => {
+    const answer = await page.request[method](path, { headers, data })
+    expect(answer.ok(), `${path} answered ${answer.status()}`).toBe(true)
+    return answer.json()
+  }
+  const roadmap = await sent('post', '/api/roadmaps', { title: `Large ${links}` })
+  const draft = await sent('put', `/api/roadmaps/${roadmap.id}/draft`, largeGraph(links))
+  const enrollment = await sent('post', `/api/roadmaps/${roadmap.id}/enroll`, {
+    versionId: draft.version.id,
+    startingLevel: 'BEGINNER',
+    confirmedNodeKeys: [],
+  })
+  return `/enrollments/${enrollment.id}`
+}
+
+// The requirement is under 1 second on a mid-range laptop (§13). The times are printed to be read against that; the
+// bound asserted here is loose, so that a slow shared build machine does not fail the run.
+for (const links of [297, 1000]) {
+  test(`the skill tree of 200 steps and ${links} links is drawn`, async ({ browser, baseURL }) => {
+    const page = await signedIn(browser, baseURL)
+    await page.goto('/')
+    const path = await largeQuest(page, links)
+    // Notes the time since the page was asked for at which all 200 boxes have been painted.
+    await page.addInitScript(() => {
+      const seen = new MutationObserver(() => {
+        if (document.querySelectorAll('g.tree-node').length < 200) return
+        seen.disconnect()
+        requestAnimationFrame(() => setTimeout(() => Object.assign(window, { drawn: performance.now() })))
+      })
+      seen.observe(document, { childList: true, subtree: true })
+    })
+    const times: number[] = []
+    for (let load = 0; load < 5; load++) {
+      await page.goto(path)
+      const drawn = await page.waitForFunction(() => (window as unknown as { drawn?: number }).drawn)
+      times.push(Math.round((await drawn.jsonValue())!))
+    }
+    times.sort((a, b) => a - b)
+    console.log(`200 steps, ${links} links: drawn after ${times.join(', ')} ms, median ${times[2]} ms.`)
+    expect(times[2]).toBeLessThan(5000)
+    await page.context().close()
+  })
+}
