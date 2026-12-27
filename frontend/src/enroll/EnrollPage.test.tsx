@@ -89,7 +89,7 @@ test('goes to the new quest', async () => {
   await screen.findByRole('button', { name: 'Start this quest' })
   start()
 
-  await screen.findByRole('list', { name: 'Steps' })
+  await screen.findByRole('group', { name: 'Show the steps as' })
   expect(window.location.pathname).toBe('/enrollments/e1')
 })
 

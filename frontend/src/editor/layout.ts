@@ -1,6 +1,6 @@
 import { Graph as DagreGraph, layout as arrange } from '@dagrejs/dagre'
 import { LIMITS } from './gates'
-import { COLUMN_GAP, NODE_SIZE, ROW_GAP, type Size } from './nodeSize'
+import { COLUMN_GAP, linkKey, NODE_SIZE, ROW_GAP, type Size } from './nodeSize'
 
 /** Where the nodes of a graph go, left to right by prerequisite (decision: Dagre, task 1.11.3). Run in a worker. */
 
@@ -23,8 +23,6 @@ export interface Layout {
   width: number
   height: number
 }
-
-export const linkKey = (from: string, to: string) => `${from} ${to}`
 
 export function layout(graph: Graph, size: Size = NODE_SIZE): Layout {
   if (graph.nodes.length > LIMITS.maxNodes || graph.edges.length > LIMITS.maxEdges) return columns(graph, size)

@@ -174,3 +174,59 @@ button {
   flex: 1 1 20rem;
   padding: 0 1rem 1rem;
 }
+
+.tree {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+}
+
+.tree-node {
+  cursor: pointer;
+}
+
+.tree-node .box,
+.tree-node .inner {
+  fill: #fff;
+  stroke: #333;
+  stroke-width: 2;
+}
+
+.tree-node .inner {
+  fill: none;
+}
+
+.tree-node.locked .box {
+  fill: #f0f0f0;
+  stroke: #767676;
+  stroke-dasharray: 8 4;
+}
+
+.tree-node.locked text {
+  fill: #555;
+}
+
+.tree-node.in_progress .box {
+  stroke-width: 5;
+}
+
+.tree-node.credited .box {
+  stroke-dasharray: 2 4;
+  stroke-width: 4;
+}
+
+.tree-node.chosen .box {
+  fill: #e5efff;
+}
+
+.tree .edge {
+  fill: none;
+}
+
+.tree .edge.dim {
+  stroke: #999;
+  stroke-dasharray: 6 4;
+}
+
+.tree .edge.critical {
+  stroke-width: 4;
+}

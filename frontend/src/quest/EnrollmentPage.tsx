@@ -5,6 +5,7 @@ import { Schedule, type ScheduleChange } from '../enroll/Schedule'
 import { Link } from '../router'
 import { NodeDrawer, type NodeAction } from './NodeDrawer'
 import { listButtonId, NodeListView } from './NodeListView'
+import { SkillTree, treeNodeId } from './SkillTree'
 
 interface Props {
   id: string
@@ -18,6 +19,9 @@ const statusNotes: Partial<Record<EnrollmentDetail['status'], string>> = {
   ABANDONED: 'You abandoned this quest. It can no longer be worked on.',
 }
 
+/** A graph is hard to use on a narrow screen, so the list comes first there (§12). */
+const NARROW = '(max-width: 48rem)'
+
 export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
   const client = useQueryClient()
   const path = `/api/enrollments/${encodeURIComponent(id)}`
@@ -30,6 +34,8 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
   /** Why the last change was refused, and by which part of the page it was asked. */
   const [refusal, setRefusal] = useState({ from: 'step', message: '' })
   const [newer, setNewer] = useState('')
+  const [view, setView] = useState<'graph' | 'list'>(() => (window.matchMedia?.(NARROW).matches ? 'list' : 'graph'))
+  const [undrawn, setUndrawn] = useState(false)
   // One change at a time, also for two clicks before the page is drawn again.
   const sending = useRef(false)
 
@@ -47,7 +53,10 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
   }
 
   function close() {
-    if (selected) document.getElementById(listButtonId(selected))?.focus()
+    if (selected) {
+      const opener = view === 'graph' ? treeNodeId(selected) : listButtonId(selected)
+      document.getElementById(opener)?.focus()
+    }
     select('')
   }
 
@@ -93,6 +102,22 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
     void send('step', 'POST', `/nodes/${encodeURIComponent(node!.key)}/${action}`)
   }
 
+  function show(chosen: 'graph' | 'list') {
+    setView(chosen)
+    setUndrawn(false)
+  }
+
+  function graphFailed() {
+    setView('list')
+    setUndrawn(true)
+  }
+
+  const viewButton = (chosen: 'graph' | 'list', name: string) => (
+    <button type="button" aria-pressed={view === chosen} onClick={() => show(chosen)}>
+      {name}
+    </button>
+  )
+
   function escape(event: KeyboardEvent) {
     if (event.key === 'Escape' && node) close()
   }
@@ -116,8 +141,17 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
           onAbandon={abandon}
         />
       )}
+      <div role="group" aria-label="Show the steps as">
+        {viewButton('graph', 'Graph')}
+        {viewButton('list', 'List')}
+      </div>
+      {undrawn && <p role="alert">The skill tree could not be drawn, so the steps are listed.</p>}
       <div className="quest">
-        <NodeListView detail={detail} selected={selected} onSelect={select} />
+        {view === 'graph' ? (
+          <SkillTree detail={detail} selected={selected} onSelect={select} onFail={graphFailed} />
+        ) : (
+          <NodeListView detail={detail} selected={selected} onSelect={select} />
+        )}
         {node && (
           <NodeDrawer
             detail={detail}

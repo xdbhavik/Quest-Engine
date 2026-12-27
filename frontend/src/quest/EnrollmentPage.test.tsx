@@ -8,6 +8,8 @@ import { enrollmentDetail, questNode } from './testData'
 beforeEach(() => {
   document.cookie = 'XSRF-TOKEN=token'
   window.history.replaceState(null, '', '/enrollments/e1')
+  // These are about list mode, which is what a narrow screen starts in.
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
 })
 
 afterEach(() => {
