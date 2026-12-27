@@ -8,6 +8,10 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-25): start here
 
+**2026-12-27: resumed on the user's word; they are away, the Phase 1 standing instruction applies, and in-plan plans
+(1.11, 1.12) are built with the recommended answers without waiting.** CI passed on `529facf` (run 51835963875, all
+three jobs). Nothing further is pushed. Stop at the 1.12 gate.
+
 **Stopped on the user's instruction (2026-12-26): everything committed and pushed to `origin/main`, then session ended.**
 1.7 to 1.10 are built and pushed. Lines below that say they are unpushed or waiting predate this push. CI on this push
 has not been checked: check it first (public API, as before), and remember the `stack` failure of run 51760985155.
