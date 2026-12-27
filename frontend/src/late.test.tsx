@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
+import { roadmapDetail } from './editor/testData'
 import { empty, fakeServer, json } from './testServer'
 
 // Answers that arrive after the session, or the page, that asked for them has gone.
@@ -115,4 +116,49 @@ test('a late answer to signing out does not undo a new sign-in', async () => {
 
   await waitFor(() => expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy())
   expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
+})
+
+test('a late success does not take the user back from where they have gone', async () => {
+  window.history.replaceState(null, '', '/roadmaps/aaaa/enroll')
+  const slow = held(json({ id: 'e1' }, 201))
+  const calls = fakeServer({
+    'GET /api/health': health,
+    'GET /api/me': json(ann),
+    'GET /api/enrollments/e1': expired,
+    'GET /api/roadmaps/aaaa': json(roadmapDetail()),
+    'POST /api/roadmaps/aaaa/enroll': slow.answer,
+    'GET /api/roadmaps?page=0': list,
+  })
+  render(<App />)
+  await press('Start this quest')
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  fireEvent.click(screen.getByRole('link', { name: 'My roadmaps' }))
+  await screen.findByRole('heading', { name: 'My roadmaps' })
+  await slow.send()
+
+  expect(window.location.pathname).toBe('/roadmaps')
+})
+
+test('a late success in Create does not take the user away from where they have gone', async () => {
+  const slow = held(json({ id: 'new-id' }, 201))
+  const calls = fakeServer({
+    'GET /api/health': health,
+    'GET /api/me': json(ann),
+    'GET /api/roadmaps?page=0': list,
+    'GET /api/me/daily': json({ items: [], emptyReason: 'NO_ELIGIBLE_WORK' }),
+    'GET /api/enrollments?page=0': json({ enrollments: [], page: 0, hasMore: false }),
+    'POST /api/roadmaps': slow.answer,
+  })
+  const assign = vi.fn()
+  vi.spyOn(window, 'location', 'get').mockReturnValue({ pathname: '/roadmaps', assign } as unknown as Location)
+  render(<App />)
+  fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Learn C++' } })
+  await press('Create')
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  vi.mocked(window.location).pathname = '/'
+  fireEvent.popState(window)
+  await screen.findByRole('heading', { name: 'Dashboard' })
+  await slow.send()
+
+  expect(assign).not.toHaveBeenCalled()
 })

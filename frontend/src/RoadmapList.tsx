@@ -53,7 +53,7 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
       if (!live()) return
       if (who.id !== me.id) return onUserChanged(who)
       const created = await requestAs<RoadmapSummary>(me.id, 'POST', '/api/roadmaps', { title, goalText })
-      open(`/roadmaps/${created.id}`)
+      if (live()) open(`/roadmaps/${created.id}`)
     } catch (failure) {
       fail(failure)
       setBusy(false)

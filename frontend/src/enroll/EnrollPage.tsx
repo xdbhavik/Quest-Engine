@@ -97,7 +97,7 @@ export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
         language: language.trim() || null,
       })
       await client.invalidateQueries({ queryKey: [me.id] })
-      navigate(`/enrollments/${made.id}`)
+      if (live()) navigate(`/enrollments/${made.id}`)
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.status === 401) return onSignedOut()
       setBusy(false)
