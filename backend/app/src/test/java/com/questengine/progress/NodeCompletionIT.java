@@ -13,9 +13,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +30,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** Completing a node over HTTP against real PostgreSQL. */
 class NodeCompletionIT extends ProgressApiTest {
+
+    /** How often each way of completing two prerequisites together is tried (task 1.12.3). */
+    private static final int ROUNDS = 20;
 
     @MockitoBean
     private Clock clock;
@@ -260,6 +270,122 @@ class NodeCompletionIT extends ProgressApiTest {
         assertThat(count("daily_activity_log")).isEqualTo(completed ? 1 : 0);
         assertThat(revision(quest)).isEqualTo(2);
         assertError(answers.get(completed ? 1 : 0), 409, "CONFLICT");
+    }
+
+    @Test
+    void repeatingTheFinalGoalOfACompletedEnrollmentMovesNothing() throws Exception {
+        Quest quest = diamond(signIn("ann"));
+        finish(quest, "a");
+        finish(quest, "b");
+        finish(quest, "c");
+        finish(quest, "d");
+        List<String> before = rows();
+        List<String> days = days();
+        List<String> ledger = ledger();
+        List<String> totals = totals();
+
+        JsonNode again = quest.done("complete", "d");
+
+        assertThat(again.get("state").asText()).isEqualTo("COMPLETED");
+        assertThat(again.get("enrollmentStatus").asText()).isEqualTo("COMPLETED");
+        assertThat(again.get("progressRevision").asLong()).isEqualTo(8);
+        assertThat(again.get("changed")).isEmpty();
+        assertThat(revision(quest)).isEqualTo(8);
+        assertThat(rows()).isEqualTo(before);
+        assertThat(days()).isEqualTo(days);
+        assertThat(ledger()).isEqualTo(ledger);
+        assertThat(totals()).isEqualTo(totals);
+    }
+
+    @Test
+    void twoPrerequisitesQueuedTogetherUnlockTheirSuccessorOnceEveryTime() throws Exception {
+        ApiClient ann = signIn("ann");
+        for (int round = 0; round < ROUNDS; round++) {
+            Quest quest = join(ann);
+            String earlier = round % 2 == 0 ? "b" : "c";
+            String later = round % 2 == 0 ? "c" : "b";
+
+            List<HttpResponse<String>> answers = whileLocked("SELECT id FROM users FOR UPDATE", null,
+                    () -> quest.act("complete", earlier), () -> quest.act("complete", later));
+
+            assertUnlockedOnce(quest, answers, "round " + round);
+        }
+    }
+
+    @Test
+    void twoPrerequisitesReleasedTogetherUnlockTheirSuccessorOnceEveryTime() throws Exception {
+        ApiClient ann = signIn("ann");
+        for (int round = 0; round < ROUNDS; round++) {
+            Quest quest = join(ann);
+            String one = round % 2 == 0 ? "b" : "c";
+            String other = round % 2 == 0 ? "c" : "b";
+
+            assertUnlockedOnce(quest, together(() -> quest.act("complete", one), () -> quest.act("complete", other)),
+                    "round " + round);
+        }
+    }
+
+    /** b and c, both started, lead to d, the goal. One prerequisite alone must leave d locked. */
+    private Quest join(ApiClient client) throws Exception {
+        jdbc.sql("DELETE FROM rate_limit_counters").update();
+        Quest quest = quest(client, List.of(step("b"), step("c"), goal("d")), "b>d", "c>d");
+        quest.done("start", "b");
+        quest.done("start", "c");
+        assertThat(nodes(quest)).containsExactly("b IN_PROGRESS", "c IN_PROGRESS", "d LOCKED");
+        assertThat(revision(quest)).isEqualTo(2);
+        return quest;
+    }
+
+    private void assertUnlockedOnce(Quest quest, List<HttpResponse<String>> answers, String round) throws Exception {
+        List<String> unlocked = new ArrayList<>();
+        for (HttpResponse<String> answer : answers) {
+            assertThat(answer.statusCode()).as(round + ": " + answer.body()).isEqualTo(200);
+            for (JsonNode changed : ApiClient.body(answer).get("changed")) {
+                unlocked.add(changed.get("nodeKey").asText() + " " + changed.get("state").asText());
+            }
+        }
+        assertThat(unlocked).as(round).containsExactly(quest.keys().get("d") + " AVAILABLE");
+        assertThat(nodes(quest)).as(round).containsExactly("b COMPLETED", "c COMPLETED", "d AVAILABLE");
+        assertThat(revision(quest)).as(round).isEqualTo(4);
+        assertThat(jdbc.sql("SELECT node_key::text FROM xp_ledger WHERE reason = 'NODE' AND enrollment_id = ?::uuid")
+                .param(quest.id()).query(String.class).list())
+                .as(round)
+                .containsExactlyInAnyOrder(quest.keys().get("b"), quest.keys().get("c"));
+    }
+
+    /** Sends the requests from their own threads, all released at once, with nothing holding them back. */
+    @SafeVarargs
+    private static List<HttpResponse<String>> together(Callable<HttpResponse<String>>... requests) throws Exception {
+        CountDownLatch ready = new CountDownLatch(requests.length);
+        CountDownLatch go = new CountDownLatch(1);
+        try (ExecutorService threads = Executors.newFixedThreadPool(requests.length)) {
+            List<Future<HttpResponse<String>>> answers = new ArrayList<>();
+            for (Callable<HttpResponse<String>> request : requests) {
+                answers.add(threads.submit(() -> {
+                    ready.countDown();
+                    go.await();
+                    return request.call();
+                }));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            List<HttpResponse<String>> responses = new ArrayList<>();
+            for (Future<HttpResponse<String>> answer : answers) {
+                responses.add(answer.get(30, TimeUnit.SECONDS));
+            }
+            return responses;
+        }
+    }
+
+    private List<String> ledger() {
+        return jdbc.sql("SELECT l::text FROM xp_ledger l ORDER BY l::text").query(String.class).list();
+    }
+
+    /** Each account's XP and each enrollment's status and revision. */
+    private List<String> totals() {
+        return jdbc.sql("SELECT u::text FROM (SELECT total_xp::text AS total FROM users UNION ALL "
+                + "SELECT status || ' ' || progress_revision FROM enrollments) u ORDER BY 1")
+                .query(String.class).list();
     }
 
     /** Starts and completes a node. */
