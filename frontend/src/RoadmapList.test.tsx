@@ -1,5 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render as mount, screen, waitFor } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { createQueryClient } from './queries'
 import { RoadmapList } from './RoadmapList'
 import { fakeServer, json, offline } from './testServer'
 
@@ -11,6 +14,11 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+/** Renders with a cache of its own, which reports a session that has ended. */
+function render(page: ReactElement, onUnauthorized: () => void = () => {}) {
+  return mount(<QueryClientProvider client={createQueryClient(onUnauthorized)}>{page}</QueryClientProvider>)
+}
 
 const ann = { id: 'u1', username: 'ann' }
 const none = { roadmaps: [], page: 0, hasMore: false }
@@ -78,7 +86,7 @@ test.each([
 test('goes back to signing in when the session has ended', async () => {
   fakeServer({ 'GET /api/roadmaps?page=0': json({ code: 'UNAUTHORIZED', message: 'x' }, 401) })
   const onSignedOut = vi.fn()
-  render(<RoadmapList me={ann} onUserChanged={vi.fn()} onSignedOut={onSignedOut} />)
+  render(<RoadmapList me={ann} onUserChanged={vi.fn()} onSignedOut={vi.fn()} />, onSignedOut)
 
   await waitFor(() => expect(onSignedOut).toHaveBeenCalled())
 })

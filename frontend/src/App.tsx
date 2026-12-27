@@ -1,7 +1,10 @@
+import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { ApiFailure, describe, request, type Me } from './api'
+import { ApiFailure, describe, request, type Account, type Me } from './api'
 import { RoadmapPage } from './editor/RoadmapPage'
+import { createQueryClient, fetchMe, forgetOthers, meKey, signedOut } from './queries'
 import { RoadmapList } from './RoadmapList'
+import { Link, match, usePath, type Route } from './router'
 import { SignIn } from './SignIn'
 
 type Health = 'checking' | 'up' | 'down'
@@ -36,29 +39,67 @@ function ServerStatus() {
   )
 }
 
-/** Null means nobody is signed in, and undefined that it is not known yet. */
-type Session = Me | null | undefined
+const sections: [string, string][] = [['/roadmaps', 'My roadmaps']]
 
-/** Two real URLs and ordinary links. Package 1.11 replaces this with the app shell and a router. */
-export function App({ reload = () => window.location.reload() }: { reload?: () => void }) {
-  const [me, setMe] = useState<Session>(undefined)
+const titles: Record<Route['name'], string> = {
+  home: 'My roadmaps',
+  daily: 'Daily quest',
+  catalog: 'Catalog',
+  roadmaps: 'My roadmaps',
+  editor: 'Roadmap',
+  enroll: 'Start a quest',
+  enrollment: 'Quest',
+  missing: 'No such page',
+}
+
+type Reload = () => void
+
+export function App({ reload = () => window.location.reload() }: { reload?: Reload }) {
+  const [client] = useState(() => createQueryClient(signedOut))
+  return (
+    <QueryClientProvider client={client}>
+      <Shell reload={reload} />
+    </QueryClientProvider>
+  )
+}
+
+function Shell({ reload }: { reload: Reload }) {
+  const client = useQueryClient()
+  const path = usePath()
+  const route = match(path)
+  const editing = route.name === 'editor'
+  // Undefined means it is not known yet, null that nobody is signed in. The editor holds a draft and asks for a new
+  // sign-in itself, so nothing is read again behind its back.
+  const session = useQuery({
+    queryKey: meKey,
+    queryFn: ({ signal }) => fetchMe(signal),
+    refetchOnMount: false,
+    refetchOnWindowFocus: !editing,
+    refetchOnReconnect: !editing,
+  })
+  const me = session.data
   const [error, setError] = useState('')
   const unsaved = useRef(false)
+  const account = useRef<string>(undefined)
+  const main = useRef<HTMLElement>(null)
+  const shown = useRef(path)
 
+  // Another account may have signed in, for example in another tab.
   useEffect(() => {
-    const controller = new AbortController()
-    request<Me | undefined>('GET', '/api/me', undefined, controller.signal)
-      .then((answer) => {
-        if (typeof answer?.username === 'string') setMe(answer)
-        else setError('The server gave an answer that could not be read. Reload to try again.')
-      })
-      .catch((failure) => {
-        if (controller.signal.aborted) return
-        if (failure instanceof ApiFailure && failure.status === 401) setMe(null)
-        else setError(describe(failure))
-      })
-    return () => controller.abort()
-  }, [])
+    if (me === undefined) return
+    if (me && account.current && account.current !== me.id) setError(`You are now signed in as ${me.username}.`)
+    account.current = me?.id
+    forgetOthers(client, me?.id)
+  }, [me?.id, me === null])
+
+  // A new page is announced by moving the focus to it, as a page load would.
+  useEffect(() => {
+    document.title = `${titles[route.name]} - Quest Engine`
+    if (shown.current === path) return
+    shown.current = path
+    setError('')
+    main.current?.focus()
+  }, [path])
 
   // Back can restore this page as it was left, with another session's data on it or a button still disabled.
   useEffect(() => {
@@ -69,62 +110,101 @@ export function App({ reload = () => window.location.reload() }: { reload?: () =
     return () => window.removeEventListener('pageshow', restored)
   }, [])
 
+  function signedIn(who: Me) {
+    setError('')
+    client.setQueryData(meKey, who as Account)
+  }
+
   async function signOut() {
     // Signing out stays on the page, so the browser would not ask.
     if (unsaved.current && !window.confirm('You have unsaved changes. Sign out and lose them?')) return
     setError('')
     try {
       await request('POST', '/api/auth/logout')
-      setMe(null)
+      signedOut(client)
     } catch (failure) {
-      if (failure instanceof ApiFailure && failure.status === 401) setMe(null)
+      if (failure instanceof ApiFailure && failure.status === 401) signedOut(client)
       else setError(describe(failure))
     }
   }
 
-  const path = window.location.pathname
-  const roadmapId = /^\/roadmaps\/([0-9a-f-]+)$/i.exec(path)?.[1]
+  const failed = me === undefined && session.isError ? describe(session.error) : ''
 
   return (
     <>
       <header>
         <h1>
-          <a href="/">Quest Engine</a>
+          <Link href="/">Quest Engine</Link>
         </h1>
         {me && (
-          <p>
-            Signed in as {me.username}{' '}
-            <button type="button" onClick={signOut}>
-              Sign out
-            </button>
-          </p>
+          <>
+            <nav aria-label="Main">
+              <ul>
+                {sections.map(([href, name]) => (
+                  <li key={href}>
+                    <Link href={href} aria-current={path === href ? 'page' : undefined}>
+                      {name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+            <p>
+              Signed in as {me.username}{' '}
+              <button type="button" onClick={signOut}>
+                Sign out
+              </button>
+            </p>
+          </>
         )}
       </header>
-      <main>
-        {error && <p role="alert">{error}</p>}
-        {me === undefined && !error && <p>Loading…</p>}
-        {me === null && <SignIn onSignedIn={setMe} />}
-        {me && path === '/' && (
-          // Keyed by the account, so nothing typed or listed for one is left for the next.
-          <RoadmapList
-            key={me.id}
+      <main ref={main} tabIndex={-1}>
+        {(error || failed) && <p role="alert">{error || failed}</p>}
+        {me === undefined && !failed && <p>Loading…</p>}
+        {me === null && <SignIn onSignedIn={signedIn} />}
+        {me && (
+          // Keyed by the account and the page, so nothing typed or listed for one is left for the next.
+          <Page
+            key={`${me.id} ${path}`}
+            route={route}
             me={me}
             onUserChanged={(who) => {
-              setMe(who)
+              account.current = who.id
+              client.setQueryData(meKey, who as Account)
               setError(`You are now signed in as ${who.username}, so nothing was created.`)
             }}
-            onSignedOut={() => setMe(null)}
+            onSignedOut={() => signedOut(client)}
+            onUnsaved={(value) => (unsaved.current = value)}
           />
         )}
-        {me && roadmapId && <RoadmapPage
-            id={roadmapId}
-            me={me}
-            onSignedOut={() => setMe(null)}
-            onUnsaved={(value) => (unsaved.current = value)}
-          />}
-        {me && path !== '/' && !roadmapId && <p>There is no such page. <a href="/">My roadmaps</a></p>}
       </main>
       <ServerStatus />
     </>
   )
+}
+
+interface PageProps {
+  route: Route
+  me: Me
+  onUserChanged: (who: Me) => void
+  onSignedOut: () => void
+  onUnsaved: (unsaved: boolean) => void
+}
+
+function Page({ route, me, onUserChanged, onSignedOut, onUnsaved }: PageProps) {
+  switch (route.name) {
+    case 'home':
+    case 'roadmaps':
+      return <RoadmapList me={me} onUserChanged={onUserChanged} onSignedOut={onSignedOut} />
+    case 'editor':
+      return <RoadmapPage id={route.id} me={me} onSignedOut={onSignedOut} onUnsaved={onUnsaved} />
+    case 'missing':
+      return (
+        <p>
+          There is no such page. <Link href="/roadmaps">My roadmaps</Link>
+        </p>
+      )
+    default:
+      return <p>This screen is not built yet.</p>
+  }
 }

@@ -79,3 +79,37 @@ test('after registering, a failed sign-in leaves the form for signing in', async
   await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(me))
   expect(calls.map((c) => c.path)).toEqual(['/api/auth/register', '/api/auth/login', '/api/auth/login'])
 })
+
+function createAccount() {
+  fireEvent.click(screen.getByRole('button', { name: 'I need an account' }))
+  fill('Email', 'ann@example.com')
+  fill(/Username/, 'ann')
+  fill('Password', 'correct horse battery')
+  fireEvent.click(screen.getByRole('button', { name: 'Register and sign in' }))
+}
+
+const refused = (field: string) =>
+  json({ code: 'VALIDATION_FAILED', message: 'No.', details: { fields: [{ field, message: 'is wrong' }] } }, 400)
+
+test("registers with the browser's time zone, and without one if the server does not know it", async () => {
+  const calls = fakeServer({
+    'POST /api/auth/register': [refused('timezone'), empty(201)],
+    'POST /api/auth/login': json(me),
+  })
+  const onSignedIn = vi.fn()
+  render(<SignIn onSignedIn={onSignedIn} />)
+  createAccount()
+
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(me))
+  expect(calls[0]!.body).toHaveProperty('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone)
+  expect(calls[1]!.body).not.toHaveProperty('timezone')
+})
+
+test('does not register again when something else is refused', async () => {
+  const calls = fakeServer({ 'POST /api/auth/register': refused('username') })
+  render(<SignIn onSignedIn={vi.fn()} />)
+  createAccount()
+
+  expect((await screen.findByRole('alert')).textContent).toMatch(/username is wrong/)
+  expect(calls).toHaveLength(1)
+})

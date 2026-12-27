@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
 import { ApiFailure, describe, request, type Me, type RoadmapList as Page, type RoadmapSummary } from './api'
 
 interface Props {
@@ -12,28 +13,21 @@ interface Props {
 
 export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => window.location.assign(path) }: Props) {
   const [page, setPage] = useState(0)
-  const [list, setList] = useState<Page>()
-  const [error, setError] = useState('')
+  const [createError, setError] = useState('')
   const [title, setTitle] = useState('')
   const [goalText, setGoalText] = useState('')
   const [busy, setBusy] = useState(false)
+  const found = useQuery({
+    queryKey: [me.id, 'roadmaps', page],
+    queryFn: ({ signal }) => request<Page>('GET', `/api/roadmaps?page=${page}`, undefined, signal),
+  })
+  const list = found.data
+  const error = createError || (found.isError ? describe(found.error) : '')
 
   function fail(failure: unknown) {
     if (failure instanceof ApiFailure && failure.status === 401) onSignedOut()
     else setError(describe(failure))
   }
-
-  useEffect(() => {
-    const controller = new AbortController()
-    setList(undefined)
-    setError('')
-    request<Page>('GET', `/api/roadmaps?page=${page}`, undefined, controller.signal)
-      .then(setList)
-      .catch((failure) => {
-        if (!controller.signal.aborted) fail(failure)
-      })
-    return () => controller.abort()
-  }, [page])
 
   async function create(event: FormEvent) {
     event.preventDefault()

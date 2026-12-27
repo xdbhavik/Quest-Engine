@@ -5,6 +5,15 @@ export interface Me {
   username: string
 }
 
+/** What `GET /api/me` answers. */
+export interface Account extends Me {
+  email: string
+  role: string
+  timezone: string
+  dailyBudgetMinutes: number
+  xp: { total: number; level: number }
+}
+
 export interface RoadmapSummary {
   id: string
   title: string

@@ -1,7 +1,23 @@
 import { useState, type FormEvent } from 'react'
-import { describe, request, type Me } from './api'
+import { ApiFailure, describe, request, type Me } from './api'
 
-/** Sign-in and registration. Package 1.11 replaces it with the real pages. */
+/**
+ * Sends the browser's time zone, which days are counted in. The server refuses a zone it does not know, and the
+ * account can be made without one.
+ */
+async function register(account: { email: string; username: string; password: string }) {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  try {
+    await request('POST', '/api/auth/register', { ...account, timezone })
+  } catch (failure) {
+    const fields = failure instanceof ApiFailure ? failure.details.fields : undefined
+    const onlyZone = Array.isArray(fields) && fields.every((each: { field: string }) => each.field === 'timezone')
+    if (!onlyZone) throw failure
+    await request('POST', '/api/auth/register', account)
+  }
+}
+
+/** Sign-in and registration, shown in place of whatever page was asked for. */
 export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void | Promise<void> }) {
   const [registering, setRegistering] = useState(false)
   const [email, setEmail] = useState('')
@@ -17,7 +33,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void | Promise<
     try {
       // Registering does not sign in.
       if (registering) {
-        await request('POST', '/api/auth/register', { email, username, password })
+        await register({ email, username, password })
         // The account exists now, so a failed sign-in must not offer to register it again.
         setRegistering(false)
       }

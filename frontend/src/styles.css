@@ -1,4 +1,4 @@
-/* Plain and readable. Package 1.11 brings the styled shell. */
+/* Plain and readable. */
 body {
   font-family: system-ui, sans-serif;
   line-height: 1.5;
@@ -10,6 +10,22 @@ body {
 header h1 a {
   color: inherit;
   text-decoration: none;
+}
+
+header nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+}
+
+header nav [aria-current='page'] {
+  font-weight: bold;
+}
+
+main:focus {
+  outline: none;
 }
 
 label {
