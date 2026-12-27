@@ -276,6 +276,91 @@ test('a quest is finished with the keyboard alone', async ({ browser, baseURL })
   await page.context().close()
 })
 
+test('an invalid manual graph is refused, fixed, saved and played', async ({ browser, baseURL }) => {
+  const page = await signedIn(browser, baseURL)
+  await newRoadmap(page, 'Refused then played')
+  await addNode(page, 'Warm up')
+  await addNode(page, 'Show it')
+  // Each needs the other, and no step is a goal.
+  await page.getByLabel('Add a prerequisite').selectOption({ label: 'Warm up' })
+  await page.getByRole('button', { name: 'Add prerequisite' }).click()
+  await page.getByRole('button', { name: 'Warm up', exact: true }).click()
+  await page.getByLabel('Add a prerequisite').selectOption({ label: 'Show it' })
+  await page.getByRole('button', { name: 'Add prerequisite' }).click()
+  await save(page)
+
+  await expect(page.getByRole('alert')).toContainText('Not saved.')
+  const refused = page.getByRole('region', { name: /Refused by the server/ })
+  await expect(refused).toContainText('depend on each other in a cycle')
+  await expect(refused).toContainText('required goal')
+  await expect(page.getByText(/^Saved as version/)).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Remove prerequisite Show it' }).click()
+  await page.getByRole('button', { name: 'Show it', exact: true }).click()
+  await page.getByLabel('Required goal').check()
+  await save(page)
+  // The first version: nothing of the refused save was kept.
+  await expect(page.getByText('Saved as version 1.')).toBeVisible()
+  await expect(refused).toHaveCount(0)
+
+  await page.goto('/roadmaps')
+  await page.getByRole('link', { name: 'Start Refused then played' }).click()
+  await page.getByRole('button', { name: 'Start this quest' }).click()
+  await expect(page.getByRole('heading', { name: 'Refused then played', exact: true })).toBeVisible()
+  for (const title of ['Warm up', 'Show it']) {
+    await step(page, title).click()
+    await drawer(page).getByRole('button', { name: 'Start', exact: true }).click()
+    await drawer(page).getByRole('button', { name: 'Complete' }).click()
+    await expect(step(page, title)).toHaveAccessibleName(/Completed/)
+  }
+  await expect(page.getByText('You have reached every required goal of this quest.')).toBeVisible()
+  await page.context().close()
+})
+
+test('a curated roadmap is started and a daily session finished', async ({ browser, baseURL }) => {
+  const page = await signedIn(browser, baseURL)
+  const listed = await page.request.get('/api/catalog')
+  expect(listed.ok(), `the catalog answered ${listed.status()}`).toBe(true)
+  const { entries } = (await listed.json()) as { entries: { title: string }[] }
+  // Curated templates need a person's approval. Until there is one, this part of task 1.12.1 is not covered.
+  test.skip(entries.length === 0, 'no approved template')
+  const { title } = entries[0]!
+
+  await page.goto('/catalog')
+  await page.getByRole('link', { name: `Start ${title}`, exact: true }).click()
+  // The tests before this one have used up today's minutes.
+  const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')!.value
+  const raised = await page.request.patch('/api/me', {
+    headers: { 'X-XSRF-TOKEN': token },
+    data: { dailyBudgetMinutes: 1440 },
+  })
+  expect(raised.ok(), `/api/me answered ${raised.status()}`).toBe(true)
+  await page.reload()
+  await page.getByRole('button', { name: 'Start this quest' }).click()
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Daily quest' }).click()
+  const session = page
+    .getByRole('list', { name: "Today's sessions" })
+    .getByRole('listitem')
+    .filter({ hasText: `from ${title},` })
+    .first()
+  const link = session.getByRole('link')
+  const lesson = (await link.textContent())!
+  const before = await used(page).textContent()
+  await link.click()
+  await step(page, lesson).first().click()
+  await drawer(page).getByRole('button', { name: 'Start', exact: true }).click()
+  await drawer(page).getByRole('button', { name: 'Complete' }).click()
+  await expect(step(page, lesson).first()).toHaveAccessibleName(/Completed/)
+
+  await page.getByRole('link', { name: 'Daily quest' }).click()
+  await expect(used(page)).not.toHaveText(before!)
+  await page.reload()
+  await expect(used(page)).not.toHaveText(before!)
+  await page.context().close()
+})
+
 test('Back with unsaved changes in the editor asks first', async ({ browser, baseURL }) => {
   const page = await signedIn(browser, baseURL)
   await page.goto('/roadmaps')
