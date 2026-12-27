@@ -165,3 +165,18 @@ test('says when the quest does not exist', async () => {
 
   expect((await screen.findByRole('alert')).textContent).toBe('No such thing.')
 })
+
+test('asks before reopening a completed step', async () => {
+  const calls = open({
+    'GET /api/enrollments/e1': json(basics({ state: 'COMPLETED' })),
+    'POST /api/enrollments/e1/nodes/n1/reopen': json({}),
+  })
+  const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+  const drawer = await choose('Basics')
+  fireEvent.click(drawer.getByRole('button', { name: 'Reopen' }))
+  expect(ask).toHaveBeenCalledWith('Reopen "Basics"? Steps that need it may be locked again. XP already earned is kept.')
+  expect(sent(calls)).toEqual([])
+  fireEvent.click(drawer.getByRole('button', { name: 'Reopen' }))
+
+  await waitFor(() => expect(sent(calls)).toHaveLength(1))
+})

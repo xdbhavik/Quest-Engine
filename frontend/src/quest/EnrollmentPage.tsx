@@ -146,6 +146,11 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
       const question = `${open} checklist ${open === 1 ? 'item is' : 'items are'} not ticked. Complete anyway?`
       if (!window.confirm(question)) return
     }
+    // Reopen takes Complete's place, so the second click of a double click lands on it.
+    if (action === 'reopen') {
+      const question = `Reopen "${node!.title}"? Steps that need it may be locked again. XP already earned is kept.`
+      if (!window.confirm(question)) return
+    }
     const key = node!.key
     const predict = action === 'complete' ? (now: EnrollmentDetail) => completed(now, key) : undefined
     void send('step', 'POST', `/nodes/${encodeURIComponent(key)}/${action}`, undefined, predict)
