@@ -107,6 +107,10 @@ abstract class EnrollmentApiTest {
         return CuratedRoadmaps.load(context, temporary, "made-up");
     }
 
+    UUID branching() {
+        return CuratedRoadmaps.branching(context, temporary, "rehearsal");
+    }
+
     ApiClient signIn(String username) throws Exception {
         ApiClient client = new ApiClient(port);
         String email = username + "@example.com";
