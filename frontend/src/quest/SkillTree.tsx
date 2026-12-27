@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import type { EnrollmentDetail, NodeState, QuestNode } from '../api'
 import type { Point } from '../editor/layout'
 import { linkKey, type Size } from '../editor/nodeSize'
-import { stateNames } from './progress'
+import { needs, stateNames } from './progress'
+import { moveFrom, readingOrder, TREE_KEYS } from './treeKeys'
 import { useLayout } from './useLayout'
 
 const SIZE: Size = { width: 220, height: 88 }
@@ -32,6 +33,9 @@ interface Props {
 export function SkillTree({ detail, selected, onSelect, onFail }: Props) {
   const { layout, failed } = useLayout(detail.nodes, detail.edges, SIZE)
 
+  /** The node that last had the focus. The tree is one tab stop, and tabbing into it lands there. */
+  const [focused, setFocused] = useState<string | null>(null)
+
   useEffect(() => {
     if (failed) onFail()
   }, [failed])
@@ -43,6 +47,20 @@ export function SkillTree({ detail, selected, onSelect, onFail }: Props) {
   // The critical path is a chain, so its links are those between neighbours.
   const critical = new Set(detail.criticalPath)
   const chain = new Set(detail.criticalPath.slice(1).map((to, i) => linkKey(detail.criticalPath[i]!, to)))
+
+  const tabStop = focused && places.has(focused) ? focused : readingOrder(places)[0]
+
+  function press(event: KeyboardEvent, key: string) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      onSelect(key)
+    } else if (TREE_KEYS.includes(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      // Also when there is nowhere to go, so that the page does not scroll instead.
+      event.preventDefault()
+      const to = moveFrom(key, event.key, places, detail.edges)
+      if (to) document.getElementById(treeNodeId(to))?.focus()
+    }
+  }
 
   function path(from: Point, to: Point, key: string) {
     const points = routes.get(key) ?? [
@@ -57,6 +75,8 @@ export function SkillTree({ detail, selected, onSelect, onFail }: Props) {
       <p className="mark">Thick lines and the words “Critical path” mark the longest chain of work left.</p>
       <div className="canvas">
         <svg
+          role="group"
+          aria-label={`Skill tree of ${detail.nodes.length} steps. Left and right follow links, up and down move within a column, Enter opens a step.`}
           width={width + 2 * MARGIN}
           height={height + 2 * MARGIN}
           viewBox={`${-MARGIN} ${-MARGIN} ${width + 2 * MARGIN} ${height + 2 * MARGIN}`}
@@ -101,7 +121,11 @@ export function SkillTree({ detail, selected, onSelect, onFail }: Props) {
                 at={at}
                 critical={critical.has(node.key)}
                 selected={node.key === selected}
+                tabStop={node.key === tabStop}
+                label={labelOf(node, critical.has(node.key), needs(detail, node.key))}
                 onSelect={onSelect}
+                onFocus={setFocused}
+                onKey={press}
               />
             )
           })}
@@ -111,15 +135,34 @@ export function SkillTree({ detail, selected, onSelect, onFail }: Props) {
   )
 }
 
+/** Everything the picture says of a step, and what it needs, in words. */
+function labelOf(node: QuestNode, critical: boolean, before: QuestNode[]): string {
+  return [
+    node.title,
+    stateNames[node.state],
+    `${node.estimatedMinutes} minutes`,
+    node.requiredGoal && 'required goal',
+    critical && 'on the critical path',
+    node.prerequisiteReopened && 'a step it needs was reopened',
+    before.length > 0 && `needs ${before.map((each) => each.title).join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
 interface NodeProps {
   node: QuestNode
   at: Point
   critical: boolean
   selected: boolean
+  tabStop: boolean
+  label: string
   onSelect: (key: string) => void
+  onFocus: (key: string) => void
+  onKey: (event: KeyboardEvent, key: string) => void
 }
 
-function TreeNode({ node, at, critical, selected, onSelect }: NodeProps) {
+function TreeNode({ node, at, critical, selected, tabStop, label, onSelect, onFocus, onKey }: NodeProps) {
   const marks = [node.requiredGoal && 'Required goal', critical && 'Critical path'].filter(Boolean).join(' · ')
   return (
     <g
@@ -127,9 +170,17 @@ function TreeNode({ node, at, critical, selected, onSelect }: NodeProps) {
       data-key={node.key}
       className={`tree-node ${node.state.toLowerCase()}${selected ? ' chosen' : ''}`}
       transform={`translate(${at.x} ${at.y})`}
+      role="button"
+      tabIndex={tabStop ? 0 : -1}
+      aria-label={label}
+      aria-expanded={selected}
       onClick={() => onSelect(node.key)}
+      onFocus={() => onFocus(node.key)}
+      onKeyDown={(event) => onKey(event, node.key)}
     >
       <title>{node.title}</title>
+      {/* Drawn round the box while the node has the keyboard's focus, so that the state's border stays. */}
+      <rect className="ring" x="-4" y="-4" width={SIZE.width + 8} height={SIZE.height + 8} rx="9" />
       <rect className="box" width={SIZE.width} height={SIZE.height} rx="6" />
       {/* SVG has no double border, so a finished step gets a second line inside. */}
       {node.state === 'COMPLETED' && (

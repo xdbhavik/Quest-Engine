@@ -230,3 +230,17 @@ button {
 .tree .edge.critical {
   stroke-width: 4;
 }
+
+.tree-node .ring {
+  fill: none;
+  stroke: none;
+}
+
+.tree-node:focus {
+  outline: none;
+}
+
+.tree-node:focus-visible .ring {
+  stroke: #1a5fb4;
+  stroke-width: 3;
+}
