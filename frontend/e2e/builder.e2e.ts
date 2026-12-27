@@ -428,31 +428,53 @@ async function largeQuest(page: Page, links: number) {
   return `/enrollments/${enrollment.id}`
 }
 
-// The requirement is under 1 second on a mid-range laptop (§13). The times are printed to be read against that; the
-// bound asserted here is loose, so that a slow shared build machine does not fail the run.
-for (const links of [297, 1000]) {
-  test(`the skill tree of 200 steps and ${links} links is drawn`, async ({ browser, baseURL }) => {
-    const page = await signedIn(browser, baseURL)
-    await page.goto('/')
-    const path = await largeQuest(page, links)
-    // Notes the time since the page was asked for at which all 200 boxes have been painted.
-    await page.addInitScript(() => {
-      const seen = new MutationObserver(() => {
-        if (document.querySelectorAll('g.tree-node').length < 200) return
-        seen.disconnect()
-        requestAnimationFrame(() => setTimeout(() => Object.assign(window, { drawn: performance.now() })))
-      })
-      seen.observe(document, { childList: true, subtree: true })
+/** Loads a page `loads` times and answers the milliseconds until `shown` was painted, fastest first. */
+async function loadTimes(page: Page, path: string, shown: { selector: string; count: number; text?: string }) {
+  // Notes the time since the page was asked for at which it was all there.
+  await page.addInitScript(({ selector, count, text }) => {
+    const seen = new MutationObserver(() => {
+      const found = [...document.querySelectorAll(selector)].filter((each) => !text || each.textContent!.includes(text))
+      if (found.length < count) return
+      seen.disconnect()
+      requestAnimationFrame(() => setTimeout(() => Object.assign(window, { drawn: performance.now() })))
     })
-    const times: number[] = []
-    for (let load = 0; load < 5; load++) {
-      await page.goto(path)
-      const drawn = await page.waitForFunction(() => (window as unknown as { drawn?: number }).drawn)
-      times.push(Math.round((await drawn.jsonValue())!))
-    }
-    times.sort((a, b) => a - b)
-    console.log(`200 steps, ${links} links: drawn after ${times.join(', ')} ms, median ${times[2]} ms.`)
-    expect(times[2]).toBeLessThan(5000)
-    await page.context().close()
-  })
+    seen.observe(document, { childList: true, subtree: true, characterData: true })
+  }, shown)
+  const times: number[] = []
+  for (let load = 0; load < 5; load++) {
+    await page.goto(path)
+    const drawn = await page.waitForFunction(() => (window as unknown as { drawn?: number }).drawn)
+    times.push(Math.round((await drawn.jsonValue())!))
+  }
+  return times.sort((a, b) => a - b)
 }
+
+// The requirement is under 1 second on a mid-range laptop (§13). The unthrottled times are printed to be read against
+// that; the bound asserted on them is loose, so that a slow shared build machine does not fail the run. With the
+// processor slowed 4 times the requirement itself is asserted. That is a proxy for a mid-range laptop, not a
+// measurement on one, and it may not slow the worker that lays the tree out.
+for (const slowdown of [1, 4]) {
+  for (const links of [297, 1000]) {
+    const throttled = slowdown > 1 ? `, processor slowed ${slowdown} times (proxy)` : ''
+    test(`the skill tree of 200 steps and ${links} links is drawn${throttled}`, async ({ browser, baseURL }) => {
+      const page = await signedIn(browser, baseURL)
+      await page.goto('/')
+      const path = await largeQuest(page, links)
+      const processor = await page.context().newCDPSession(page)
+      await processor.send('Emulation.setCPUThrottlingRate', { rate: slowdown })
+      const times = await loadTimes(page, path, { selector: 'g.tree-node', count: 200 })
+      console.log(`200 steps, ${links} links${throttled}: drawn after ${times.join(', ')} ms, median ${times[2]} ms.`)
+      expect(times[2]).toBeLessThan(slowdown > 1 ? 1000 : 5000)
+      await page.context().close()
+    })
+  }
+}
+
+// The requirement is a median under 500 ms (§13). The account by now has several quests, two of them of 200 steps.
+test('the daily view loads in under 500 ms at the median', async ({ browser, baseURL }) => {
+  const page = await signedIn(browser, baseURL)
+  const times = await loadTimes(page, '/daily', { selector: 'p', count: 1, text: 'minutes used' })
+  console.log(`/daily: shown after ${times.join(', ')} ms, median ${times[2]} ms.`)
+  expect(times[2]).toBeLessThan(500)
+  await page.context().close()
+})

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Checks enrollments through the frontend proxy of a running local stack: enroll in a saved roadmap, read and list the
 # enrollment, change its schedule, work on its nodes and a checklist item, read the daily queue on the way, read the
-# enrollment after the roadmap is deleted, then abandon it, checking the XP the work earns. Then times the daily queue
-# over several 200-node enrollments against the 300 ms p95 of task 1.12.6. Removes the rows it created.
+# enrollment after the roadmap is deleted, then abandon it, checking the XP the work earns. Then times the reads and
+# writes of an account with several 200-node enrollments against the 300 ms p95 of task 1.12.6, on this machine and
+# one request at a time. Removes the rows it created.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -217,24 +218,86 @@ for i in $(seq "$large"); do
   [ -n "$enrollment" ] || fail "enrolling returned no enrollment ID"
 done
 
-# timed PATH: the seconds of each of 40 reads after 5 to warm up, fastest first.
-timed() {
-  local i
-  for i in $(seq 45); do
-    curl --silent --show-error --fail --max-time 30 -b "$jar" -o "$work/body" -w '%{time_total}\n' "$base$1" \
-      > "$work/time" || fail "GET $1 failed"
-    [ "$i" -le 5 ] || cat "$work/time"
-  done | sort -n
+# Each endpoint is called 45 times, the first 5 to warm up, one request at a time.
+samples=45
+slow=""
+
+# sample METHOD PATH EXPECTED_STATUS [JSON]: one request, whose seconds are added to $work/times.
+sample() {
+  local method=$1 path=$2 expected=$3 json=${4:-} answer
+  local args=(--silent --show-error --max-time 30 -X "$method" -b "$jar" -o "$work/body" -w '%{http_code} %{time_total}')
+  if [ "$method" != GET ]; then args+=(-H "X-XSRF-TOKEN: $(csrf)"); fi
+  if [ -n "$json" ]; then args+=(-H 'Content-Type: application/json' --data "$json"); fi
+  answer=$(curl "${args[@]}" "$base$path") || fail "$method $path failed"
+  [ "${answer% *}" = "$expected" ] ||
+    fail "$method $path returned ${answer% *}, not $expected: $(head -c 2000 "$work/body")"
+  echo "${answer#* }" >>"$work/times"
 }
-for path in /api/me/daily "/api/enrollments/$enrollment/daily"; do
-  times=$(timed "$path")
-  [ "$(wc -l <<<"$times")" -eq 40 ] || fail "not every timed read of $path answered"
+
+# report LABEL: prints what the samples took, notes a p95 over 300 ms and starts the next set.
+report() {
+  local times median p95 slowest
+  times=$(tail -n +6 "$work/times" | sort -n)
+  [ "$(wc -l <<<"$times")" -eq 40 ] || fail "not every timed call of $1 answered"
   median=$(awk 'NR == 20 { printf "%d", $1 * 1000 }' <<<"$times")
   p95=$(awk 'NR == 38 { printf "%d", $1 * 1000 }' <<<"$times")
   slowest=$(awk 'END { printf "%d", $1 * 1000 }' <<<"$times")
-  echo "GET ${path/$enrollment/\{id\}} over $large enrollments of 200 nodes: median $median ms, p95 $p95 ms, slowest $slowest ms."
-  [ "$p95" -le 300 ] || fail "p95 of $path is $p95 ms, over 300 ms"
-done
-request GET /api/me/daily 200
+  echo "$1: median $median ms, p95 $p95 ms, slowest $slowest ms."
+  [ "$p95" -le 300 ] || slow="$slow $1 ($p95 ms);"
+  rm "$work/times"
+}
+
+# read_often LABEL PATH
+read_often() {
+  local i
+  for i in $(seq "$samples"); do sample GET "$2" 200; done
+  report "$1"
+}
+
+sql_value() { echo "$1" | psql_db | tr -d '\r'; }
+
+echo "Timed over $large enrollments of 200 nodes:"
+read_often "GET /api/me" /api/me
+read_often "GET /api/me/daily" /api/me/daily
+# The timed queue has work in it.
 has '"partial":'
-echo "ENROLLMENT CHECK PASSED: enroll, read, list, reschedule, progress, the daily queue and abandon work through $base."
+read_often "GET /api/enrollments/{id}/daily" "/api/enrollments/$enrollment/daily"
+read_often "GET /api/enrollments" /api/enrollments
+read_often "GET /api/enrollments/{id}" "/api/enrollments/$enrollment"
+read_often "GET /api/roadmaps/{id} of 200 nodes" "/api/roadmaps/$roadmap"
+read_often "GET /api/catalog ($(sql_value 'SELECT count(*) FROM catalog_entries WHERE active;') entries)" /api/catalog
+
+# The last enrollment has 50 open nodes: each start and each completion is on another one.
+sql_value "SELECT node_key FROM node_progress WHERE enrollment_id = '$enrollment' AND state = 'AVAILABLE'
+  ORDER BY node_key LIMIT $samples;" >"$work/open"
+[ "$(wc -l <"$work/open")" -eq "$samples" ] || fail "fewer than $samples open nodes to time"
+for node in $(cat "$work/open"); do sample POST "/api/enrollments/$enrollment/nodes/$node/start" 200; done
+report "POST start a node"
+for node in $(cat "$work/open"); do sample POST "/api/enrollments/$enrollment/nodes/$node/complete" 200; done
+report "POST complete a node"
+
+# Ticked and cleared in turn, so that every call writes.
+item=$(sql_value "SELECT i.checklist_key FROM node_checklist_items i JOIN nodes n ON n.id = i.node_id
+  JOIN enrollments e ON e.version_id = n.version_id WHERE e.id = '$enrollment' AND n.node_key = '$node' LIMIT 1;")
+[ -n "$item" ] || fail "no checklist item to time"
+for i in $(seq "$samples"); do
+  sample PUT "/api/enrollments/$enrollment/checklist/$item" 200 "{\"done\":$([ $((i % 2)) = 1 ] && echo true || echo false)}"
+done
+report "PUT a checklist item"
+
+# Each save is a new version of a roadmap nobody is enrolled in.
+request POST /api/roadmaps 201 '{"title":"Check saving"}'
+saved=$(first_id)
+[ -n "$saved" ] || fail "create returned no roadmap ID"
+base_version=null
+for i in $(seq "$samples"); do
+  sed "s/\"baseVersionId\":null/\"baseVersionId\":$base_version/" "$work/large.json" >"$work/draft.json"
+  sample PUT "/api/roadmaps/$saved/draft" 200 "@$work/draft.json"
+  version=$(sed -n 's/^{"version":{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$work/body")
+  [ -n "$version" ] || fail "the save returned no version ID"
+  base_version="\"$version\""
+done
+report "PUT a 200-node draft"
+
+[ -z "$slow" ] || fail "p95 over 300 ms:$slow"
+echo "ENROLLMENT CHECK PASSED: enroll, read, list, reschedule, progress, the daily queue, abandon and the timings work through $base."
