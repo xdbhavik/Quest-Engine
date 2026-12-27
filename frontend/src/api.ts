@@ -204,3 +204,27 @@ export interface CatalogEntry {
   nodeCount: number
   estimatedMinutes: number
 }
+
+export type NodeState = 'LOCKED' | 'AVAILABLE' | 'IN_PROGRESS' | 'COMPLETED' | 'CREDITED'
+
+export interface QuestNode {
+  key: string
+  title: string
+  description: string | null
+  tier: number
+  estimatedMinutes: number
+  requiredGoal: boolean
+  xpValue: number
+  state: NodeState
+  prerequisiteReopened: boolean
+  checklist: (ChecklistView & { done: boolean })[]
+  resourceFit: 'FITS' | 'NONE_FIT' | 'NONE_LISTED'
+  resources: ResourceView[]
+}
+
+export interface EnrollmentDetail extends Enrollment {
+  versionNo: number
+  nodes: QuestNode[]
+  edges: { from: string; to: string }[]
+  criticalPath: string[]
+}

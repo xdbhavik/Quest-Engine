@@ -132,3 +132,45 @@ button {
   border-style: inset;
   font-weight: bold;
 }
+
+.quest {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.steps {
+  flex: 1 1 20rem;
+}
+
+.step {
+  border: 2px solid #555;
+  margin-block: 0.5rem;
+  padding: 0.5rem;
+}
+
+.step.locked {
+  border-style: dashed;
+  color: #555;
+}
+
+.step.in_progress {
+  border-width: 4px;
+}
+
+.step.completed {
+  border-style: double;
+  border-width: 6px;
+}
+
+.step.credited {
+  border-style: dotted;
+  border-width: 4px;
+}
+
+.drawer {
+  border: 1px solid #777;
+  flex: 1 1 20rem;
+  padding: 0 1rem 1rem;
+}

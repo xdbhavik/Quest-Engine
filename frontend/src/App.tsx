@@ -6,6 +6,7 @@ import { ApiFailure, describe, request, type Account, type Me } from './api'
 import { RoadmapPage } from './editor/RoadmapPage'
 import { EnrollPage } from './enroll/EnrollPage'
 import { createQueryClient, fetchMe, forgetOthers, meKey, signedOut } from './queries'
+import { EnrollmentPage } from './quest/EnrollmentPage'
 import { RoadmapList } from './RoadmapList'
 import { Link, match, usePath, type Route } from './router'
 import { SignIn } from './SignIn'
@@ -210,6 +211,8 @@ function Page({ route, me, onUserChanged, onSignedOut, onUnsaved }: PageProps) {
       return <RoadmapPage id={route.id} me={me} onSignedOut={onSignedOut} onUnsaved={onUnsaved} />
     case 'enroll':
       return <EnrollPage id={route.id} me={me} onUserChanged={onUserChanged} onSignedOut={onSignedOut} />
+    case 'enrollment':
+      return <EnrollmentPage id={route.id} userId={me.id} onSignedOut={onSignedOut} />
     case 'missing':
       return (
         <p>

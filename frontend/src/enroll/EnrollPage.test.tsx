@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { roadmapDetail } from '../editor/testData'
+import { enrollmentDetail } from '../quest/testData'
 import { fakeServer, json } from '../testServer'
 
 beforeEach(() => {
@@ -81,11 +82,15 @@ test('drops a confirmation the lowered level no longer asks, and leaves the acco
 })
 
 test('goes to the new quest', async () => {
-  open({ 'POST /api/roadmaps/aaaa/enroll': json({ id: 'e1' }, 201) })
+  open({
+    'POST /api/roadmaps/aaaa/enroll': json({ id: 'e1' }, 201),
+    'GET /api/enrollments/e1': json(enrollmentDetail()),
+  })
   await screen.findByRole('button', { name: 'Start this quest' })
   start()
 
-  await waitFor(() => expect(window.location.pathname).toBe('/enrollments/e1'))
+  await screen.findByRole('list', { name: 'Steps' })
+  expect(window.location.pathname).toBe('/enrollments/e1')
 })
 
 test('links to the quest already running', async () => {
