@@ -2,6 +2,7 @@ package com.questengine.progress;
 
 import com.questengine.blueprint.RoadmapVersions;
 import com.questengine.blueprint.VersionView;
+import com.questengine.graph.CriticalPath;
 import com.questengine.identity.CurrentUser;
 import com.questengine.identity.Learners;
 import com.questengine.identity.OwnerCheck;
@@ -14,6 +15,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -162,7 +165,21 @@ class EnrollmentService {
                 .toList();
         return new EnrollmentDetail(enrollment,
                 versions.titles(List.of(enrollment.roadmapId())).get(enrollment.roadmapId()), version.versionNo(),
-                pace, nodes, version.edges());
+                pace, nodes, version.edges(), criticalPath(version, done, ticked));
+    }
+
+    private static List<UUID> criticalPath(VersionView version, Set<UUID> done, Set<UUID> ticked) {
+        Map<String, VersionView.NodeView> nodes = version.nodes().stream()
+                .collect(Collectors.toMap(node -> node.key().toString(), Function.identity()));
+        CriticalPath path = CriticalPath.of(Placement.graph(version), node -> {
+            VersionView.NodeView view = nodes.get(node.key());
+            return done.contains(view.key()) ? 0 : WorkMinutes.remaining(view, ticked);
+        });
+        // A finished node takes no minutes, so the chain may pass through it. It is not work to point out.
+        return path.nodeKeys().stream()
+                .map(UUID::fromString)
+                .filter(key -> !done.contains(key))
+                .toList();
     }
 
     /** @param progress null for a credited node */

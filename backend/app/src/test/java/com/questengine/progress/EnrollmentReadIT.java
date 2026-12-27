@@ -31,11 +31,13 @@ class EnrollmentReadIT extends EnrollmentApiTest {
 
         assertThat(read.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "roadmapId", "versionId",
                 "status", "planSource", "startingLevel", "targetDate", "dailyMinutes", "freeOnly", "language",
-                "progressRevision", "startedAt", "title", "versionNo", "pace", "nodes", "edges");
+                "progressRevision", "startedAt", "title", "versionNo", "pace", "nodes", "edges", "criticalPath");
         assertThat(read.get("title")).isEqualTo(detail.get("title"));
         assertThat(read.get("versionNo").asInt()).isEqualTo(1);
         assertThat(read.at("/nodes/0/key").asText()).isEqualTo(key(detail, 0));
         assertThat(read.at("/nodes/0/state").asText()).isEqualTo("CREDITED");
+        // The credited step is no work, so only the goal is left on the path.
+        assertThat(read.get("criticalPath")).extracting(JsonNode::asText).containsExactly(key(detail, 1));
         assertThat(read.at("/nodes/1/state").asText()).isEqualTo("AVAILABLE");
         assertThat(read.at("/nodes/1/resourceFit").asText()).isEqualTo("FITS");
         assertThat(read.at("/nodes/1/resources")).hasSize(1);

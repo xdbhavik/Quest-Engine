@@ -9,6 +9,9 @@ import java.util.UUID;
 /**
  * An enrollment with its pinned version, the learner's state of every node and how the work left spreads over their
  * days.
+ *
+ * @param criticalPath the unfinished nodes of the chain with the most minutes left, first to last; empty when no work
+ *                     is left
  */
 record EnrollmentDetail(
         @JsonUnwrapped Enrollment enrollment,
@@ -16,7 +19,8 @@ record EnrollmentDetail(
         int versionNo,
         Pacing.Pace pace,
         List<Node> nodes,
-        List<VersionView.EdgeView> edges) {
+        List<VersionView.EdgeView> edges,
+        List<UUID> criticalPath) {
 
     /**
      * @param state     a {@link NodeState}, or {@code CREDITED} for a node placement credited
