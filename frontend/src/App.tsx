@@ -10,6 +10,7 @@ import { EnrollmentPage } from './quest/EnrollmentPage'
 import { RoadmapList } from './RoadmapList'
 import { Link, match, usePath, type Route } from './router'
 import { SignIn } from './SignIn'
+import { useLive } from './useLive'
 
 type Health = 'checking' | 'up' | 'down'
 
@@ -89,12 +90,15 @@ function Shell({ reload }: { reload: Reload }) {
   const [error, setError] = useState('')
   const unsaved = useRef(false)
   const account = useRef<string>(undefined)
+  /** Counts the changes of who is signed in, so that a late answer can tell it was asked in an earlier session. */
+  const sessionNo = useRef(0)
   const main = useRef<HTMLElement>(null)
   const shown = useRef(path)
 
   // Another account may have signed in, for example in another tab.
   useEffect(() => {
     if (me === undefined) return
+    sessionNo.current++
     if (me && account.current && account.current !== me.id) setError(`You are now signed in as ${me.username}.`)
     account.current = me?.id
     forgetOthers(client, me?.id)
@@ -148,10 +152,12 @@ function Shell({ reload }: { reload: Reload }) {
     // Signing out stays on the page, so the browser would not ask.
     if (unsaved.current && !window.confirm('You have unsaved changes. Sign out and lose them?')) return
     setError('')
+    const began = sessionNo.current
     try {
       await request('POST', '/api/auth/logout')
-      await signedOut(client)
+      if (sessionNo.current === began) await signedOut(client)
     } catch (failure) {
+      if (sessionNo.current !== began) return
       if (failure instanceof ApiFailure && failure.status === 401) signedOut(client)
       else setError(describe(failure))
     }
@@ -220,7 +226,15 @@ interface PageProps {
   onUnsaved: (unsaved: boolean) => void
 }
 
-function Page({ route, me, onUserChanged, onSignedOut, onUnsaved }: PageProps) {
+function Page({ route, me, onUnsaved, ...session }: PageProps) {
+  // What a page was still waiting for when it was taken down says nothing about the session there is now.
+  const live = useLive()
+  const onUserChanged = (who: Me) => {
+    if (live()) session.onUserChanged(who)
+  }
+  const onSignedOut = () => {
+    if (live()) session.onSignedOut()
+  }
   switch (route.name) {
     case 'home':
       return <Dashboard me={me} />

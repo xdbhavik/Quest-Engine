@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiFailure, describe, request, requestAs, type Me, type RoadmapList as Page, type RoadmapSummary } from './api'
 import { Link } from './router'
+import { useLive } from './useLive'
 
 interface Props {
   /** Who this list is shown to. */
@@ -24,6 +25,7 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
   })
   const list = found.data
   const client = useQueryClient()
+  const live = useLive()
   const heading = useRef<HTMLHeadingElement>(null)
 
   /** Renaming and deleting show elsewhere too, so everything read for this account is read again. */
@@ -48,6 +50,7 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
     setError('')
     try {
       const who = await request<Me>('GET', '/api/me')
+      if (!live()) return
       if (who.id !== me.id) return onUserChanged(who)
       const created = await requestAs<RoadmapSummary>(me.id, 'POST', '/api/roadmaps', { title, goalText })
       open(`/roadmaps/${created.id}`)

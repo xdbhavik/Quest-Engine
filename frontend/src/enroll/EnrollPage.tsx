@@ -14,6 +14,7 @@ import {
 import { NumberField } from '../editor/NumberField'
 import { meKey, setMe } from '../queries'
 import { Link, navigate } from '../router'
+import { useLive } from '../useLive'
 import { askable, counted, ready } from './placement'
 
 interface Props {
@@ -27,6 +28,7 @@ interface Props {
 /** "Start This Quest": starting level, placement, time and resource limits. */
 export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
   const client = useQueryClient()
+  const live = useLive()
   // The version shown is the one enrolled in, so it is not read again behind the form.
   const found = useQuery({
     queryKey: [me.id, 'roadmap', id],
@@ -78,11 +80,12 @@ export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
     setExisting('')
     try {
       const who = await request<Me>('GET', '/api/me')
+      if (!live()) return
       if (who.id !== me.id) return onUserChanged(who)
       if (typedAccountMinutes !== null && typedAccountMinutes !== me.dailyBudgetMinutes) {
         const account = await requestAs<Account>(me.id, 'PATCH', '/api/me', { dailyBudgetMinutes: accountMinutes })
         // Not if another account has been read in the meantime.
-        if (client.getQueryData<Account | null>(meKey)?.id === account.id) await setMe(client, account)
+        if (live() && client.getQueryData<Account | null>(meKey)?.id === account.id) await setMe(client, account)
       }
       const made = await requestAs<Enrollment>(me.id, 'POST', `/api/roadmaps/${encodeURIComponent(id)}/enroll`, {
         versionId: version!.id,
