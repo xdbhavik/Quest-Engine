@@ -1,22 +1,77 @@
-import type { Draft } from './draft'
+import { Graph as DagreGraph, layout as arrange } from '@dagrejs/dagre'
+import { LIMITS } from './gates'
+import { COLUMN_GAP, NODE_SIZE, ROW_GAP, type Size } from './nodeSize'
 
-/**
- * Columns by prerequisite depth. A draft may hold a cycle while it is being built, so links that close one are ignored
- * for placing. Task 1.11.3 replaces this.
- */
+/** Where the nodes of a graph go, left to right by prerequisite (decision: Dagre, task 1.11.3). Run in a worker. */
 
-export const NODE_WIDTH = 180
-export const NODE_HEIGHT = 56
-const COLUMN_GAP = 60
-const ROW_GAP = 20
+export { NODE_HEIGHT, NODE_WIDTH } from './nodeSize'
+
+export interface Graph {
+  nodes: { key: string }[]
+  edges: { from: string; to: string }[]
+}
+
+export interface Point {
+  x: number
+  y: number
+}
 
 export interface Layout {
-  places: Map<string, { x: number; y: number }>
+  places: Map<string, Point>
+  /** The points a link passes through, by `linkKey`. A link without any is drawn straight. */
+  routes: Map<string, Point[]>
   width: number
   height: number
 }
 
-export function layout(draft: Draft): Layout {
+export const linkKey = (from: string, to: string) => `${from} ${to}`
+
+export function layout(graph: Graph, size: Size = NODE_SIZE): Layout {
+  if (graph.nodes.length > LIMITS.maxNodes || graph.edges.length > LIMITS.maxEdges) return columns(graph, size)
+
+  const dagre = new DagreGraph()
+  dagre.setGraph({ rankdir: 'LR', nodesep: ROW_GAP, ranksep: COLUMN_GAP })
+  dagre.setDefaultEdgeLabel(() => ({}))
+  for (const node of graph.nodes) dagre.setNode(node.key, { ...size })
+  // A draft may name a missing node or link one to itself. Neither places anything.
+  const links = graph.edges.filter((edge) => edge.from !== edge.to && dagre.hasNode(edge.from) && dagre.hasNode(edge.to))
+  for (const edge of links) dagre.setEdge(edge.from, edge.to)
+  arrange(dagre)
+
+  const places = new Map<string, Point>()
+  let width = 0
+  let height = 0
+  for (const node of graph.nodes) {
+    // Dagre answers with centres.
+    const centre = dagre.node(node.key)
+    const x = centre.x! - size.width / 2
+    const y = centre.y! - size.height / 2
+    places.set(node.key, { x, y })
+    width = Math.max(width, x + size.width)
+    height = Math.max(height, y + size.height)
+  }
+  const routes = new Map<string, Point[]>()
+  for (const edge of links) {
+    const points = dagre.edge(edge.from, edge.to).points
+    if (points) routes.set(linkKey(edge.from, edge.to), points)
+  }
+  return { places, routes, width, height }
+}
+
+/** What the worker answers: null if the graph could not be placed. */
+export function answer({ graph, size }: { graph: Graph; size: Size }): Layout | null {
+  try {
+    return layout(graph, size)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Columns by prerequisite depth, for a draft over the server's limits. It cannot be saved, and Dagre overflows the stack
+ * on a long enough chain. A draft may hold a cycle, so links that close one are ignored for placing.
+ */
+function columns(draft: Graph, size: Size): Layout {
   const next = new Map<string, string[]>(draft.nodes.map((node) => [node.key, []]))
   for (const edge of draft.edges) {
     if (next.has(edge.to)) next.get(edge.from)?.push(edge.to)
@@ -61,11 +116,12 @@ export function layout(draft: Draft): Layout {
     const column = depth.get(node.key)!
     const row = rows[column] ?? 0
     rows[column] = row + 1
-    places.set(node.key, { x: column * (NODE_WIDTH + COLUMN_GAP), y: row * (NODE_HEIGHT + ROW_GAP) })
+    places.set(node.key, { x: column * (size.width + COLUMN_GAP), y: row * (size.height + ROW_GAP) })
   }
   return {
     places,
-    width: Math.max(0, rows.length * (NODE_WIDTH + COLUMN_GAP) - COLUMN_GAP),
-    height: Math.max(0, ...Array.from(rows, (count) => (count ?? 0) * (NODE_HEIGHT + ROW_GAP) - ROW_GAP)),
+    routes: new Map(),
+    width: Math.max(0, rows.length * (size.width + COLUMN_GAP) - COLUMN_GAP),
+    height: Math.max(0, ...Array.from(rows, (count) => (count ?? 0) * (size.height + ROW_GAP) - ROW_GAP)),
   }
 }

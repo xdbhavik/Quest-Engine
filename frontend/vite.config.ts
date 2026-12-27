@@ -8,5 +8,5 @@ export default defineConfig({
     // Matches BACKEND_PORT in .env.example, so npm run dev works beside the Docker stack.
     proxy: { '/api': process.env.BACKEND_ORIGIN ?? 'http://localhost:8081' },
   },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: './src/testWorker.ts' },
 })

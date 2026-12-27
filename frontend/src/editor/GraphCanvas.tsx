@@ -1,6 +1,7 @@
 import { useEffect, useState, type PointerEvent } from 'react'
 import { titleOf, type Draft, type DraftEdge } from './draft'
-import { layout, NODE_HEIGHT, NODE_WIDTH } from './layout'
+import { useLayout } from '../quest/useLayout'
+import { NODE_HEIGHT, NODE_SIZE, NODE_WIDTH } from './nodeSize'
 import type { Problem } from './problems'
 
 const MARGIN = 4
@@ -21,7 +22,7 @@ export function GraphCanvas({ draft, onLink, onUnlink, refused = [] }: Props) {
   /** The link being drawn: where it starts and where the pointer is. */
   const [drag, setDrag] = useState<{ from: string; x: number; y: number } | null>(null)
   const [chosen, setChosen] = useState<DraftEdge | null>(null)
-  const { places, width, height } = layout(draft)
+  const { layout, failed } = useLayout(draft.nodes, draft.edges, NODE_SIZE)
   const dragging = drag !== null
 
   // Letting go anywhere ends the drag. A node sees the release first, because its handler runs before this one.
@@ -37,6 +38,10 @@ export function GraphCanvas({ draft, onLink, onUnlink, refused = [] }: Props) {
   }, [dragging])
 
   if (draft.nodes.length === 0) return <p>This roadmap has no nodes yet.</p>
+  if (failed) return <p role="alert">The diagram could not be drawn. The list below says the same.</p>
+  if (!layout) return <p>Drawing the diagram…</p>
+  // While a changed graph is being placed, the last picture stays, without the nodes it does not know yet.
+  const { places, width, height } = layout
 
   function pointAt(event: PointerEvent) {
     const box = event.currentTarget.closest('svg')!.getBoundingClientRect()
@@ -97,7 +102,9 @@ export function GraphCanvas({ draft, onLink, onUnlink, refused = [] }: Props) {
           })}
           {draft.nodes.map((node) => {
             const flagged = refused.some((problem) => problem.nodeKeys.includes(node.key))
-            const { x, y } = places.get(node.key)!
+            const place = places.get(node.key)
+            if (!place) return null
+            const { x, y } = place
             const title = titleOf(node)
             return (
               <g
