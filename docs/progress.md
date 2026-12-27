@@ -8,46 +8,28 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-27): start here
 
-**Now: 1.11 built and committed locally, not pushed (2026-12-27, HEAD `03a0bff`).** Twenty-three commits, `dfa1b24` to `03a0bff` (`git log origin/main..HEAD`), 21 of them build commits. The final full run on a clean tree is in the 1.11 section at the end. Every check passed, after one backend rerun for a Docker failure; the graph-core check was run with the Maven binary argument, because the default `./mvnw` fails its SHA-256 check on this machine. **Next: 1.12, the exit gate.** At the gate, report every 1.12 item and stop. The local Docker stack is running.
+**Stopped at the Phase 1 exit gate (package 1.12). Do not start Phase 2.** The final run on a clean tree at HEAD `a07a2fa` is in the 1.12 section at the end of this file. Every check exited 0. The gate is not passed: 1.12.1 and 1.12.5 are blocked on an approved curated template, 1.12.6 render is not proven on a mid-range laptop, and 1.12.7 waits for team capacity. At the gate the rule is to report every item and wait.
 
-**2026-12-27: resumed on the user's word; they are away, the Phase 1 standing instruction applies, and in-plan plans
-(1.11, 1.12) are built with the recommended answers without waiting.** CI passed on `529facf` (run 51835963875, all
-three jobs). Nothing further is pushed. Stop at the 1.12 gate.
+**1.11 and 1.12 are built and committed locally, not pushed.** `git log origin/main..HEAD` lists 31 commits, `dfa1b24` to `a07a2fa`. `origin/main` is `529facf`, the commit CI last passed (run 51835963875, all three jobs). CI has not run 1.11 or 1.12. Staging does not exist. Nothing is deployed.
 
-**Stopped on the user's instruction (2026-12-26): everything committed and pushed to `origin/main`, then session ended.**
-1.7 to 1.10 are built and pushed. Lines below that say they are unpushed or waiting predate this push. CI on this push
-has not been checked: check it first (public API, as before), and remember the `stack` failure of run 51760985155.
-**Next: package 1.11 (frontend), not started**: write `prompts/1.11.md`, have planner draft the plan, post it, and wait
-for the go-ahead. The local Docker stack was left running.
+**What the user must do.** Each item stays open until you confirm it.
 
-**Now: 1.10 built and committed locally, not pushed.** Seven build commits, `b9d0ff7` to `5e5862e`, plus the prompt and plan commits `0d43827`, `ab1855b`, `e8699c8` (`git log`). Report sent; waiting before 1.11. 1.7, 1.8, 1.9 and 1.10 are unpushed. Evidence is in the 1.10 section at the end of this file.
-
-**Previous: 1.9 built and committed locally, not pushed.** Eight commits, `a1cd84e` to `f59a8d6` (`git log`). Report sent; waiting before 1.10. 1.7, 1.8 and 1.9 are unpushed. Evidence is in the 1.9 section at the end of this file.
-
-**Standing instruction (user, 2026-12-25):** continue through the rest of Phase 1 (1.7 to 1.12) without waiting for the
-user. A coordinator Claude session reviews: for each package write the prompt, have planner draft, check, save, post the
-summary with open questions and wait for the coordinator's go-ahead; then build, review, report, wait for "continue".
-Still no push, deploy, cloud resources, spending, secrets, plan-document edits, scope change or dependency neither plan
-names; product content and account tasks stay open. At the 1.12 gate report every item and stop.
-
-**1.6 was pushed** (`fe1da9f..4b6a022`). **CI failed**, run 51760985155: `stack` at "Start the whole stack"; backend and
-frontend passed. Not reproduced locally (uncached build and empty-database start passed). Log needs a GitHub sign-in.
-Open for the user: re-run the failed job or send the log lines. **1.7, 1.8 and 1.9 are built and committed locally, not pushed.**
-
-**Packages 1.7, 1.8 and 1.9 are built and committed locally. Nothing of them is pushed, and CI has not run them. 1.10 is built too (see the handoff line above). The next step is the coordinator's go-ahead for 1.11.** Evidence is in the 1.7 to 1.10 sections at the end of this file.
-The 1.5 content tasks are the user's. The shared generation cache for 2.2 is in `design/decisions/0031-shared-generation-cache.md`. Read this file,
-`design/README.md` and `../README.md`.
+1. Approve pushing `main` (31 commits), then check the CI run. Nothing has been pushed.
+2. Approve a first curated template, or supply one: goal, template and your approval (1.5.1 to 1.5.4, Product). This unblocks 1.12.1 and 1.12.5.
+3. For 1.12.6, supply a mid-range laptop to time the 1 second render, or accept this machine's timings as a proxy.
+4. Fill in the team capacity inputs in `docs/design/phase-estimate.md` (1.12.7).
+5. Decide decision 0031, the shared generation cache. It conflicts with tasks 2.2.2 and 2.2.4 and with release test 2 (`docs/design/phase-estimate.md`, Risks).
+6. Choose a host, managed PostgreSQL and staging (1.1.3, 1.1.4, and the definition of done for every task).
+7. Answer the "For the user" points under Open items.
 
 ### Where things stand
 
-- 1.1 to 1.9 are built and pass the local checks (sections below). 1.6 to 1.9 are evidenced in their own sections, at the end of this file.
-- HEAD is `03a0bff` (1.11). The 23 commits from `dfa1b24` to `03a0bff` are not on `origin/main`; run `git log origin/main..HEAD` (23 at the 1.11 check on 2026-12-27).
-- 1.6 review: the reviewer checked commits 1, 2, 6 and 8 of the ten build commits (`0a8ad51`, `3f6616f`, `8ca5a66`, `1b56f40`) and `097b860`. No blocker or high finding. Its 9 lower findings were fixed in the eight commits `d8a9c14..1008e43`; those fixes were not re-reviewed. Real browser Back was not exercised.
-- `main` was pushed to GitHub on 2026-12-25 up to `fe1da9f`, at the user's request, and CI passed. Nothing is deployed.
-- The local Docker stack was last started at `f59a8d6` (1.9, `scripts/start.ps1`, exit 0) and is running.
-- **Docker detection:** Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A
-  rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on.
-  At `f59a8d6` the backend failed this way in two runs (540 errors each) and passed on the third; see the 1.9 section.
+- 1.1 to 1.11 are built and pass their local checks (sections below). 1.12 was run at the gate: every check passed, and the gate is not passed (see 1.12).
+- HEAD is `a07a2fa` (1.12.7). `origin/main` is `529facf`. 31 commits are unpushed.
+- `origin/main` at `529facf` was pushed earlier and CI passed on it (run 51835963875). Nothing is deployed.
+- The local Docker stack is running, started at `a07a2fa` by `scripts/start.ps1` (exit 0).
+- Standing instruction (user, 2026-12-25): continue through Phase 1 and stop at the 1.12 gate. The gate is reached and recorded below. Still no push, deploy, cloud resources, spending, secrets, plan-document edits, scope change or dependency neither plan names.
+- Docker detection: Testcontainers sometimes reports "Could not find a valid Docker environment" in one test JVM. A rerun usually passes. The user said: if it persists, restart the containers (keep volumes and data) and carry on. It did not occur in the 1.12 run.
 
 ### Process for each package
 
@@ -86,6 +68,10 @@ confirms. At a phase's exit gate, stop and show every gate item.
 
 ### Open items
 
+- **1.12, gate not passed (2026-12-27):** 1.12.1 and 1.12.5 need an approved curated template (user). 1.12.6 needs a mid-range laptop for the render (user). 1.12.7 needs team capacity (user). Details in the 1.12 section.
+- **1.11 and 1.12, not pushed:** 31 commits. Pushing needs the user's approval; CI has not run them; staging does not exist.
+- **1.12, decision 0031 (the user's):** the shared generation cache conflicts with tasks 2.2.2 and 2.2.4 and release test 2. `docs/design/phase-estimate.md` flags it.
+- **1.12, no reviewer check** of the 1.12 commits is recorded.
 - **GitHub CI failure on `b02f952`** at "Prove graph-core rejects Spring and JPA": the cause was not found. The step passes now (see the CI note at the top).
 - **1.6, not yet done:** CI has not run the new steps added in `551289e` (the browser builder tests and the roadmap checks). Nothing is pushed; pushing needs the user's approval.
 - **1.7, not pushed:** CI has not run `check-enrollments.sh` or the 1.7 tests. Nothing is pushed; pushing needs the user's approval.
@@ -100,7 +86,7 @@ confirms. At a phase's exit gate, stop and show every gate item.
 - **1.9, review gaps:** `f59a8d6` (fix to the script-cleanup finding in `7edc0a2`) is not re-reviewed. `133358e` and `7408ebe` (1.9.4) have no reviewer check; the plan did not ask for one.
 - **For the user, 1.8:** `POST /api/enrollments/{id}/nodes/{nodeKey}/abandon` was added (`ProgressController`), though the project plan's endpoint list has no such endpoint. Confirm it or ask for it to be removed.
 - **1.8 review gaps:** the reviewer's test gaps were closed in `618cb86`, which has not been re-reviewed.
-- **1.6, not yet verified:** the browser Back button with unsaved changes (1.6.7) was not exercised in a real browser. The eight fix commits `d8a9c14..1008e43` are not re-reviewed.
+- **1.6.7, browser Back:** now exercised by `builder.e2e.ts` ('Back with unsaved changes in the editor asks first', passed in the 1.12 run). The eight fix commits `d8a9c14..1008e43` are not re-reviewed.
 - **From 1.1, for the user:** choose a host, then managed PostgreSQL, staging, rolling deploys and daily backups with a
   restore test.
 - **Placeholders to confirm:** default daily budget, all rate limits including `auth-per-email`, session lifetimes, and
@@ -309,7 +295,7 @@ Open:
 
 Checked on 2026-12-25 at HEAD `1008e43`, on Windows with local Docker. Nothing pushed or deployed; CI has not run the new steps.
 
-**Overall: Done locally.** One gap: the real browser Back button with unsaved changes was not exercised (1.6.7). The eight
+**Overall: Done locally.** The real browser Back button (1.6.7) is now exercised by `builder.e2e.ts`, which passed in the 1.12 run. The eight
 fix commits `d8a9c14..1008e43` are not re-reviewed.
 
 The ten build commits, in plan order, are: 1 `0a8ad51`, 2 `3f6616f`, 3 `a40b686`, 4 `032fb35`, 5 `eabff24`, 6 `8ca5a66`,
@@ -323,7 +309,7 @@ The ten build commits, in plan order, are: 1 `0a8ad51`, 2 `3f6616f`, 3 `a40b686`
 | 1.6.4 Browser mirrors the server gates | Done | `032fb35` | `editor/gates.test.ts`; backend `GraphCasesTest` 21 passed (shared cases) |
 | 1.6.5 Server errors land on nodes; edits kept through 409, 401, lost network | Done | `1b56f40` | `editor/save.test.tsx`; `check-builder.sh`: "two tabs: a later save keeps its edits, and either side can be chosen" passed |
 | 1.6.6 Same actions through forms, keyboard only | Done | `eabff24` | `editor/editing.test.tsx`; `check-builder.sh`: "a roadmap is built with the keyboard alone" passed |
-| 1.6.7 Warn before leaving with unsaved changes | Done, gap | `097b860` | `editor/leaving.test.tsx`. Open: the real browser Back button was not exercised |
+| 1.6.7 Warn before leaving with unsaved changes | Done | `097b860` | `editor/leaving.test.tsx`. Browser Back now exercised by `builder.e2e.ts`, passed in the 1.12 run
 | GET /roadmaps (own, not deleted, login required, bounded) | Done | `0a8ad51`, `3f6616f` | `RoadmapListIT` 10 passed; `RoadmapList.test.tsx`, `SignIn.test.tsx`; `check-roadmaps.sh` exit 0 |
 | Browser build, save, reload, edit; CI step; design record | Done | `551289e` | `check-builder.sh` 4 passed. Open: CI has not run it |
 | Review fixes | Done, not re-reviewed | `d8a9c14`, `14c93aa`, `82ee4c5`, `6d18039`, `54c4259`, `0dca5db`, `d05bc1c`, `1008e43` | All checks below ran after them. Open: the reviewer has not re-checked them |
@@ -352,7 +338,7 @@ Review: the reviewer checked commits 1, 2, 6 and 8 and `097b860`. No blocker or 
 in `d8a9c14..1008e43`; those fixes were not re-reviewed.
 
 Open:
-- Real browser Back with unsaved changes (1.6.7) has not been exercised.
+- Real browser Back (1.6.7) is exercised by `builder.e2e.ts`, which passed in the 1.12 run.
 - The eight fix commits `d8a9c14..1008e43` have not been re-reviewed.
 - CI has not run the new steps from `551289e`. Pushing needs the user's approval.
 
@@ -627,9 +613,68 @@ Open:
 - CI has not run 1.11. Pushing needs the user's approval.
 - For the user: the `criticalPath` field, roadmap rename and delete, and the abandon screen are in no 1.11 task text.
 - For the user: CREDITED is a fifth node state (1.11.4 says four).
-- For the user: no screen-reader check (1.11.8). Real browser Back was not exercised.
+- For the user: no screen-reader check (1.11.8). Real browser Back is now exercised (`builder.e2e.ts`, 1.12 run).
 - For the user: the account budget is editable only on the enrollment form.
 - `leaving.test.tsx` "stops warning once saved" failed once in an earlier run, then passed six times; it passed here. Cause not found.
 - `check-builder.sh` can delete rate-limit buckets created during the run.
 - `check-graph-core-ban.sh` needs the Maven binary argument on this machine (default `./mvnw` fails its SHA-256 check).
 
+
+## 1.12 Exit gate
+
+Checked on 2026-12-27 at HEAD `a07a2fa`, on Windows with local Docker. Clean tree at HEAD before the run (`git status` empty). The checks ran one after another, and none was repeated. Nothing pushed or deployed; CI and staging have not run 1.11 or 1.12.
+
+**Overall: Not passed.** Every check exited 0. 1.12.1 and 1.12.5 are blocked on an approved curated template. 1.12.6 render is not proven on a mid-range laptop. 1.12.7 has its capacity inputs blank. Phase 2 has not been started.
+
+| Item | Plan (abridged) | Status | Evidence or blocker |
+| --- | --- | --- | --- |
+| 1.12.1 | Sign up, enroll in a curated roadmap, finish a daily session; Playwright end to end | Blocked | No approved template, so the curated test skips: `frontend/e2e/builder.e2e.ts:320` "a curated roadmap is started and a daily session finished" is listed as skipped (`1 skipped`). The sign-up test (`builder.e2e.ts:197`) passed, but it uses a manual roadmap. Needs your approval of a template |
+| 1.12.2 | Build, validate and play a manual roadmap with zero model calls | Provable locally | `builder.e2e.ts` passed: "an invalid manual graph is refused, fixed, saved and played", "a roadmap is built, saved, reloaded and edited", and the other build tests. No AI client in any manifest or source. `backend/app/src/main/java/com/questengine/planning/package-info.java` says model calls start in Phase 2. CI has not run it |
+| 1.12.3 | Two prerequisites completed at the same moment unlock the next node exactly once, against real PostgreSQL | Evidenced locally | `NodeCompletionIT` 17 passed in this run. Lock experiment by the builder (not rerun here): removing only the user lock, all 17 pass; removing the user and enrollment locks, 6 fail. So the enrollment lock carries what the test checks. Repeated runs were not done in this gate |
+| 1.12.4 | Repeating a completion request changes nothing and returns 200 | Evidenced locally | `NodeCompletionIT` 17 passed; its cases include repeat completion (1.8.2 evidence). Same lock experiment as 1.12.3 |
+| 1.12.5 | Release acceptance test 1 passes | Not passed | Blocked on an approved template. Mechanism rehearsed: `TwoLearnersIT` 2 passed in this run, on a made-up template, which does not count as release test 1 |
+| 1.12.6 | 200-node graph renders under 1 s on a mid-range laptop; API p95 under 300 ms; daily-view median under 500 ms | Met locally; render unproven on a mid-range laptop | Timings below. This machine is faster than a mid-range laptop, and the 4x CPU throttle is a proxy |
+| 1.12.7 | Estimate Phases 2 to 4 against measured team capacity | Scope and method only; capacity blank | `docs/design/phase-estimate.md`: task counts Phase 2 72, Phase 3 55, Phase 4 57; external blockers; the formula. Blank inputs: `m`, `h_i`, `f`, `e_p`, `r`, `w_p`. Phase 1 commit times measure no team |
+
+Timings from this run (this machine, one request or one draw at a time):
+
+| Measure | Result | Target |
+| --- | --- | --- |
+| `GET /api/me/daily`, 5 enrollments of 200 nodes (`check-enrollments.sh`) | median 36 ms, p95 45 ms, slowest 56 ms | p95 under 300 ms |
+| `GET /api/enrollments/{id}/daily` | median 36 ms, p95 40 ms, slowest 49 ms | p95 under 300 ms |
+| Daily view shown in the browser (`builder.e2e.ts:474`) | median 64 ms | median under 500 ms |
+| 200 steps, 297 links, drawn (browser) | median 153 ms | under 1 s |
+| 200 steps, 1000 links, drawn (browser) | median 313 ms | under 1 s |
+| 200 steps, 297 links, CPU 4x slower (proxy) | median 301 ms | under 1 s |
+| 200 steps, 1000 links, CPU 4x slower (proxy) | median 540 ms | under 1 s |
+
+Commits: the 31 unpushed commits are `git log origin/main..HEAD`, `dfa1b24` to `a07a2fa`. The 1.12 commits are: package prompt `0971170`, plan `32a734c`, 1.12.3 and 1.12.4 `1ae025b`, 1.12.5 `bba9294`, 1.12.1 and 1.12.2 `afc1c92`, 1.12.6 `9f30cfa`, 1.12.7 `a07a2fa`.
+
+### Checks run for package 1.12 (2026-12-27, HEAD `a07a2fa`)
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend `.\mvnw.cmd verify` from `backend/` (JDK 21, `JAVA_HOME` set to `C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot`) | graph-core unit: `Tests run: 87, Failures: 0, Errors: 0, Skipped: 0`. App unit: `Tests run: 370, Failures: 0, Errors: 0, Skipped: 0`. Integration: `Tests run: 580, Failures: 0, Errors: 0, Skipped: 1` (`MigrationIT`, previous release). `BUILD SUCCESS`, `Total time: 02:14 min`. 0 Docker messages, so no rerun | 0 |
+| Frontend `npm test` | `Test Files 29 passed (29)`, `Tests 236 passed (236)` | 0 |
+| Frontend `npm run build` | `✓ built in 212ms` | 0 |
+| `scripts/ci/check-graph-core-ban.sh` with the Maven binary `~/.m2/wrapper/dists/apache-maven-3.9.16/0daed3be.../bin/mvn` | `ok: graph-core passes as it is`; `ok: org.springframework:spring-context:6.2.0 is rejected`; `ok: jakarta.persistence:jakarta.persistence-api:3.1.0 is rejected` | 0 |
+| `scripts/start.ps1` (stderr not redirected) | `Container questengine-backend-1 Healthy`; `Container questengine-frontend-1 Healthy`; `Quest Engine is running at http://127.0.0.1:8080` | 0 |
+| `scripts/ci/check-builder.sh` | `14 passed (21.6s)`, `1 skipped` (the curated test, "no approved template") | 0 |
+| `scripts/ci/check-catalog.sh` | `CATALOG CHECK PASSED: 0 approved versions loaded, 0 entries listed.` | 0 |
+| `scripts/ci/check-enrollments.sh` | `ENROLLMENT CHECK PASSED: enroll, read, list, reschedule, progress, the daily queue, abandon and the timings work through http://127.0.0.1:8080.` | 0 |
+| `scripts/ci/check-roadmaps.sh` | `ROADMAP CHECK PASSED: the proxy refused over-limit requests and the roadmap was deleted.` | 0 |
+| `scripts/ci/check-auth.sh` (after the other four) | `AUTH CHECK PASSED: forged X-Forwarded-For headers still reached the limit.` | 0 |
+| `scripts/db/restore-test.sh` (after check-auth) | `restore_test.marker\|1000\|...`; `RESTORE TEST PASSED: every table matches, in 3 seconds.` | 0 |
+
+Totals: 87 graph-core and 370 app unit tests passed; 580 integration tests run, 579 passed, 1 skipped (`MigrationIT`, previous release); 236 frontend tests passed in 29 files; 14 browser tests passed and 1 skipped. Nothing failed. No Docker failure occurred, so no backend rerun was needed.
+
+Review: no reviewer check of the 1.12 commits is recorded in this file.
+
+Open:
+- Approval to push, then CI for 1.11 and 1.12 (user).
+- An approved curated template for 1.12.1 and 1.12.5 (user; Product 1.5.1 to 1.5.4).
+- A mid-range laptop for the 1.12.6 render (user).
+- Team capacity inputs for 1.12.7 (user).
+- Staging: no host and no deploy.
+- Decision 0031 conflicts with tasks 2.2.2 and 2.2.4 (user's decision; `docs/design/phase-estimate.md`).
+- The 1.12.3 lock experiment was the builder's and was not rerun in this gate.
