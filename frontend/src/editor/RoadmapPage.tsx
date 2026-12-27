@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { ApiFailure, describe, request, type DraftSaved, type Me, type RoadmapDetail } from '../api'
+import { ApiFailure, describe, request, requestAs, type DraftSaved, type Me, type RoadmapDetail } from '../api'
 import { SignIn } from '../SignIn'
 import { fromVersion, rebase, reduce, sameGraph, toRequest, type Draft } from './draft'
 import { GraphCanvas } from './GraphCanvas'
@@ -39,7 +39,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
 
   useEffect(() => {
     const controller = new AbortController()
-    request<RoadmapDetail>('GET', `/api/roadmaps/${encodeURIComponent(id)}`, undefined, controller.signal)
+    requestAs<RoadmapDetail>(me.id, 'GET', `/api/roadmaps/${encodeURIComponent(id)}`, undefined, controller.signal)
       .then((found) => {
         show(fromVersion(found.latestVersion))
         setRoadmap(found)
@@ -99,11 +99,12 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
   }
 
   /**
-   * Asks for a sign-in if that is what the failure needs. A 404 does when another account has signed in since, because
-   * this roadmap is hidden from it.
+   * Asks for a sign-in if that is what the failure needs. The server refuses a call once another account has signed in.
+   * A 404 may mean the same, because this roadmap is hidden from that account.
    */
   async function sessionLost(failure: ApiFailure): Promise<boolean> {
     let lost: 'ended' | 'switched' | null = failure.status === 401 ? 'ended' : null
+    if (failure.code === 'ACCOUNT_CHANGED') lost = 'switched'
     if (failure.status === 404) {
       try {
         const who = await request<Me>('GET', '/api/me')
@@ -128,7 +129,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
 
   async function put(base: string | null, sent: Draft) {
     try {
-      const { version, assignedKeys } = await request<DraftSaved>('PUT', `${path}/draft`, toRequest(base, sent))
+      const { version, assignedKeys } = await requestAs<DraftSaved>(me.id, 'PUT', `${path}/draft`, toRequest(base, sent))
       show(fromVersion(version))
       setRoadmap((old) => old && { ...old, latestVersionId: version.id, latestVersionNo: version.versionNo })
       setSelected((key) => (key === null ? null : (assignedKeys[key] ?? key)))
@@ -150,7 +151,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
   async function keepMine() {
     starting()
     try {
-      const found = await request<RoadmapDetail>('GET', path)
+      const found = await requestAs<RoadmapDetail>(me.id, 'GET', path)
       // Only the version the notice named may be replaced, so a newer one has to be asked about.
       if (found.latestVersionNo !== conflict!.versionNo) {
         setConflict({ versionNo: found.latestVersionNo ?? undefined })
@@ -173,7 +174,7 @@ export function RoadmapPage({ id, me, onSignedOut, onUnsaved }: Props) {
     if (!window.confirm('Discard your changes and load the other version?')) return
     starting()
     try {
-      const found = await request<RoadmapDetail>('GET', path)
+      const found = await requestAs<RoadmapDetail>(me.id, 'GET', path)
       show(fromVersion(found.latestVersion))
       setRoadmap(found)
       setSelected(null)

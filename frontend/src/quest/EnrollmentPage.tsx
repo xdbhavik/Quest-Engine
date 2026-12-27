@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { ApiFailure, describe, request, type EnrollmentDetail } from '../api'
+import { ApiFailure, describe, requestAs, type EnrollmentDetail } from '../api'
 import { Schedule, type ScheduleChange } from '../enroll/Schedule'
 import { Link } from '../router'
 import { NodeDrawer, type NodeAction } from './NodeDrawer'
@@ -23,7 +23,7 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
   const path = `/api/enrollments/${encodeURIComponent(id)}`
   const found = useQuery({
     queryKey: [userId, 'enrollment', id],
-    queryFn: ({ signal }) => request<EnrollmentDetail>('GET', path, undefined, signal),
+    queryFn: ({ signal }) => requestAs<EnrollmentDetail>(userId, 'GET', path, undefined, signal),
   })
   const [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -60,7 +60,7 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
     setRefusal({ from, message: '' })
     setNewer('')
     try {
-      await request(method, `${path}${to}`, body)
+      await requestAs(userId, method, `${path}${to}`, body)
     } catch (failure) {
       made = false
       if (failure instanceof ApiFailure && failure.status === 401) {

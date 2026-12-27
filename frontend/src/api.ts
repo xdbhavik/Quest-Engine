@@ -116,8 +116,46 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   }
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/** The paths that say who is signed in, or change it. Every other call names the account it is made for. */
+export type OpenPath = '/api/me' | `/api/auth/${string}`
+
+type AccountListener = (was: string) => void
+
+const accountListeners = new Set<AccountListener>()
+
+/** Told when the server refuses a call because it was made for an account that is no longer the signed-in one. */
+export function onAccountChanged(listener: AccountListener): () => void {
+  accountListeners.add(listener)
+  return () => accountListeners.delete(listener)
+}
+
+export function request<T>(method: string, path: OpenPath, body?: unknown, signal?: AbortSignal): Promise<T> {
+  return call<T>(undefined, method, path, body, signal)
+}
+
+/**
+ * A call for what one account sees or does. The server answers it only while that account is signed in, so another's
+ * answer never reaches the cache or the screen.
+ */
+export function requestAs<T>(
+  accountId: string,
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  return call<T>(accountId, method, path, body, signal)
+}
+
+async function call<T>(
+  accountId: string | undefined,
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const headers: Record<string, string> = {}
+  if (accountId !== undefined) headers['X-Account-Id'] = accountId
   if (method !== 'GET') {
     // Any answer sets the cookie, even a refusal.
     if (!csrfToken()) await send('/api/me', { method: 'GET' })
@@ -141,6 +179,9 @@ export async function request<T>(method: string, path: string, body?: unknown, s
   if (response.ok) return answer as T
 
   const error = (answer ?? {}) as { code?: string; message?: string; details?: Record<string, unknown> }
+  if (error.code === 'ACCOUNT_CHANGED' && accountId !== undefined) {
+    accountListeners.forEach((listener) => listener(accountId))
+  }
   if (response.status === 429) {
     throw new ApiFailure(429, 'TOO_MANY_REQUESTS', 'Too many attempts. Wait a few minutes, then try again.')
   }

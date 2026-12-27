@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiFailure, describe, request, type Me, type RoadmapList as Page, type RoadmapSummary } from './api'
+import { ApiFailure, describe, request, requestAs, type Me, type RoadmapList as Page, type RoadmapSummary } from './api'
 import { Link } from './router'
 
 interface Props {
@@ -20,7 +20,7 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
   const [busy, setBusy] = useState(false)
   const found = useQuery({
     queryKey: [me.id, 'roadmaps', page],
-    queryFn: ({ signal }) => request<Page>('GET', `/api/roadmaps?page=${page}`, undefined, signal),
+    queryFn: ({ signal }) => requestAs<Page>(me.id, 'GET', `/api/roadmaps?page=${page}`, undefined, signal),
   })
   const list = found.data
   const client = useQueryClient()
@@ -49,7 +49,7 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
     try {
       const who = await request<Me>('GET', '/api/me')
       if (who.id !== me.id) return onUserChanged(who)
-      const created = await request<RoadmapSummary>('POST', '/api/roadmaps', { title, goalText })
+      const created = await requestAs<RoadmapSummary>(me.id, 'POST', '/api/roadmaps', { title, goalText })
       open(`/roadmaps/${created.id}`)
     } catch (failure) {
       fail(failure)
@@ -70,6 +70,7 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
           {list.roadmaps.map((roadmap) => (
             <RoadmapRow
               key={roadmap.id}
+              userId={me.id}
               roadmap={roadmap}
               onRenamed={changed}
               onDeleted={deleted}
@@ -107,13 +108,14 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
 }
 
 interface RowProps {
+  userId: string
   roadmap: RoadmapSummary
   onRenamed: () => Promise<unknown>
   onDeleted: () => Promise<unknown>
   onSignedOut: () => void
 }
 
-function RoadmapRow({ roadmap, onRenamed, onDeleted, onSignedOut }: RowProps) {
+function RoadmapRow({ userId, roadmap, onRenamed, onDeleted, onSignedOut }: RowProps) {
   /** What is being typed while renaming, or null if not renaming. */
   const [draft, setDraft] = useState<{ title: string; goalText: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -143,7 +145,7 @@ function RoadmapRow({ roadmap, onRenamed, onDeleted, onSignedOut }: RowProps) {
   function rename(event: FormEvent) {
     event.preventDefault()
     void send(async () => {
-      await request('PATCH', path, draft)
+      await requestAs(userId, 'PATCH', path, draft)
       await onRenamed()
       setDraft(null)
     })
@@ -153,7 +155,7 @@ function RoadmapRow({ roadmap, onRenamed, onDeleted, onSignedOut }: RowProps) {
     const question = `Delete "${roadmap.title}"? It cannot be brought back. Quests already started on it stay.`
     if (!window.confirm(question)) return
     void send(async () => {
-      await request('DELETE', path)
+      await requestAs(userId, 'DELETE', path)
       await onDeleted()
     })
   }

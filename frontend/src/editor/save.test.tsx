@@ -272,6 +272,19 @@ test('a save refused because another account signed in asks for this one again',
   expect(sentBy(calls, 'PUT')).toHaveLength(2)
 })
 
+test('a save the server refuses for another account keeps the draft and asks for this one', async () => {
+  const changed = json({ code: 'ACCOUNT_CHANGED', message: 'Another account is signed in.' }, 409)
+  const { calls } = await edit({ [PUT]: changed })
+  retitle('Typed')
+  press('Save')
+
+  await screen.findByRole('heading', { name: 'Sign in' })
+  expect(screen.getByText(/Another account signed in/)).toBeTruthy()
+  expect(titleField().value).toBe('Typed')
+  expect(screen.queryByText(/changed somewhere else/)).toBeNull()
+  expect(calls.find((call) => call.method === 'PUT')!.headers['X-Account-Id']).toBe('u1')
+})
+
 test.each([
   ['the same account is signed in', json(ann)],
   ['the account cannot be checked', offline],

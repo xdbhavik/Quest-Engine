@@ -2,7 +2,7 @@ import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-q
 import { useEffect, useRef, useState } from 'react'
 import { Catalog } from './Catalog'
 import { Dashboard } from './Dashboard'
-import { ApiFailure, describe, request, type Account, type Me } from './api'
+import { ApiFailure, describe, onAccountChanged, request, type Account, type Me } from './api'
 import { RoadmapPage } from './editor/RoadmapPage'
 import { EnrollPage } from './enroll/EnrollPage'
 import { createQueryClient, fetchMe, forgetOthers, meKey, signedOut } from './queries'
@@ -99,6 +99,27 @@ function Shell({ reload }: { reload: Reload }) {
     account.current = me?.id
     forgetOthers(client, me?.id)
   }, [me?.id, me === null])
+
+  // The server refused a call because another account is signed in now: nothing read so far is kept, and who it is is
+  // read again. A draft with changes stays, and the editor asks for its sign-in itself.
+  useEffect(
+    () =>
+      onAccountChanged((was) => {
+        // Only once: a later refusal of the same account's calls finds it gone already.
+        if (unsaved.current || client.getQueryData<Account | null>(meKey)?.id !== was) return
+        forgetOthers(client)
+        void client.resetQueries({ queryKey: meKey })
+      }),
+    [],
+  )
+
+  // The query cache looks again only when a hidden window is shown, not when one of two side by side is picked up.
+  useEffect(() => {
+    if (editing) return
+    const focused = () => void client.refetchQueries({ queryKey: meKey }, { cancelRefetch: false })
+    window.addEventListener('focus', focused)
+    return () => window.removeEventListener('focus', focused)
+  }, [editing])
 
   // A new page is announced by moving the focus to it, as a page load would.
   useEffect(() => {

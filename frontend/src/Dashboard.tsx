@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { describe, request, type Account, type DailyQueue, type EnrollmentList } from './api'
+import { describe, requestAs, type Account, type DailyQueue, type EnrollmentList } from './api'
 import { fetchMe, meKey } from './queries'
 import { Link } from './router'
 
@@ -33,7 +33,7 @@ export function Dashboard({ me }: { me: Account }) {
 function Today({ userId }: { userId: string }) {
   const found = useQuery({
     queryKey: [userId, 'daily'],
-    queryFn: ({ signal }) => request<DailyQueue>('GET', '/api/me/daily', undefined, signal),
+    queryFn: ({ signal }) => requestAs<DailyQueue>(userId, 'GET', '/api/me/daily', undefined, signal),
   })
   const queue = found.data
   return (
@@ -67,7 +67,7 @@ function Active({ userId }: { userId: string }) {
   const found = useInfiniteQuery({
     queryKey: [userId, 'enrollments'],
     queryFn: ({ pageParam, signal }) =>
-      request<EnrollmentList>('GET', `/api/enrollments?page=${pageParam}`, undefined, signal),
+      requestAs<EnrollmentList>(userId, 'GET', `/api/enrollments?page=${pageParam}`, undefined, signal),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.hasMore ? last.page + 1 : undefined),
   })

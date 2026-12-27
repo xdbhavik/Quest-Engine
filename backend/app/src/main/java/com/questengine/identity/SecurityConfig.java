@@ -12,6 +12,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
@@ -48,6 +49,7 @@ class SecurityConfig {
                         .anyRequest().permitAll())
                 // Before anything reads the session, including the CSRF check.
                 .addFilterAfter(new SessionLifetimeFilter(lifetime, clock), SecurityContextHolderFilter.class)
+                .addFilterBefore(new AccountMatchFilter(errors), AuthorizationFilter.class)
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens).csrfTokenRequestHandler(csrfHandler))
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, ex) ->

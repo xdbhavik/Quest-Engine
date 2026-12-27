@@ -4,6 +4,7 @@ import {
   ApiFailure,
   describe,
   request,
+  requestAs,
   type Account,
   type Enrollment,
   type Me,
@@ -29,7 +30,7 @@ export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
   // The version shown is the one enrolled in, so it is not read again behind the form.
   const found = useQuery({
     queryKey: [me.id, 'roadmap', id],
-    queryFn: ({ signal }) => request<RoadmapDetail>('GET', `/api/roadmaps/${encodeURIComponent(id)}`, undefined, signal),
+    queryFn: ({ signal }) => requestAs<RoadmapDetail>(me.id, 'GET', `/api/roadmaps/${encodeURIComponent(id)}`, undefined, signal),
     staleTime: Infinity,
     gcTime: 0,
   })
@@ -77,10 +78,10 @@ export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
       const who = await request<Me>('GET', '/api/me')
       if (who.id !== me.id) return onUserChanged(who)
       if (accountMinutes !== me.dailyBudgetMinutes) {
-        const account = await request<Account>('PATCH', '/api/me', { dailyBudgetMinutes: accountMinutes })
+        const account = await requestAs<Account>(me.id, 'PATCH', '/api/me', { dailyBudgetMinutes: accountMinutes })
         client.setQueryData(meKey, account)
       }
-      const made = await request<Enrollment>('POST', `/api/roadmaps/${encodeURIComponent(id)}/enroll`, {
+      const made = await requestAs<Enrollment>(me.id, 'POST', `/api/roadmaps/${encodeURIComponent(id)}/enroll`, {
         versionId: version!.id,
         startingLevel: level,
         confirmedNodeKeys: [...kept],

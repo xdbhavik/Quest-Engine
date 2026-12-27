@@ -7,7 +7,7 @@ export interface Call {
   body: unknown
 }
 
-type Answer = () => Response | Promise<Response>
+type Answer = (headers?: Record<string, string>) => Response | Promise<Response>
 
 export function json(body: unknown, status = 200): Answer {
   return () => Response.json(body, { status })
@@ -15,6 +15,15 @@ export function json(body: unknown, status = 200): Answer {
 
 export function empty(status: number): Answer {
   return () => new Response(null, { status })
+}
+
+/** What the server answers while the cookie is this account's: a call made for another account is refused. */
+export function signedInAs(id: string, body: unknown): Answer {
+  return (headers) => {
+    const asked = headers?.['X-Account-Id']
+    if (asked === undefined || asked === id) return Response.json(body)
+    return Response.json({ code: 'ACCOUNT_CHANGED', message: 'Another account is signed in.' }, { status: 409 })
+  }
 }
 
 export const offline: Answer = () => Promise.reject(new TypeError('Failed to fetch'))
@@ -41,10 +50,11 @@ export function fakeServer(routes: Record<string, Answer | Answer[]>) {
     vi.fn(async (path: string, init: RequestInit = {}) => {
       const method = init.method ?? 'GET'
       const name = `${method} ${path}`
+      const headers = (init.headers ?? {}) as Record<string, string>
       calls.push({
         method,
         path,
-        headers: (init.headers ?? {}) as Record<string, string>,
+        headers,
         body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
       })
       const route = routes[name]
@@ -55,7 +65,7 @@ export function fakeServer(routes: Record<string, Answer | Answer[]>) {
       const answers = Array.isArray(route) ? route : [route]
       const index = used.get(name) ?? 0
       used.set(name, index + 1)
-      return answers[Math.min(index, answers.length - 1)]!()
+      return answers[Math.min(index, answers.length - 1)]!(headers)
     }),
   )
   return calls

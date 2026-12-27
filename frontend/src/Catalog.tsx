@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { describe, request, type CatalogEntry } from './api'
+import { describe, requestAs, type CatalogEntry } from './api'
 import { Link } from './router'
 
 /** The curated roadmaps (decision C9). */
 export function Catalog({ userId }: { userId: string }) {
   const found = useQuery({
     queryKey: [userId, 'catalog'],
-    queryFn: ({ signal }) => request<{ entries: CatalogEntry[] }>('GET', '/api/catalog', undefined, signal),
+    queryFn: ({ signal }) => requestAs<{ entries: CatalogEntry[] }>(userId, 'GET', '/api/catalog', undefined, signal),
   })
   const entries = found.data?.entries
   return (

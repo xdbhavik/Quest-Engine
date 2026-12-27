@@ -9,6 +9,7 @@ import com.questengine.PostgresContainer;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -49,6 +50,26 @@ class MeIT {
         assertThat(client.post("/api/auth/register", account).statusCode()).isEqualTo(201);
         assertThat(client.post("/api/auth/login",
                 Map.of("email", "ann@example.com", "password", "correct horse battery")).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void aCallMadeForAnotherAccountIsRefusedAndChangesNothing() throws Exception {
+        String other = "00000000-0000-0000-0000-000000000002";
+        String ann = ApiClient.body(client.get("/api/me")).get("id").asText();
+        Map<String, String> stale = new LinkedHashMap<>(client.csrfHeaders());
+        stale.put("X-Account-Id", other);
+
+        assertError(client.send("GET", "/api/me", null, Map.of("X-Account-Id", other)), 409, "ACCOUNT_CHANGED");
+        assertError(client.send("GET", "/api/roadmaps", null, Map.of("X-Account-Id", other)), 409,
+                "ACCOUNT_CHANGED");
+        assertError(client.send("PATCH", "/api/me", Map.of("dailyBudgetMinutes", 30), stale), 409,
+                "ACCOUNT_CHANGED");
+
+        assertThat(jdbc.sql("SELECT daily_budget_minutes FROM users").query(Integer.class).single()).isEqualTo(60);
+        assertThat(client.send("GET", "/api/me", null, Map.of("X-Account-Id", ann)).statusCode()).isEqualTo(200);
+        // With nobody signed in the answer stays "sign in".
+        assertError(new ApiClient(port).send("GET", "/api/me", null, Map.of("X-Account-Id", other)), 401,
+                "UNAUTHORIZED");
     }
 
     @Test
