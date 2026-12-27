@@ -6,7 +6,9 @@ A task is done only with evidence. "Open" lists what is still needed, and from w
 The one failure was on `b02f952` (1.1), at the `graph-core` rule step, which passes now; its cause was not found. Statements
 below that CI has not run or that commits are not pushed predate this.
 
-## Handoff (2026-12-25): start here
+## Handoff (2026-12-27): start here
+
+**Now: 1.11 built and committed locally, not pushed (2026-12-27, HEAD `03a0bff`).** Twenty-three commits, `dfa1b24` to `03a0bff` (`git log origin/main..HEAD`), 21 of them build commits. The final full run on a clean tree is in the 1.11 section at the end. Every check passed, after one backend rerun for a Docker failure; the graph-core check was run with the Maven binary argument, because the default `./mvnw` fails its SHA-256 check on this machine. **Next: 1.12, the exit gate.** At the gate, report every 1.12 item and stop. The local Docker stack is running.
 
 **2026-12-27: resumed on the user's word; they are away, the Phase 1 standing instruction applies, and in-plan plans
 (1.11, 1.12) are built with the recommended answers without waiting.** CI passed on `529facf` (run 51835963875, all
@@ -39,7 +41,7 @@ The 1.5 content tasks are the user's. The shared generation cache for 2.2 is in 
 ### Where things stand
 
 - 1.1 to 1.9 are built and pass the local checks (sections below). 1.6 to 1.9 are evidenced in their own sections, at the end of this file.
-- HEAD is `5e5862e` (1.10). The commits from `1739ff4` to `5e5862e` are not on `origin/main`; run `git log origin/main..HEAD` (47 commits at the 1.10 check on 2026-12-26).
+- HEAD is `03a0bff` (1.11). The 23 commits from `dfa1b24` to `03a0bff` are not on `origin/main`; run `git log origin/main..HEAD` (23 at the 1.11 check on 2026-12-27).
 - 1.6 review: the reviewer checked commits 1, 2, 6 and 8 of the ten build commits (`0a8ad51`, `3f6616f`, `8ca5a66`, `1b56f40`) and `097b860`. No blocker or high finding. Its 9 lower findings were fixed in the eight commits `d8a9c14..1008e43`; those fixes were not re-reviewed. Real browser Back was not exercised.
 - `main` was pushed to GitHub on 2026-12-25 up to `fe1da9f`, at the user's request, and CI passed. Nothing is deployed.
 - The local Docker stack was last started at `f59a8d6` (1.9, `scripts/start.ps1`, exit 0) and is running.
@@ -77,7 +79,8 @@ confirms. At a phase's exit gate, stop and show every gate item.
 - Windows. Run `./mvnw.cmd` from `backend/` (the shell `mvnw` fails here because `unzip` is missing) with
   `JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot'`.
 - `scripts/ci/check-graph-core-ban.sh` takes a Maven binary as its argument:
-  `~/.m2/wrapper/dists/apache-maven-3.9.16/*/bin/mvn`.
+  `~/.m2/wrapper/dists/apache-maven-3.9.16/*/bin/mvn`. With the default `./mvnw` it fails on this machine before any check
+  runs: `Failed to validate Maven distribution SHA-256` (2026-12-27).
 - One Maven build at a time. Start the stack with `scripts/start.ps1`; it needs Docker running.
 - Run `check-auth.sh` and `restore-test.sh` one after the other, not together.
 
@@ -102,6 +105,16 @@ confirms. At a phase's exit gate, stop and show every gate item.
   restore test.
 - **Placeholders to confirm:** default daily budget, all rate limits including `auth-per-email`, session lifetimes, and
   the 1.4 caps and size limits marked (P) in the plan.
+- **1.11, not pushed:** CI has not run 1.11. Pushing needs the user's approval.
+- **For the user, 1.11:** the `criticalPath` field (`086c18e`), roadmap rename and delete (`11a5e41`) and the abandon screen
+  (`5ecbee2`) are in no 1.11 task. Confirm them or ask for removal.
+- **For the user, 1.11.4:** the plan says four node states; the screen shows a fifth, CREDITED. Confirm or change.
+- **For the user, 1.11.8:** no screen-reader check was done; keyboard and ARIA are covered by unit tests only.
+- **For the user, 1.11.10:** the account budget is editable only on the enrollment form.
+- **1.11, review gap:** the three low findings from `8efb3e4` were fixed in `9986602`, `9fe72d1` and `03a0bff`; not re-reviewed.
+- **1.11, flaky test:** `frontend/src/editor/leaving.test.tsx` "stops warning once saved" failed once in an earlier run, then
+  passed six times. It passed in the final run. The cause is not found.
+- **1.11, `check-builder.sh`** can delete rate-limit buckets created during the run.
 
 ## 1.1 Foundations
 
@@ -557,4 +570,66 @@ Open:
 - `5e5862e` not re-reviewed.
 - Decision 0042 differs from the plans (third empty reason; the change to 1.7's pacing). For the user to confirm.
 - 1.11 screen: a partial session with nothing ticked uses no budget, so the screen must say so.
+
+## 1.11 Frontend
+
+Checked on 2026-12-27 at HEAD `03a0bff`, on Windows with local Docker. Clean tree at HEAD before the run (`git status` empty). Nothing pushed or deployed; CI has not run these commits.
+
+**Overall: Done locally.** All ten tasks have code and tests committed, and every check below passed in the final run. The Docker failure in the first backend run was rerun once and passed. The three low findings from `8efb3e4` are fixed but not re-reviewed.
+
+The commits, oldest first, from `git log origin/main..HEAD`: `dfa1b24` (prompt), `ba10bab` (plan), `086c18e` (1.11.4), `1fb7d77` (1.11.1), `fe02351` (1.11.2), `11a5e41` (1.11.2), `a412349` (1.11.10), `4197f29` (1.11.5, 1.11.7), `5ecbee2` (1.11.10), `663110d` and `73fd44e` (1.11.1, cache races), `2321046` (1.11.3), `f8117c3` (1.11.3, 1.11.4, 1.11.7), `60de27a` (1.11.8), `348b0a8` (1.11.10), `8efb3e4` (1.11.1), `5e75cbc` (1.11.10), `7a40f8e` (1.11.6), `b8951f2` (1.11.9), `61a5105` (1.11 end-to-end tests and frontend docs), `9986602` (1.11.9), `9fe72d1` (1.11.10), `03a0bff` (1.11.5).
+
+| Task | Status | Commits | Evidence from this run / open |
+| --- | --- | --- | --- |
+| 1.11.1 App shell, routing, auth pages, query cache | Done | `1fb7d77`, `663110d`, `73fd44e`, `8efb3e4`, `61a5105` | `check-auth.sh` `AUTH CHECK PASSED` (register, login, `/me`, logout through the stack). Unit: `Shell.test.tsx`, `Session.test.tsx`, `SignIn.test.tsx`, `router.test.tsx`, `late.test.tsx`, `api.test.ts` (in the 236 passed). Reviewer's cache races fixed and rechecked |
+| 1.11.2 Dashboard and catalog | Done | `fe02351`, `11a5e41` | `Dashboard.test.tsx` (level, queue, active quests, both ways to start; catalog list). `check-roadmaps.sh` `ROADMAP CHECK PASSED` (create, save, read, delete). `check-catalog.sh` passed with 0 approved versions and 0 entries, so the catalog was not exercised with data (1.5 content is the user's). Roadmap rename and delete are for the user (Open) |
+| 1.11.3 Skill Tree as SVG, layout in a Web Worker | Done | `2321046`, `f8117c3`, `61a5105` | `useLayout.test.tsx` 'places 200 nodes and 1,000 links without two nodes on one spot'; build emits `layout.worker` chunk; `builder.e2e.ts` 200 steps and 1000 links drawn, median 295 ms (Playwright) |
+| 1.11.4 Four node states with distinct styles; dim inactive branches; critical path | Done | `086c18e`, `f8117c3` | `SkillTree.test.tsx` 'tells each state by icon, word and border class, and marks the rest in words' and 'thickens the critical path and dims the links into locked steps'. For the user: CREDITED is a fifth state; `criticalPath` field is in no 1.11 task |
+| 1.11.5 Side drawer: checklist, estimate, resources, node actions | Done | `4197f29`, `03a0bff` | `EnrollmentPage.test.tsx` 'opens a step in the drawer and closes it with Escape, giving the focus back' and 'asks before reopening a completed step'; `SkillTree.test.tsx` 'opens a step in the drawer by clicking it' |
+| 1.11.6 Daily Quest view: budget used and left, partial sessions, empty states | Done | `7a40f8e`, `61a5105` | `DailyPage.test.tsx` 'shows the budget and the sessions, with what a partial one means', 'says why the queue could not be read', 'the bar stops at full when more than the budget was spent'. `check-enrollments.sh` checks the daily API (below) |
+| 1.11.7 List mode, a full alternative, default on narrow screens | Done | `4197f29`, `f8117c3` | `SkillTree.test.tsx` 'starts with the graph on a wide screen, and with the list on a narrow one', 'lets the learner switch between the two', 'lists the steps when the graph cannot be drawn' |
+| 1.11.8 Keyboard navigation of the graph; ARIA labels per state | Done | `60de27a`, `61a5105` | `SkillTree.test.tsx` 'names each step with its state and what it needs', 'is one tab stop, and the arrow keys move along links and within a column', 'keeps the page still for an arrow that leads nowhere'. No screen-reader check (Open) |
+| 1.11.9 Optimistic completion, rollback on error | Done | `b8951f2`, `9986602`, `61a5105` | `optimistic.test.tsx` 'a completion shows at once, with what it unlocks', 'a tick shows at once and is taken back when refused', 'one change at a time, also after the page was left and opened again'; `leaving.test.tsx` 'stops warning once saved, but not if the save fails' |
+| 1.11.10 Enrollment flow: level, budget, target date, constraints, shortfall | Done | `a412349`, `5ecbee2`, `348b0a8`, `5e75cbc`, `9fe72d1` | `EnrollPage.test.tsx` 'names the field the server refused', 'keeps a saved budget when the page was left before the answer', 'never sends an untouched account budget back over a newer one'; `Schedule.test.tsx` 'reports a shortfall and offers the later date and the goals that fit', 'abandons only once confirmed'. Account budget is editable only on the enrollment form (For the user) |
+
+### Measured timings (`check-enrollments.sh`, 5 enrollments of 200 nodes)
+
+| Endpoint | Median | p95 | Slowest |
+| --- | --- | --- | --- |
+| `GET /api/me/daily` | 36 ms | 46 ms | 74 ms |
+| `GET /api/enrollments/{id}/daily` | 36 ms | 41 ms | 43 ms |
+
+### Checks run for package 1.11 (2026-12-27, HEAD `03a0bff`)
+
+Run in the order listed, one after another, on a clean tree at HEAD. Nothing was skipped.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend `.\mvnw.cmd verify` from `backend/` (JDK 21, `JAVA_HOME` set), run 1 | Failed on Docker: 9 `Could not find a valid Docker environment` messages (Testcontainers). Graph-core unit `Tests run: 87, Failures: 0, Errors: 0, Skipped: 0`; app unit `Tests run: 370, Failures: 0, Errors: 0, Skipped: 0`; integration `Tests run: 573, Failures: 0, Errors: 554, Skipped: 0`; `BUILD FAILURE` in failsafe. Not a code failure | 1 |
+| Backend, run 2 (rerun for the Docker failure) | Graph-core `Tests run: 87, Failures: 0, Errors: 0, Skipped: 0`; app `Tests run: 370, Failures: 0, Errors: 0, Skipped: 0`; integration `Tests run: 576, Failures: 0, Errors: 0, Skipped: 1` (`MigrationIT`, 1 of 7 in that class); `BUILD SUCCESS`, `Total time: 02:09 min`; 0 Docker messages | 0 |
+| Frontend `npm test` | `Test Files 29 passed (29)`, `Tests 236 passed (236)` | 0 |
+| Frontend `npm run build` (`tsc --noEmit && vite build`) | `✓ built in 218ms` | 0 |
+| `scripts/ci/check-graph-core-ban.sh` with default `./mvnw` | Failed before any check: `Error: Failed to validate Maven distribution SHA-256, your Maven distribution might be compromised.` | 1 |
+| `scripts/ci/check-graph-core-ban.sh` with the Maven binary `~/.m2/wrapper/dists/apache-maven-3.9.16/*/bin/mvn` | `ok: graph-core passes as it is`; `ok: org.springframework:spring-context:6.2.0 is rejected`; `ok: jakarta.persistence:jakarta.persistence-api:3.1.0 is rejected` | 0 |
+| `scripts/start.ps1` (stderr not redirected) | `Container questengine-backend-1 Healthy`; `Container questengine-frontend-1 Healthy`; `Quest Engine is running at http://127.0.0.1:8080` | 0 |
+| `scripts/ci/check-builder.sh` | `10 passed (12.8s)` (Playwright, chromium) | 0 |
+| `scripts/ci/check-catalog.sh` | `CATALOG CHECK PASSED: 0 approved versions loaded, 0 entries listed.` | 0 |
+| `scripts/ci/check-enrollments.sh` | `ENROLLMENT CHECK PASSED: enroll, read, list, reschedule, progress, the daily queue and abandon work through http://127.0.0.1:8080.`; timings above | 0 |
+| `scripts/ci/check-roadmaps.sh` | `ROADMAP CHECK PASSED: the proxy refused over-limit requests and the roadmap was deleted.` | 0 |
+| `scripts/ci/check-auth.sh` (last of the five) | `AUTH CHECK PASSED: forged X-Forwarded-For headers still reached the limit.` | 0 |
+| `scripts/db/restore-test.sh` | `restore_test.marker|1000|54c0ad9c019290206b6f53d3da985ecb`; `RESTORE TEST PASSED: every table matches, in 3 seconds.` | 0 |
+
+Totals: 87 graph-core and 370 app unit tests passed; 576 integration tests run, 575 passed, 1 skipped (`MigrationIT`); 236 frontend tests passed in 29 files; 10 browser tests passed. Nothing failed in the final runs. The one failed backend run and the one failed graph-core run with the default wrapper are recorded above with their causes.
+
+Review: the reviewer checked `086c18e`, `1fb7d77`, `a412349`, `4197f29`, `b8951f2`, `61a5105` (cleanup) and `8efb3e4`. The two cache races in `1fb7d77` were fixed in `663110d` and `73fd44e` and rechecked. Three late-callback and budget findings were fixed in `348b0a8`, `8efb3e4` and `5e75cbc`. The three low findings from `8efb3e4` were fixed in `9986602`, `9fe72d1` and `03a0bff`; not re-reviewed.
+
+Open:
+- CI has not run 1.11. Pushing needs the user's approval.
+- For the user: the `criticalPath` field, roadmap rename and delete, and the abandon screen are in no 1.11 task text.
+- For the user: CREDITED is a fifth node state (1.11.4 says four).
+- For the user: no screen-reader check (1.11.8). Real browser Back was not exercised.
+- For the user: the account budget is editable only on the enrollment form.
+- `leaving.test.tsx` "stops warning once saved" failed once in an earlier run, then passed six times; it passed here. Cause not found.
+- `check-builder.sh` can delete rate-limit buckets created during the run.
+- `check-graph-core-ban.sh` needs the Maven binary argument on this machine (default `./mvnw` fails its SHA-256 check).
 
