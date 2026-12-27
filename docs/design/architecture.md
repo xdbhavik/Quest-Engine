@@ -186,6 +186,13 @@ It is worked out on each read in one read-only `REPEATABLE_READ` transaction, ta
 `application.yml` under `quest-engine` holds graph limits, the default daily budget and rate limits. Secrets come from
 environment variables. Session lifetimes are under `server.servlet.session`. Several values are placeholders.
 
+## Phase 1 gate tests
+
+Package 1.12 adds tests, not features: joined completions against real PostgreSQL (`NodeCompletionIT`), two learners on a
+made-up template (`TwoLearnersIT`), manual and curated browser runs and render and daily-view timings (`builder.e2e.ts`),
+and API p95 (`check-enrollments.sh`). The curated run skips while no template is approved. Open items are in the
+[phase estimate](phase-estimate.md#open-phase-1-gate-blockers).
+
 ## Deployment and operations
 
 `scripts/start` builds and runs the stack locally. CI builds, tests on real PostgreSQL, proves the `graph-core` rule,

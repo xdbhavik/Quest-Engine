@@ -5,6 +5,7 @@ How Quest Engine is built and why. The two sources of truth are [the project pla
 the code differs from a source, the record says so and cites the section.
 
 - [Architecture](architecture.md): the system overview.
+- [Phase estimate](phase-estimate.md): task counts, dependencies, blockers and risks for Phases 2 to 4.
 - Runbooks: [deploy](../runbooks/deploy.md), [backup and restore](../runbooks/backup-restore.md),
   [catalog](../runbooks/catalog.md), [XP mismatch](../runbooks/xp-reconciliation.md).
 - [Progress](../progress.md): what is done, with evidence.
