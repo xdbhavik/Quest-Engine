@@ -10,6 +10,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  window.history.replaceState(null, '', '/')
 })
 
 const health = json({ status: 'UP' })
@@ -23,6 +24,7 @@ test('asks a visitor without a session to sign in', async () => {
 })
 
 test('shows a signed-in user their roadmaps and signs them out', async () => {
+  window.history.replaceState(null, '', '/roadmaps')
   const calls = fakeServer({
     'GET /api/health': health,
     'GET /api/me': json({ id: 'u1', username: 'ann' }),
@@ -58,6 +60,7 @@ test('reloads a page the browser restores from its cache, and only then', async 
 })
 
 test('creates nothing when another account has signed in elsewhere, and shows that account', async () => {
+  window.history.replaceState(null, '', '/roadmaps')
   const calls = fakeServer({
     'GET /api/health': health,
     'GET /api/me': [json({ id: 'u1', username: 'ann' }), json({ id: 'u2', username: 'bob' })],

@@ -1,5 +1,7 @@
 import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { Catalog } from './Catalog'
+import { Dashboard } from './Dashboard'
 import { ApiFailure, describe, request, type Account, type Me } from './api'
 import { RoadmapPage } from './editor/RoadmapPage'
 import { createQueryClient, fetchMe, forgetOthers, meKey, signedOut } from './queries'
@@ -39,10 +41,14 @@ function ServerStatus() {
   )
 }
 
-const sections: [string, string][] = [['/roadmaps', 'My roadmaps']]
+const sections: [string, string][] = [
+  ['/', 'Dashboard'],
+  ['/catalog', 'Catalog'],
+  ['/roadmaps', 'My roadmaps'],
+]
 
 const titles: Record<Route['name'], string> = {
-  home: 'My roadmaps',
+  home: 'Dashboard',
   daily: 'Daily quest',
   catalog: 'Catalog',
   roadmaps: 'My roadmaps',
@@ -185,7 +191,7 @@ function Shell({ reload }: { reload: Reload }) {
 
 interface PageProps {
   route: Route
-  me: Me
+  me: Account
   onUserChanged: (who: Me) => void
   onSignedOut: () => void
   onUnsaved: (unsaved: boolean) => void
@@ -194,6 +200,9 @@ interface PageProps {
 function Page({ route, me, onUserChanged, onSignedOut, onUnsaved }: PageProps) {
   switch (route.name) {
     case 'home':
+      return <Dashboard me={me} />
+    case 'catalog':
+      return <Catalog userId={me.id} />
     case 'roadmaps':
       return <RoadmapList me={me} onUserChanged={onUserChanged} onSignedOut={onSignedOut} />
     case 'editor':

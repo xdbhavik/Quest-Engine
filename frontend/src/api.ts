@@ -145,3 +145,52 @@ export function describe(failure: unknown): string {
   const named = (fields as { field: string; message: string }[]).map((f) => `${f.field} ${f.message}`)
   return `${failure.message} ${named.join('; ')}`
 }
+
+export interface Enrollment {
+  id: string
+  roadmapId: string
+  versionId: string
+  status: 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ABANDONED'
+  startedAt: string
+  targetDate: string | null
+  dailyMinutes: number
+  title: string
+}
+
+export interface EnrollmentList {
+  enrollments: Enrollment[]
+  page: number
+  hasMore: boolean
+}
+
+export interface QueueItem {
+  enrollmentId: string
+  roadmapTitle: string
+  nodeKey: string
+  title: string
+  state: 'AVAILABLE' | 'IN_PROGRESS'
+  prerequisiteReopened: boolean
+  remainingMinutes: number
+  minutes: number
+  partial: boolean
+}
+
+export interface DailyQueue {
+  date: string
+  budgetMinutes: number
+  spentMinutes: number
+  remainingMinutes: number
+  items: QueueItem[]
+  emptyReason: 'NO_ELIGIBLE_WORK' | 'BUDGET_SPENT' | 'NOT_IN_TODAYS_QUEUE' | null
+}
+
+export interface CatalogEntry {
+  goal: string
+  aliases: string[]
+  roadmapId: string
+  title: string
+  summary: string
+  versionNo: number
+  nodeCount: number
+  estimatedMinutes: number
+}

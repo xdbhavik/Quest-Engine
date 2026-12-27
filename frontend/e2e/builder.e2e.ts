@@ -19,7 +19,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   await page.getByLabel(/^Username/).fill(username)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Register and sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'My roadmaps' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   session = await context.storageState()
   await context.close()
 })
@@ -31,7 +31,7 @@ async function signedIn(browser: Browser, baseURL: string | undefined) {
 
 /** Creates a roadmap through the page and turns edit mode on. */
 async function newRoadmap(page: Page, title: string) {
-  await page.goto('/')
+  await page.goto('/roadmaps')
   await page.getByLabel('Title').fill(title)
   await page.getByRole('button', { name: 'Create' }).click()
   await page.getByRole('button', { name: 'Edit mode: off' }).click()
@@ -123,7 +123,7 @@ async function use(page: Page, target: Locator, key = 'Enter') {
 
 test('a roadmap is built with the keyboard alone', async ({ browser, baseURL }) => {
   const page = await signedIn(browser, baseURL)
-  await page.goto('/')
+  await page.goto('/roadmaps')
   await tabTo(page, page.getByLabel('Title'))
   await page.keyboard.type('Keys only')
   await page.keyboard.press('Enter')
