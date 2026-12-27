@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { roadmapDetail } from '../editor/testData'
 import { enrollmentDetail } from '../quest/testData'
-import { fakeServer, json } from '../testServer'
+import { empty, fakeServer, json } from '../testServer'
 
 beforeEach(() => {
   document.cookie = 'XSRF-TOKEN=token'
@@ -163,4 +163,49 @@ test('never sends an untouched account budget back over a newer one', async () =
 
   await screen.findByText('Stop here.')
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+})
+
+/** Sends a changed account budget, and holds the answer until the returned function is called. */
+async function savingBudget(routes: Parameters<typeof fakeServer>[0] = {}) {
+  let release = () => {}
+  const wait = new Promise<void>((done) => (release = done))
+  const calls = open({
+    'PATCH /api/me': async () => {
+      await wait
+      return json({ ...account, dailyBudgetMinutes: 90 })()
+    },
+    'POST /api/roadmaps/aaaa/enroll': refused('Stop here.'),
+    ...routes,
+  })
+  fireEvent.change(await screen.findByLabelText(/across all your quests/), { target: { value: '90' } })
+  start()
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  return async () => {
+    release()
+    await new Promise((done) => setTimeout(done, 20))
+  }
+}
+
+function goTo(path: string) {
+  window.history.pushState(null, '', path)
+  fireEvent.popState(window)
+}
+
+test('keeps a saved budget when the page was left before the answer', async () => {
+  const answer = await savingBudget()
+  goTo('/nowhere')
+  await answer()
+  goTo('/roadmaps/aaaa/enroll')
+
+  const field = await screen.findByLabelText<HTMLInputElement>(/across all your quests/)
+  expect(field.value).toBe('90')
+})
+
+test('a budget saved after signing out does not sign in again', async () => {
+  const answer = await savingBudget({ 'POST /api/auth/logout': empty(204) })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  await screen.findByRole('heading', { name: 'Sign in' })
+  await answer()
+
+  screen.getByRole('heading', { name: 'Sign in' })
 })

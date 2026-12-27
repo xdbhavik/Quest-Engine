@@ -84,8 +84,9 @@ export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
       if (who.id !== me.id) return onUserChanged(who)
       if (typedAccountMinutes !== null && typedAccountMinutes !== me.dailyBudgetMinutes) {
         const account = await requestAs<Account>(me.id, 'PATCH', '/api/me', { dailyBudgetMinutes: accountMinutes })
-        // Not if another account has been read in the meantime.
-        if (live() && client.getQueryData<Account | null>(meKey)?.id === account.id) await setMe(client, account)
+        // Also if the page was left, or the budget shown later is the old one. Not after signing out, nor if another
+        // account has been read in the meantime.
+        if (client.getQueryData<Account | null>(meKey)?.id === account.id) await setMe(client, account)
       }
       const made = await requestAs<Enrollment>(me.id, 'POST', `/api/roadmaps/${encodeURIComponent(id)}/enroll`, {
         versionId: version!.id,
