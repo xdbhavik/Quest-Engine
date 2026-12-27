@@ -12,7 +12,7 @@ import {
   type StartingLevel,
 } from '../api'
 import { NumberField } from '../editor/NumberField'
-import { meKey } from '../queries'
+import { meKey, setMe } from '../queries'
 import { Link, navigate } from '../router'
 import { askable, counted, ready } from './placement'
 
@@ -79,7 +79,8 @@ export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
       if (who.id !== me.id) return onUserChanged(who)
       if (accountMinutes !== me.dailyBudgetMinutes) {
         const account = await requestAs<Account>(me.id, 'PATCH', '/api/me', { dailyBudgetMinutes: accountMinutes })
-        client.setQueryData(meKey, account)
+        // Not if another account has been read in the meantime.
+        if (client.getQueryData<Account | null>(meKey)?.id === account.id) await setMe(client, account)
       }
       const made = await requestAs<Enrollment>(me.id, 'POST', `/api/roadmaps/${encodeURIComponent(id)}/enroll`, {
         versionId: version!.id,

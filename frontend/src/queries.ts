@@ -50,7 +50,16 @@ export function forgetOthers(client: QueryClient, keep?: string) {
   client.getMutationCache().clear()
 }
 
-export function signedOut(client: QueryClient) {
+/**
+ * Writes who is signed in. A read of it that is still running was asked before this was known, and its answer would undo
+ * the write, so it is stopped first.
+ */
+export async function setMe(client: QueryClient, who: Account | null) {
+  await client.cancelQueries({ queryKey: meKey })
+  client.setQueryData(meKey, who)
+}
+
+export async function signedOut(client: QueryClient) {
   forgetOthers(client)
-  client.setQueryData(meKey, null)
+  await setMe(client, null)
 }

@@ -5,7 +5,7 @@ import { Dashboard } from './Dashboard'
 import { ApiFailure, describe, onAccountChanged, request, type Account, type Me } from './api'
 import { RoadmapPage } from './editor/RoadmapPage'
 import { EnrollPage } from './enroll/EnrollPage'
-import { createQueryClient, fetchMe, forgetOthers, meKey, signedOut } from './queries'
+import { createQueryClient, fetchMe, forgetOthers, meKey, setMe, signedOut } from './queries'
 import { EnrollmentPage } from './quest/EnrollmentPage'
 import { RoadmapList } from './RoadmapList'
 import { Link, match, usePath, type Route } from './router'
@@ -139,9 +139,9 @@ function Shell({ reload }: { reload: Reload }) {
     return () => window.removeEventListener('pageshow', restored)
   }, [])
 
-  function signedIn(who: Me) {
+  async function signedIn(who: Me) {
     setError('')
-    client.setQueryData(meKey, who as Account)
+    await setMe(client, who as Account)
   }
 
   async function signOut() {
@@ -150,7 +150,7 @@ function Shell({ reload }: { reload: Reload }) {
     setError('')
     try {
       await request('POST', '/api/auth/logout')
-      signedOut(client)
+      await signedOut(client)
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.status === 401) signedOut(client)
       else setError(describe(failure))
@@ -199,7 +199,7 @@ function Shell({ reload }: { reload: Reload }) {
             me={me}
             onUserChanged={(who) => {
               account.current = who.id
-              client.setQueryData(meKey, who as Account)
+              void setMe(client, who as Account)
               setError(`You are now signed in as ${who.username}, so nothing was created.`)
             }}
             onSignedOut={() => signedOut(client)}
