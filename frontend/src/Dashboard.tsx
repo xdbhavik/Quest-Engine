@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { describe, requestAs, type Account, type DailyQueue, type EnrollmentList } from './api'
 import { fetchMe, meKey } from './queries'
+import { emptyMessages } from './queueText'
 import { Link } from './router'
 
 export function Dashboard({ me }: { me: Account }) {
@@ -46,8 +47,7 @@ function Today({ userId }: { userId: string }) {
           {queue.spentMinutes} of {queue.budgetMinutes} minutes used, {queue.remainingMinutes} left.
         </p>
       )}
-      {queue?.emptyReason === 'NO_ELIGIBLE_WORK' && <p>There is no work waiting for you.</p>}
-      {queue?.emptyReason === 'BUDGET_SPENT' && <p>Today's minutes are used up. Come back tomorrow.</p>}
+      {queue?.emptyReason && <p>{emptyMessages[queue.emptyReason]}</p>}
       {queue && queue.items.length > 0 && (
         <ol>
           {queue.items.map((item) => (
@@ -58,6 +58,9 @@ function Today({ userId }: { userId: string }) {
           ))}
         </ol>
       )}
+      <p>
+        <Link href="/daily">Open the daily quest</Link>
+      </p>
     </section>
   )
 }

@@ -1,6 +1,7 @@
 import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Catalog } from './Catalog'
+import { DailyPage } from './DailyPage'
 import { Dashboard } from './Dashboard'
 import { ApiFailure, describe, onAccountChanged, request, type Account, type Me } from './api'
 import { RoadmapPage } from './editor/RoadmapPage'
@@ -46,6 +47,7 @@ function ServerStatus() {
 
 const sections: [string, string][] = [
   ['/', 'Dashboard'],
+  ['/daily', 'Daily quest'],
   ['/catalog', 'Catalog'],
   ['/roadmaps', 'My roadmaps'],
 ]
@@ -238,6 +240,8 @@ function Page({ route, me, onUnsaved, ...session }: PageProps) {
   switch (route.name) {
     case 'home':
       return <Dashboard me={me} />
+    case 'daily':
+      return <DailyPage userId={me.id} />
     case 'catalog':
       return <Catalog userId={me.id} />
     case 'roadmaps':
@@ -254,7 +258,5 @@ function Page({ route, me, onUnsaved, ...session }: PageProps) {
           There is no such page. <Link href="/roadmaps">My roadmaps</Link>
         </p>
       )
-    default:
-      return <p>This screen is not built yet.</p>
   }
 }
