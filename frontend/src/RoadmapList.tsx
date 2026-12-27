@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiFailure, describe, request, type Me, type RoadmapList as Page, type RoadmapSummary } from './api'
+import { Link } from './router'
 
 interface Props {
   /** Who this list is shown to. */
@@ -163,6 +164,13 @@ function RoadmapRow({ roadmap, onRenamed, onDeleted, onSignedOut }: RowProps) {
       {roadmap.latestVersionNo === null ? '(not saved yet)' : `(version ${roadmap.latestVersionNo})`}{' '}
       {!draft && (
         <>
+          {roadmap.latestVersionNo !== null && (
+            <>
+              <Link href={`/roadmaps/${roadmap.id}/enroll`} aria-label={`Start ${roadmap.title}`}>
+                Start
+              </Link>{' '}
+            </>
+          )}
           <button
             type="button"
             ref={renameButton}

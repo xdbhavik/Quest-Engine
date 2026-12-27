@@ -4,6 +4,7 @@ import { Catalog } from './Catalog'
 import { Dashboard } from './Dashboard'
 import { ApiFailure, describe, request, type Account, type Me } from './api'
 import { RoadmapPage } from './editor/RoadmapPage'
+import { EnrollPage } from './enroll/EnrollPage'
 import { createQueryClient, fetchMe, forgetOthers, meKey, signedOut } from './queries'
 import { RoadmapList } from './RoadmapList'
 import { Link, match, usePath, type Route } from './router'
@@ -207,6 +208,8 @@ function Page({ route, me, onUserChanged, onSignedOut, onUnsaved }: PageProps) {
       return <RoadmapList me={me} onUserChanged={onUserChanged} onSignedOut={onSignedOut} />
     case 'editor':
       return <RoadmapPage id={route.id} me={me} onSignedOut={onSignedOut} onUnsaved={onUnsaved} />
+    case 'enroll':
+      return <EnrollPage id={route.id} me={me} onUserChanged={onUserChanged} onSignedOut={onSignedOut} />
     case 'missing':
       return (
         <p>

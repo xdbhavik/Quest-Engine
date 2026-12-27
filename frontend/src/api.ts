@@ -73,6 +73,16 @@ export interface DraftSaved {
 export interface RoadmapDetail extends RoadmapSummary {
   editable: boolean
   latestVersion: VersionView | null
+  /** The questions of the latest version (decision C3). */
+  placement: PlacementQuestion[]
+}
+
+export type StartingLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'
+
+export interface PlacementQuestion {
+  nodeKey: string
+  from: StartingLevel
+  question: string
 }
 
 /** A refused or failed call. Status 0 means the server gave no answer. */

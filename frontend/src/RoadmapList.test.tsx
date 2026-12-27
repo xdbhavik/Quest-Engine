@@ -43,6 +43,9 @@ test('lists roadmaps as links, with markup left inert', async () => {
   expect(view.container.querySelector('img')).toBeNull()
   expect(screen.getByText('(not saved yet)', { exact: false })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Older' })).toBeNull()
+  const start = screen.getByRole('link', { name: 'Start <img src=x onerror=alert(1)>' })
+  expect(start.getAttribute('href')).toBe('/roadmaps/a/enroll')
+  expect(screen.queryByRole('link', { name: 'Start Draft' })).toBeNull()
 })
 
 test('pages through older roadmaps', async () => {

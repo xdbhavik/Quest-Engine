@@ -29,6 +29,7 @@ export function roadmapDetail(changes: Partial<RoadmapDetail> = {}): RoadmapDeta
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     editable: true,
+    placement: [],
     latestVersion: {
       id: 'v1',
       versionNo: 1,
