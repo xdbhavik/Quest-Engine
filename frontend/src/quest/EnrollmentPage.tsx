@@ -1,10 +1,12 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useState, type KeyboardEvent } from 'react'
 import { ApiFailure, describe, requestAs, type EnrollmentDetail } from '../api'
 import { Schedule, type ScheduleChange } from '../enroll/Schedule'
 import { Link } from '../router'
+import { useLive } from '../useLive'
 import { NodeDrawer, type NodeAction } from './NodeDrawer'
 import { listButtonId, NodeListView } from './NodeListView'
+import { completed, ticked } from './optimistic'
 import { SkillTree, treeNodeId } from './SkillTree'
 
 interface Props {
@@ -17,6 +19,18 @@ const statusNotes: Partial<Record<EnrollmentDetail['status'], string>> = {
   PAUSED: 'This quest is paused.',
   COMPLETED: 'You have reached every required goal of this quest.',
   ABANDONED: 'You abandoned this quest. It can no longer be worked on.',
+}
+
+/**
+ * The enrollments with a change on its way: one at a time for each (§12), also after the page was left and opened again,
+ * so that no prediction is made on top of another.
+ */
+const changing = new WeakMap<QueryClient, Set<string>>()
+
+function changingIn(client: QueryClient): Set<string> {
+  const found = changing.get(client) ?? new Set<string>()
+  changing.set(client, found)
+  return found
 }
 
 /** A graph is hard to use on a narrow screen, so the list comes first there (§12). */
@@ -36,8 +50,7 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
   const [newer, setNewer] = useState('')
   const [view, setView] = useState<'graph' | 'list'>(() => (window.matchMedia?.(NARROW).matches ? 'list' : 'graph'))
   const [undrawn, setUndrawn] = useState(false)
-  // One change at a time, also for two clicks before the page is drawn again.
-  const sending = useRef(false)
+  const live = useLive()
 
   const detail = found.data
   if (!detail) {
@@ -60,30 +73,57 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
     select('')
   }
 
-  /** Answers whether the change was made. */
-  async function send(from: 'step' | 'schedule', method: string, to: string, body?: unknown) {
-    if (sending.current) return false
-    sending.current = true
+  /**
+   * Sends a change, showing what `predict` expects of it until the server has answered. Answers whether it was made.
+   */
+  async function send(
+    from: 'step' | 'schedule',
+    method: string,
+    to: string,
+    body?: unknown,
+    predict?: (now: EnrollmentDetail) => EnrollmentDetail,
+  ) {
+    const inFlight = changingIn(client)
+    const own = `${userId} ${id}`
+    if (inFlight.has(own)) {
+      setRefusal({ from, message: 'Your last change is still being saved. Try again in a moment.' })
+      return false
+    }
+    inFlight.add(own)
     let made = true
     setBusy(true)
     setRefusal({ from, message: '' })
     setNewer('')
+    const key = [userId, 'enrollment', id]
+    let before: EnrollmentDetail | undefined
+    let predicted: EnrollmentDetail | undefined
     try {
-      await requestAs(userId, method, `${path}${to}`, body)
-    } catch (failure) {
-      made = false
-      if (failure instanceof ApiFailure && failure.status === 401) {
-        onSignedOut()
-        return made
+      if (predict) {
+        // A read still on its way was asked before this change, and would undo the prediction.
+        await client.cancelQueries({ queryKey: key })
+        before = client.getQueryData<EnrollmentDetail>(key)
+        if (before) predicted = client.setQueryData<EnrollmentDetail>(key, predict(before))
       }
-      setRefusal({ from, message: describe(failure) })
-      if (failure instanceof ApiFailure && typeof failure.details.enrollmentId === 'string') {
-        setNewer(failure.details.enrollmentId)
+      try {
+        await requestAs(userId, method, `${path}${to}`, body)
+      } catch (failure) {
+        made = false
+        // Taken back only if the prediction is still what is held: not over a newer read, nor after signing out.
+        if (predicted) client.setQueryData<EnrollmentDetail>(key, (now) => (now === predicted ? before : now))
+        if (failure instanceof ApiFailure && failure.status === 401) {
+          if (live()) onSignedOut()
+          return made
+        }
+        setRefusal({ from, message: describe(failure) })
+        if (failure instanceof ApiFailure && typeof failure.details.enrollmentId === 'string') {
+          setNewer(failure.details.enrollmentId)
+        }
       }
+      // Also after a refusal, which may mean that what is shown is out of date.
+      await client.invalidateQueries({ queryKey: [userId] })
+    } finally {
+      inFlight.delete(own)
     }
-    // Also after a refusal, which may mean that what is shown is out of date.
-    await client.invalidateQueries({ queryKey: [userId] })
-    sending.current = false
     setBusy(false)
     return made
   }
@@ -99,7 +139,14 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
       const question = `${open} checklist ${open === 1 ? 'item is' : 'items are'} not ticked. Complete anyway?`
       if (!window.confirm(question)) return
     }
-    void send('step', 'POST', `/nodes/${encodeURIComponent(node!.key)}/${action}`)
+    const key = node!.key
+    const predict = action === 'complete' ? (now: EnrollmentDetail) => completed(now, key) : undefined
+    void send('step', 'POST', `/nodes/${encodeURIComponent(key)}/${action}`, undefined, predict)
+  }
+
+  function tick(itemKey: string, done: boolean) {
+    const path = `/checklist/${encodeURIComponent(itemKey)}`
+    void send('step', 'PUT', path, { done }, (now) => ticked(now, itemKey, done))
   }
 
   function show(chosen: 'graph' | 'list') {
@@ -159,9 +206,7 @@ export function EnrollmentPage({ id, userId, onSignedOut }: Props) {
             busy={busy}
             error={refusal.from === 'step' ? refusal.message : ''}
             onAction={act}
-            onTick={(itemKey, done) =>
-              void send('step', 'PUT', `/checklist/${encodeURIComponent(itemKey)}`, { done })
-            }
+            onTick={tick}
             onClose={close}
           />
         )}
