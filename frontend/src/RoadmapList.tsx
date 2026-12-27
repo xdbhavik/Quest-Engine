@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiFailure, describe, request, type Me, type RoadmapList as Page, type RoadmapSummary } from './api'
 
 interface Props {
@@ -22,6 +22,18 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
     queryFn: ({ signal }) => request<Page>('GET', `/api/roadmaps?page=${page}`, undefined, signal),
   })
   const list = found.data
+  const client = useQueryClient()
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  /** Renaming and deleting show elsewhere too, so everything read for this account is read again. */
+  const changed = () => client.invalidateQueries({ queryKey: [me.id] })
+
+  async function deleted() {
+    // The list closes up, so the focus moves to its heading rather than being lost with the button.
+    heading.current?.focus()
+    if (list?.roadmaps.length === 1 && page > 0) setPage(page - 1)
+    await changed()
+  }
   const error = createError || (found.isError ? describe(found.error) : '')
 
   function fail(failure: unknown) {
@@ -46,17 +58,22 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
 
   return (
     <>
-      <h2>My roadmaps</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        My roadmaps
+      </h2>
       {error && <p role="alert">{error}</p>}
       {!list && !error && <p>Loading your roadmaps…</p>}
       {list && list.roadmaps.length === 0 && <p>No roadmaps here yet.</p>}
       {list && list.roadmaps.length > 0 && (
         <ul>
           {list.roadmaps.map((roadmap) => (
-            <li key={roadmap.id}>
-              <a href={`/roadmaps/${roadmap.id}`}>{roadmap.title}</a>{' '}
-              {roadmap.latestVersionNo === null ? '(not saved yet)' : `(version ${roadmap.latestVersionNo})`}
-            </li>
+            <RoadmapRow
+              key={roadmap.id}
+              roadmap={roadmap}
+              onRenamed={changed}
+              onDeleted={deleted}
+              onSignedOut={onSignedOut}
+            />
           ))}
         </ul>
       )}
@@ -85,5 +102,110 @@ export function RoadmapList({ me, onUserChanged, onSignedOut, open = (path) => w
         </button>
       </form>
     </>
+  )
+}
+
+interface RowProps {
+  roadmap: RoadmapSummary
+  onRenamed: () => Promise<unknown>
+  onDeleted: () => Promise<unknown>
+  onSignedOut: () => void
+}
+
+function RoadmapRow({ roadmap, onRenamed, onDeleted, onSignedOut }: RowProps) {
+  /** What is being typed while renaming, or null if not renaming. */
+  const [draft, setDraft] = useState<{ title: string; goalText: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const renameButton = useRef<HTMLButtonElement>(null)
+  const wasRenaming = useRef(false)
+  const path = `/api/roadmaps/${encodeURIComponent(roadmap.id)}`
+
+  // Closing the form gives the focus back to the button that opened it.
+  useEffect(() => {
+    if (wasRenaming.current && !draft) renameButton.current?.focus()
+    wasRenaming.current = draft !== null
+  }, [draft === null])
+
+  async function send(change: () => Promise<void>) {
+    setBusy(true)
+    setError('')
+    try {
+      await change()
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401) return onSignedOut()
+      setError(describe(failure))
+    }
+    setBusy(false)
+  }
+
+  function rename(event: FormEvent) {
+    event.preventDefault()
+    void send(async () => {
+      await request('PATCH', path, draft)
+      await onRenamed()
+      setDraft(null)
+    })
+  }
+
+  function remove() {
+    const question = `Delete "${roadmap.title}"? It cannot be brought back. Quests already started on it stay.`
+    if (!window.confirm(question)) return
+    void send(async () => {
+      await request('DELETE', path)
+      await onDeleted()
+    })
+  }
+
+  return (
+    <li>
+      <a href={`/roadmaps/${roadmap.id}`}>{roadmap.title}</a>{' '}
+      {roadmap.latestVersionNo === null ? '(not saved yet)' : `(version ${roadmap.latestVersionNo})`}{' '}
+      {!draft && (
+        <>
+          <button
+            type="button"
+            ref={renameButton}
+            disabled={busy}
+            aria-label={`Rename ${roadmap.title}`}
+            onClick={() => setDraft({ title: roadmap.title, goalText: roadmap.goalText ?? '' })}
+          >
+            Rename
+          </button>
+          <button type="button" disabled={busy} aria-label={`Delete ${roadmap.title}`} onClick={remove}>
+            Delete
+          </button>
+        </>
+      )}
+      {draft && (
+        <form onSubmit={rename} aria-label={`Rename ${roadmap.title}`}>
+          <label>
+            New title
+            <input
+              required
+              autoFocus
+              maxLength={120}
+              value={draft.title}
+              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+            />
+          </label>
+          <label>
+            New goal (optional)
+            <textarea
+              maxLength={2000}
+              value={draft.goalText}
+              onChange={(e) => setDraft({ ...draft, goalText: e.target.value })}
+            />
+          </label>
+          <button type="submit" disabled={busy}>
+            Save name
+          </button>
+          <button type="button" disabled={busy} onClick={() => (setDraft(null), setError(''))}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </li>
   )
 }
