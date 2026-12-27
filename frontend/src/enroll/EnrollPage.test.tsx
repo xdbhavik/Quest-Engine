@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { roadmapDetail } from '../editor/testData'
@@ -146,4 +146,21 @@ test('cannot start a roadmap with no saved version', async () => {
 
   await screen.findByText(/no saved version yet/)
   expect(screen.queryByRole('button', { name: 'Start this quest' })).toBeNull()
+})
+
+test('never sends an untouched account budget back over a newer one', async () => {
+  const newer = { ...account, dailyBudgetMinutes: 90 }
+  const calls = open({
+    'GET /api/me': [json(account), json(newer)],
+    'POST /api/roadmaps/aaaa/enroll': refused('Stop here.'),
+  })
+  await screen.findByRole('button', { name: 'Start this quest' })
+  // Changed elsewhere, and read again when the window is picked up.
+  fireEvent(window, new Event('focus'))
+  const field = screen.getByLabelText<HTMLInputElement>(/across all your quests/)
+  await waitFor(() => expect(field.value).toBe('90'))
+  start()
+
+  await screen.findByText('Stop here.')
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
 })

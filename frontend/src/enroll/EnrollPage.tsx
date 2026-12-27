@@ -36,7 +36,9 @@ export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
   })
   const [level, setLevel] = useState<StartingLevel>('BEGINNER')
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set<string>())
-  const [accountMinutes, setAccountMinutes] = useState(me.dailyBudgetMinutes)
+  // Null until typed in, so that an untouched field follows the account and is never sent back over it.
+  const [typedAccountMinutes, setAccountMinutes] = useState<number | null>(null)
+  const accountMinutes = typedAccountMinutes ?? me.dailyBudgetMinutes
   const [minutes, setMinutes] = useState(me.dailyBudgetMinutes)
   const [targetDate, setTargetDate] = useState('')
   const [freeOnly, setFreeOnly] = useState(false)
@@ -77,7 +79,7 @@ export function EnrollPage({ id, me, onUserChanged, onSignedOut }: Props) {
     try {
       const who = await request<Me>('GET', '/api/me')
       if (who.id !== me.id) return onUserChanged(who)
-      if (accountMinutes !== me.dailyBudgetMinutes) {
+      if (typedAccountMinutes !== null && typedAccountMinutes !== me.dailyBudgetMinutes) {
         const account = await requestAs<Account>(me.id, 'PATCH', '/api/me', { dailyBudgetMinutes: accountMinutes })
         // Not if another account has been read in the meantime.
         if (client.getQueryData<Account | null>(meKey)?.id === account.id) await setMe(client, account)
