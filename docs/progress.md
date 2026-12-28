@@ -8,7 +8,7 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-27): start here
 
-**2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). Now: building 2.1 (`prompts/2.1-plan.md`, approved); see `git log`. The Phase 1 standing instruction has ended. **Commit messages carry no Claude
+**2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is approved and not built** (`prompts/2.1-plan.md`, with all six recommendations). The user stopped the build before it changed anything, to shut down; start at commit 1 when the user says to resume. Nothing after `d1459b5` is pushed. The Phase 1 standing instruction has ended. **Commit messages carry no Claude
 `Co-Authored-By` or `Claude-Session` lines** (user, 2026-12-28). Text below about stopping at the gate predates this.
 
 **Stopped at the Phase 1 exit gate (package 1.12). Do not start Phase 2.** The final run on a clean tree at HEAD `a07a2fa` is in the 1.12 section at the end of this file. Every check exited 0. The gate is not passed: 1.12.1 and 1.12.5 are blocked on an approved curated template, 1.12.6 render is not proven on a mid-range laptop, and 1.12.7 waits for team capacity. At the gate the rule is to report every item and wait.
