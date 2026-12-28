@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -137,6 +138,62 @@ class JobStore {
                 .param("retry", retry)
                 .param("max", maxAttempts)
                 .update() == 1;
+    }
+
+    /** A job the sweeper or a stopping worker moved, and where to. */
+    record Moved(UUID id, JobStatus status) {
+    }
+
+    /** Fails every unfinished job whose deadline has passed. */
+    List<Moved> timeOut() {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = 'FAILED', error_code = 'TIMED_OUT', lease_owner = NULL, lease_expires_at = NULL,
+                            updated_at = now()
+                        WHERE status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
+                        RETURNING id, status
+                        """)
+                .query(JobStore::moved)
+                .list();
+    }
+
+    /**
+     * Takes back the jobs whose worker stopped renewing. The attempt counts, so a job that has had them all fails.
+     * Running it twice, also at the same moment, moves each job once.
+     */
+    List<Moved> recover(int maxAttempts) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = CASE WHEN attempts < :max THEN 'QUEUED' ELSE 'FAILED' END,
+                            error_code = CASE WHEN attempts < :max THEN NULL ELSE 'LEASE_EXPIRED' END,
+                            lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+                        WHERE status = 'RUNNING' AND lease_expires_at <= now()
+                        RETURNING id, status
+                        """)
+                .param("max", maxAttempts)
+                .query(JobStore::moved)
+                .list();
+    }
+
+    /** Gives back a job that this owner will not finish. The attempt counts. */
+    Optional<Moved> release(UUID id, UUID owner, int maxAttempts) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = CASE WHEN attempts < :max THEN 'QUEUED' ELSE 'FAILED' END,
+                            error_code = CASE WHEN attempts < :max THEN NULL ELSE 'INTERRUPTED' END,
+                            lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner
+                        RETURNING id, status
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .param("max", maxAttempts)
+                .query(JobStore::moved)
+                .optional();
+    }
+
+    private static Moved moved(ResultSet row, int number) throws SQLException {
+        return new Moved(row.getObject("id", UUID.class), JobStatus.valueOf(row.getString("status")));
     }
 
     private static double seconds(Duration duration) {

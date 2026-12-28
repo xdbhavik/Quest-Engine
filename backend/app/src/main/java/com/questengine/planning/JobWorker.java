@@ -5,7 +5,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -30,6 +32,7 @@ class JobWorker implements SmartLifecycle {
     private final QuestEngineProperties.Jobs settings;
     private final Map<JobKind, JobHandler> handlers = new EnumMap<>(JobKind.class);
     private final Semaphore free;
+    private final Set<Run> active = ConcurrentHashMap.newKeySet();
 
     private ScheduledExecutorService poller;
     // Its own thread, so that work which keeps a worker thread busy cannot stop its lease being renewed.
@@ -60,15 +63,34 @@ class JobWorker implements SmartLifecycle {
         poller.scheduleWithFixedDelay(this::poll, 0, settings.poll().toNanos(), TimeUnit.NANOSECONDS);
     }
 
+    /**
+     * Stops claiming, gives running jobs a short while to finish, interrupts the rest and puts them back in the queue,
+     * so that another instance takes them up without waiting for the lease to run out.
+     */
     @Override
     public void stop() {
         running = false;
         if (poller == null) {
             return;
         }
-        poller.shutdownNow();
-        runners.shutdownNow();
-        renewer.shutdownNow();
+        try {
+            poller.shutdown();
+            poller.awaitTermination(settings.shutdownWait().toMillis(), TimeUnit.MILLISECONDS);
+            runners.shutdown();
+            if (!runners.awaitTermination(settings.shutdownWait().toMillis(), TimeUnit.MILLISECONDS)) {
+                active.forEach(Run::interruptForShutdown);
+                if (!runners.awaitTermination(1, TimeUnit.SECONDS)) {
+                    // Work that ignores the interrupt. Whatever it returns later is refused.
+                    active.forEach(Run::release);
+                }
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } finally {
+            poller.shutdownNow();
+            runners.shutdownNow();
+            renewer.shutdownNow();
+        }
     }
 
     @Override
@@ -86,7 +108,9 @@ class JobWorker implements SmartLifecycle {
                     if (job.isEmpty()) {
                         return;
                     }
-                    runners.execute(new Run(job.get(), owner));
+                    Run run = new Run(job.get(), owner);
+                    active.add(run);
+                    runners.execute(run);
                     started = true;
                 } finally {
                     if (!started) {
@@ -106,6 +130,8 @@ class JobWorker implements SmartLifecycle {
         private final Job job;
         private final UUID owner;
         private Thread working;
+        // Set once the instance is stopping and this run's work was cut off or never began.
+        private boolean cutOff;
 
         Run(Job job, UUID owner) {
             this.job = job;
@@ -118,7 +144,12 @@ class JobWorker implements SmartLifecycle {
             ScheduledFuture<?> renewal = null;
             try {
                 synchronized (this) {
-                    working = Thread.currentThread();
+                    cutOff = !running;
+                    working = cutOff ? null : Thread.currentThread();
+                }
+                if (cutOff()) {
+                    release();
+                    return;
                 }
                 renewal = renewer.scheduleAtFixedRate(this::renew, every, every, TimeUnit.NANOSECONDS);
                 JobOutcome outcome = work();
@@ -128,12 +159,40 @@ class JobWorker implements SmartLifecycle {
                 renewal.cancel(false);
                 // An interrupt meant for the work must not break the statement that records it.
                 Thread.interrupted();
-                record(outcome);
+                if (cutOff()) {
+                    release();
+                } else {
+                    record(outcome);
+                }
             } finally {
                 if (renewal != null) {
                     renewal.cancel(false);
                 }
+                active.remove(this);
                 free.release();
+            }
+        }
+
+        private synchronized boolean cutOff() {
+            return cutOff;
+        }
+
+        synchronized void interruptForShutdown() {
+            if (working != null) {
+                cutOff = true;
+                working.interrupt();
+                working = null;
+            }
+        }
+
+        void release() {
+            try {
+                store.release(job.id(), owner, settings.maxAttempts())
+                        .ifPresent(moved -> log.info("Job {} was cut off by a shutdown and is now {}", moved.id(),
+                                moved.status()));
+            } catch (RuntimeException ex) {
+                // The lease runs out and the job is recovered.
+                log.error("Could not release job {}", job.id(), ex);
             }
         }
 

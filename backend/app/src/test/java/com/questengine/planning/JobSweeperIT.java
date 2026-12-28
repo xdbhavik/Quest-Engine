@@ -1,0 +1,186 @@
+package com.questengine.planning;
+
+import static com.questengine.planning.Jobs.input;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.questengine.PostgresContainer;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
+
+/**
+ * Deadlines and dead workers. There is no handler, so the test is the only worker: one that claims a job and is never
+ * heard from again is a killed worker.
+ */
+@SpringBootTest(properties = "quest-engine.jobs.sweep=1h")
+@Import(PostgresContainer.class)
+@DirtiesContext
+class JobSweeperIT {
+
+    private static final Set<JobKind> KINDS = Set.of(JobKind.GENERATE);
+
+    @Autowired
+    private JobService jobs;
+    @Autowired
+    private JobStore store;
+    @Autowired
+    private JobSweeper sweeper;
+    @Autowired
+    private JdbcClient jdbc;
+    private UUID ann;
+
+    @BeforeEach
+    void account() {
+        clear();
+        ann = Jobs.user(jdbc, "ann");
+    }
+
+    @AfterEach
+    void clear() {
+        // Freed rather than deleted: ShedLock remembers that the row exists and would not make it again.
+        jdbc.sql("UPDATE shedlock SET lock_until = now() AT TIME ZONE 'UTC' WHERE name = 'job-sweeper'").update();
+        Jobs.clear(jdbc);
+    }
+
+    @Test
+    void aKilledWorkersJobIsTakenUpAgainAndFailsAfterTheThirdAttempt() {
+        UUID id = queue("one");
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            UUID dead = UUID.randomUUID();
+            assertThat(claim(dead).attempts()).isEqualTo(attempt);
+            expireLease();
+
+            sweeper.sweep();
+
+            assertThat(row(id)).containsEntry("status", attempt < 3 ? "QUEUED" : "FAILED")
+                    .containsEntry("error_code", attempt < 3 ? null : "LEASE_EXPIRED")
+                    .containsEntry("lease_owner", null);
+            // The worker was only slow after all.
+            assertThat(store.finish(id, dead, new JobOutcome.Succeeded(null), 3)).isFalse();
+        }
+    }
+
+    @Test
+    void aLiveLeaseAndAFinishedJobAreLeftAlone() {
+        UUID id = queue("one");
+        claim(UUID.randomUUID());
+        Map<String, Object> before = row(id);
+
+        sweeper.sweep();
+        assertThat(row(id)).isEqualTo(before);
+
+        jdbc.sql("UPDATE generation_jobs SET status = 'SUCCEEDED', lease_owner = NULL, lease_expires_at = NULL, "
+                + "deadline_at = now() - interval '1 hour'").update();
+        sweeper.sweep();
+        assertThat(row(id)).containsEntry("status", "SUCCEEDED");
+    }
+
+    @Test
+    void aQueuedOrRunningJobPastItsDeadlineTimesOut() {
+        UUID running = queue("running");
+        claim(UUID.randomUUID());
+        UUID queued = queue("queued");
+        jdbc.sql("UPDATE generation_jobs SET deadline_at = now() - interval '1 second'").update();
+
+        sweeper.sweep();
+
+        for (UUID id : List.of(running, queued)) {
+            assertThat(row(id)).containsEntry("status", "FAILED").containsEntry("error_code", "TIMED_OUT")
+                    .containsEntry("lease_owner", null);
+        }
+    }
+
+    @Test
+    void twoSweepersAtOnceMoveEachJobOnce() throws Exception {
+        for (int i = 0; i < 40; i++) {
+            queue("job " + i);
+            claim(UUID.randomUUID());
+        }
+        expireLease();
+
+        List<List<JobStore.Moved>> moved = together(() -> store.recover(3), () -> store.recover(3));
+
+        assertThat(moved.get(0).size() + moved.get(1).size()).isEqualTo(40);
+        assertThat(jdbc.sql("SELECT count(*) FROM generation_jobs WHERE status = 'QUEUED' AND attempts = 1")
+                .query(Integer.class).single()).isEqualTo(40);
+    }
+
+    @Test
+    void aFinishAgainstARecoveryHasOneWinner() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            UUID id = queue("job " + i);
+            UUID owner = UUID.randomUUID();
+            claim(owner);
+            expireLease();
+
+            List<Boolean> won = together(() -> store.finish(id, owner, new JobOutcome.Succeeded(null), 3),
+                    () -> !store.recover(3).isEmpty());
+
+            assertThat(won).containsExactlyInAnyOrder(true, false);
+            assertThat(row(id)).containsEntry("status", won.getFirst() ? "SUCCEEDED" : "QUEUED");
+            jdbc.sql("DELETE FROM generation_jobs").update();
+        }
+    }
+
+    @Test
+    void theScheduleSweepsUnderItsLock() {
+        queue("one");
+        jdbc.sql("UPDATE generation_jobs SET deadline_at = now() - interval '1 second'").update();
+        // Another instance holds the lock, so this one does nothing.
+        jdbc.sql("INSERT INTO shedlock (name, lock_until, locked_at, locked_by) VALUES ('job-sweeper', "
+                + "(now() AT TIME ZONE 'UTC') + interval '1 hour', now() AT TIME ZONE 'UTC', 'other') "
+                + "ON CONFLICT (name) DO UPDATE SET lock_until = excluded.lock_until").update();
+
+        sweeper.sweep();
+
+        assertThat(jdbc.sql("SELECT status FROM generation_jobs").query(String.class).single()).isEqualTo("QUEUED");
+    }
+
+    private static <T> List<T> together(java.util.concurrent.Callable<T> first,
+            java.util.concurrent.Callable<T> second) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+            Future<T> one = threads.submit(() -> {
+                start.await();
+                return first.call();
+            });
+            Future<T> two = threads.submit(() -> {
+                start.await();
+                return second.call();
+            });
+            return List.of(one.get(20, TimeUnit.SECONDS), two.get(20, TimeUnit.SECONDS));
+        }
+    }
+
+    private UUID queue(String key) {
+        return jobs.submit(ann, JobKind.GENERATE, input("{}"), key).job().id();
+    }
+
+    private Job claim(UUID owner) {
+        return store.claim(KINDS, owner, Duration.ofMinutes(1), 3).orElseThrow();
+    }
+
+    private void expireLease() {
+        jdbc.sql("UPDATE generation_jobs SET lease_expires_at = now() - interval '1 second' "
+                + "WHERE status = 'RUNNING'").update();
+    }
+
+    private Map<String, Object> row(UUID id) {
+        return jdbc.sql("SELECT * FROM generation_jobs WHERE id = ?").param(id).query().singleRow();
+    }
+}

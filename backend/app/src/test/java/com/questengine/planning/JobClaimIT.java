@@ -26,7 +26,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Claiming, renewing and finishing a job. No handler exists here, so no worker takes the jobs away. */
-@SpringBootTest
+@SpringBootTest(properties = "quest-engine.jobs.sweep=1h")
 @Import(PostgresContainer.class)
 class JobClaimIT {
 
