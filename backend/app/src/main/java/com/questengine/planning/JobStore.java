@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -59,6 +60,85 @@ class JobStore {
         return jdbc.sql("SELECT * FROM generation_jobs WHERE id = ?").param(id).query(this::job).optional();
     }
 
+    /**
+     * Takes the oldest queued job of these kinds, counts the attempt and gives it to the lease owner. Jobs that another
+     * worker is claiming are skipped rather than waited for.
+     */
+    Optional<Job> claim(Collection<JobKind> kinds, UUID owner, Duration lease, int maxAttempts) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = 'RUNNING', attempts = attempts + 1, lease_owner = :owner,
+                            lease_expires_at = now() + make_interval(secs => :seconds), updated_at = now()
+                        WHERE id = (
+                            SELECT id FROM generation_jobs
+                            WHERE status = 'QUEUED' AND kind IN (:kinds) AND deadline_at > now()
+                              AND attempts < :max
+                            ORDER BY created_at, id
+                            FOR UPDATE SKIP LOCKED
+                            LIMIT 1)
+                        RETURNING *
+                        """)
+                .param("owner", owner)
+                .param("seconds", seconds(lease))
+                .param("kinds", kinds.stream().map(Enum::name).toList())
+                .param("max", maxAttempts)
+                .query(this::job)
+                .optional();
+    }
+
+    /** False if the job is no longer this owner's or its deadline has passed. */
+    boolean renew(UUID id, UUID owner, Duration lease) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET lease_expires_at = now() + make_interval(secs => :seconds), updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .param("seconds", seconds(lease))
+                .update() == 1;
+    }
+
+    /**
+     * Records how an attempt ended. It is the only way to record a result, and it writes nothing, returning false, if
+     * the job is no longer this owner's or its deadline has passed.
+     */
+    boolean finish(UUID id, UUID owner, JobOutcome outcome, int maxAttempts) {
+        return switch (outcome) {
+            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, done.resultVersionId(), null, null,
+                    false, maxAttempts);
+            case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, failed.errorCode(),
+                    failed.errorDetails(), false, maxAttempts);
+            case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, retry.errorCode(),
+                    retry.errorDetails(), true, maxAttempts);
+        };
+    }
+
+    private boolean end(UUID id, UUID owner, JobStatus status, UUID result, String errorCode, JsonNode errorDetails,
+            boolean retry, int maxAttempts) {
+        // A retry with attempts left goes back to the queue and keeps no error.
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = CASE WHEN :retry AND attempts < :max THEN 'QUEUED' ELSE :status END,
+                            result_version_id = CAST(:result AS uuid),
+                            error_code = CASE WHEN :retry AND attempts < :max THEN NULL
+                                              ELSE CAST(:code AS varchar) END,
+                            error_details = CASE WHEN :retry AND attempts < :max THEN NULL
+                                                 ELSE CAST(:details AS jsonb) END,
+                            lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .param("status", status.name())
+                .param("result", result)
+                .param("code", errorCode)
+                .param("details", errorDetails == null ? null : write(errorDetails))
+                .param("retry", retry)
+                .param("max", maxAttempts)
+                .update() == 1;
+    }
+
     private static double seconds(Duration duration) {
         return duration.toMillis() / 1000.0;
     }
@@ -67,7 +147,7 @@ class JobStore {
         try {
             return json.writeValueAsString(node);
         } catch (JsonProcessingException ex) {
-            throw new IllegalArgumentException("The input cannot be written as JSON");
+            throw new IllegalArgumentException("A job value cannot be written as JSON");
         }
     }
 

@@ -1,0 +1,187 @@
+package com.questengine.planning;
+
+import com.questengine.shared.config.QuestEngineProperties;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.stereotype.Component;
+
+/**
+ * Claims queued jobs and runs them, a few at a time on each instance. A claim is safe without a scheduler lock, so every
+ * instance polls. No transaction or database connection is held while a job's work runs.
+ */
+@Component
+class JobWorker implements SmartLifecycle {
+
+    private static final Logger log = LoggerFactory.getLogger(JobWorker.class);
+
+    private final JobStore store;
+    private final QuestEngineProperties.Jobs settings;
+    private final Map<JobKind, JobHandler> handlers = new EnumMap<>(JobKind.class);
+    private final Semaphore free;
+
+    private ScheduledExecutorService poller;
+    // Its own thread, so that work which keeps a worker thread busy cannot stop its lease being renewed.
+    private ScheduledExecutorService renewer;
+    private ExecutorService runners;
+    private volatile boolean running;
+
+    JobWorker(JobStore store, QuestEngineProperties properties, List<JobHandler> available) {
+        this.store = store;
+        this.settings = properties.jobs();
+        this.free = new Semaphore(settings.workers());
+        for (JobHandler handler : available) {
+            if (handlers.put(handler.kind(), handler) != null) {
+                throw new IllegalStateException("Two job handlers for " + handler.kind());
+            }
+        }
+    }
+
+    @Override
+    public void start() {
+        running = true;
+        if (handlers.isEmpty()) {
+            return;
+        }
+        poller = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("job-poll").factory());
+        renewer = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("job-renew").factory());
+        runners = Executors.newFixedThreadPool(settings.workers(), Thread.ofPlatform().name("job-", 1).factory());
+        poller.scheduleWithFixedDelay(this::poll, 0, settings.poll().toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    @Override
+    public void stop() {
+        running = false;
+        if (poller == null) {
+            return;
+        }
+        poller.shutdownNow();
+        runners.shutdownNow();
+        renewer.shutdownNow();
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
+    private void poll() {
+        try {
+            while (running && free.tryAcquire()) {
+                boolean started = false;
+                try {
+                    UUID owner = UUID.randomUUID();
+                    Optional<Job> job = store.claim(handlers.keySet(), owner, settings.lease(), settings.maxAttempts());
+                    if (job.isEmpty()) {
+                        return;
+                    }
+                    runners.execute(new Run(job.get(), owner));
+                    started = true;
+                } finally {
+                    if (!started) {
+                        free.release();
+                    }
+                }
+            }
+        } catch (RuntimeException ex) {
+            // The next poll tries again. An exception that escaped would end the polling.
+            log.error("Could not claim a job", ex);
+        }
+    }
+
+    /** One attempt at one job, under one lease. */
+    private final class Run implements Runnable {
+
+        private final Job job;
+        private final UUID owner;
+        private Thread working;
+
+        Run(Job job, UUID owner) {
+            this.job = job;
+            this.owner = owner;
+        }
+
+        @Override
+        public void run() {
+            long every = settings.renewEvery().toNanos();
+            ScheduledFuture<?> renewal = null;
+            try {
+                synchronized (this) {
+                    working = Thread.currentThread();
+                }
+                renewal = renewer.scheduleAtFixedRate(this::renew, every, every, TimeUnit.NANOSECONDS);
+                JobOutcome outcome = work();
+                synchronized (this) {
+                    working = null;
+                }
+                renewal.cancel(false);
+                // An interrupt meant for the work must not break the statement that records it.
+                Thread.interrupted();
+                record(outcome);
+            } finally {
+                if (renewal != null) {
+                    renewal.cancel(false);
+                }
+                free.release();
+            }
+        }
+
+        private JobOutcome work() {
+            try {
+                JobOutcome outcome = handlers.get(job.kind()).handle(job);
+                if (outcome != null) {
+                    return outcome;
+                }
+                log.error("The handler for job {} returned nothing", job.id());
+            } catch (Exception ex) {
+                // Only the type and the place: a message can repeat the user's input.
+                log.warn("Attempt {} at job {} failed with {} at {}", job.attempts(), job.id(),
+                        ex.getClass().getName(), ex.getStackTrace().length > 0 ? ex.getStackTrace()[0] : "unknown");
+            }
+            return new JobOutcome.Retry("INTERNAL_ERROR", null);
+        }
+
+        private void record(JobOutcome outcome) {
+            try {
+                if (store.finish(job.id(), owner, outcome, settings.maxAttempts())) {
+                    log.info("Attempt {} at job {} ended: {}", job.attempts(), job.id(),
+                            outcome.getClass().getSimpleName());
+                } else {
+                    log.warn("Job {} is no longer this worker's, so attempt {} was not recorded", job.id(),
+                            job.attempts());
+                }
+            } catch (RuntimeException ex) {
+                // The lease runs out and the job is recovered.
+                log.error("Could not record attempt {} at job {}", job.attempts(), job.id(), ex);
+            }
+        }
+
+        private void renew() {
+            try {
+                if (!store.renew(job.id(), owner, settings.lease())) {
+                    synchronized (this) {
+                        if (working != null) {
+                            log.warn("Job {} is no longer this worker's, so its work is interrupted", job.id());
+                            working.interrupt();
+                            working = null;
+                        }
+                    }
+                }
+            } catch (RuntimeException ex) {
+                // Tried again next time. The lease outlasts a few failures.
+                log.warn("Could not renew the lease of job {}", job.id(), ex);
+            }
+        }
+    }
+}
