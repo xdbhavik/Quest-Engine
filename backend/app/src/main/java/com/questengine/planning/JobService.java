@@ -6,6 +6,8 @@ import com.questengine.shared.error.ApiException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class JobService {
 
     static final int MAX_KEY_LENGTH = 128;
+
+    private static final Logger log = LoggerFactory.getLogger(JobService.class);
 
     /** The job for a request, and whether this call created it. Only the creating call may charge for it. */
     public record Submission(Job job, boolean created) {
@@ -44,7 +48,12 @@ public class JobService {
             throw new IllegalArgumentException("The request key must hold 1 to " + MAX_KEY_LENGTH + " characters");
         }
         return store.insert(userId, kind, input, requestKey, settings.deadline())
-                .map(job -> new Submission(job, true))
+                .map(job -> {
+                    try (JobLog ignored = JobLog.of(job.id())) {
+                        log.info("Queued a {} job", kind);
+                    }
+                    return new Submission(job, true);
+                })
                 // A statement of its own, so it sees the job that a simultaneous request has just committed.
                 .orElseGet(() -> store.findSameRequest(userId, kind, input, requestKey)
                         .map(job -> new Submission(job, false))

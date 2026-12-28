@@ -1,6 +1,7 @@
 package com.questengine.planning;
 
 import com.questengine.shared.config.QuestEngineProperties;
+import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,8 +29,13 @@ class JobSweeper {
     @Scheduled(fixedDelayString = "${quest-engine.jobs.sweep}", initialDelayString = "${quest-engine.jobs.sweep}")
     @SchedulerLock(name = "job-sweeper", lockAtMostFor = "PT30S")
     public void sweep() {
-        store.timeOut().forEach(job -> log.warn("Job {} passed its deadline and failed", job.id()));
-        store.recover(maxAttempts).forEach(job -> log.warn("Job {} lost its worker and is now {}", job.id(),
-                job.status()));
+        store.timeOut().forEach(job -> report(job.id(), "passed its deadline and failed"));
+        store.recover(maxAttempts).forEach(job -> report(job.id(), "lost its worker and is now " + job.status()));
+    }
+
+    private static void report(UUID id, String what) {
+        try (JobLog ignored = JobLog.of(id)) {
+            log.warn("Job {} {}", id, what);
+        }
     }
 }

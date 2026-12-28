@@ -140,6 +140,12 @@ class JobWorker implements SmartLifecycle {
 
         @Override
         public void run() {
+            try (JobLog ignored = JobLog.of(job.id())) {
+                attempt();
+            }
+        }
+
+        private void attempt() {
             long every = settings.renewEvery().toNanos();
             ScheduledFuture<?> renewal = null;
             try {
@@ -186,7 +192,7 @@ class JobWorker implements SmartLifecycle {
         }
 
         void release() {
-            try {
+            try (JobLog ignored = JobLog.of(job.id())) {
                 store.release(job.id(), owner, settings.maxAttempts())
                         .ifPresent(moved -> log.info("Job {} was cut off by a shutdown and is now {}", moved.id(),
                                 moved.status()));
@@ -227,7 +233,7 @@ class JobWorker implements SmartLifecycle {
         }
 
         private void renew() {
-            try {
+            try (JobLog ignored = JobLog.of(job.id())) {
                 if (!store.renew(job.id(), owner, settings.lease())) {
                     synchronized (this) {
                         if (working != null) {
