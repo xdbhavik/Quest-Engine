@@ -14,7 +14,7 @@ A count of the task IDs in the plan. Tasks differ widely in size, so a count is 
 | Phase 2 package | Tasks | Needs first |
 | --- | --- | --- |
 | 2.1 Job infrastructure | 6 | Phase 1 gate |
-| 2.2 Goal matching and private cache | 5 | 1.5 catalog, 2.1 |
+| 2.2 Goal matching and shared cache | 12 | 1.5 catalog, 2.1 |
 | 2.3 Allowance and accounting | 6 | 2.1 |
 | 2.4 Generation worker | 8 | 2.1, 2.3, 1.3 validator, a model provider |
 | 2.5 Safety review | 5 | 2.4 |
@@ -26,7 +26,7 @@ A count of the task IDs in the plan. Tasks differ widely in size, so a count is 
 | 2.11 Frontend | 5 | 1.11, the APIs of 2.1 to 2.10 |
 | 2.12 Observability | 2 | 2.1, 2.3, 2.8, an alerting host |
 | 2.13 Exit gate | 5 | 2.1 to 2.12 |
-| **Phase 2 total** | **72** | |
+| **Phase 2 total** | **79** | |
 
 | Phase 3 package | Tasks | Needs first |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ packages. Product's template writing and, from Phase 2, pricing measurement run 
 
 | Risk | Effect |
 | --- | --- |
-| [Decision 0031](decisions/0031-shared-generation-cache.md) shares generated roadmaps between users, unlike 2.2.2, 2.2.4 and release test 2 | 2.2 needs consent, anonymising, withdrawal and deletion rules agreed first; the counts above do not include them |
+| [Decision 0031](decisions/0031-shared-generation-cache.md), a shared cache, overrides the project plan and adds tasks 2.2.6 to 2.2.12 | More work in 2.2; policy text needs a person (2.2.8) |
 | Generated plans fail validation or safety review too often (§15) | The 95% target of 2.13.5 may need repeated prompt and policy work |
 | Model cost (§15) | Limits or model choice may change after 2.3 measures it |
 | Concurrency and time rules (2.8, 3.3, 3.5) | Daylight saving, replay and revision cases tend to need rework |

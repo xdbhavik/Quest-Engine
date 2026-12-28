@@ -10,22 +10,22 @@ below that CI has not run or that commits are not pushed predate this.
 
 **Stopped at the Phase 1 exit gate (package 1.12). Do not start Phase 2.** The final run on a clean tree at HEAD `a07a2fa` is in the 1.12 section at the end of this file. Every check exited 0. The gate is not passed: 1.12.1 and 1.12.5 are blocked on an approved curated template, 1.12.6 render is not proven on a mid-range laptop, and 1.12.7 waits for team capacity. At the gate the rule is to report every item and wait.
 
-**1.11 and 1.12 are built and committed locally, not pushed.** `git log origin/main..HEAD` lists 31 commits, `dfa1b24` to `a07a2fa`. `origin/main` is `529facf`, the commit CI last passed (run 51835963875, all three jobs). CI has not run 1.11 or 1.12. Staging does not exist. Nothing is deployed.
+**1.11 and 1.12 are built and pushed to `origin/main` (`529facf..5a24076`); CI passed on `5a24076` (run 52111637500, all three jobs).** Staging does not exist. Nothing is deployed.
 
 **What the user must do.** Each item stays open until you confirm it.
 
-1. Approve pushing `main` (31 commits), then check the CI run. Nothing has been pushed.
+1. Done: `main` was pushed and CI passed.
 2. Approve a first curated template, or supply one: goal, template and your approval (1.5.1 to 1.5.4, Product). This unblocks 1.12.1 and 1.12.5.
 3. For 1.12.6, supply a mid-range laptop to time the 1 second render, or accept this machine's timings as a proxy.
 4. Fill in the team capacity inputs in `docs/design/phase-estimate.md` (1.12.7).
-5. Decide decision 0031, the shared generation cache. It conflicts with tasks 2.2.2 and 2.2.4 and with release test 2 (`docs/design/phase-estimate.md`, Risks).
+5. Done 2026-12-28: the shared cache (decision 0031) is approved, with safeguards, as implementation plan 2.2. The policy text of 2.2.8 needs a person to write and approve it.
 6. Choose a host, managed PostgreSQL and staging (1.1.3, 1.1.4, and the definition of done for every task).
 7. Answer the "For the user" points under Open items.
 
 ### Where things stand
 
 - 1.1 to 1.11 are built and pass their local checks (sections below). 1.12 was run at the gate: every check passed, and the gate is not passed (see 1.12).
-- HEAD is `a07a2fa` (1.12.7). `origin/main` is `529facf`. 31 commits are unpushed.
+- HEAD and `origin/main` were both `5a24076` after the push of 1.11 and 1.12. Nothing is deployed.
 - `origin/main` at `529facf` was pushed earlier and CI passed on it (run 51835963875). Nothing is deployed.
 - The local Docker stack is running, started at `a07a2fa` by `scripts/start.ps1` (exit 0).
 - Standing instruction (user, 2026-12-25): continue through Phase 1 and stop at the 1.12 gate. The gate is reached and recorded below. Still no push, deploy, cloud resources, spending, secrets, plan-document edits, scope change or dependency neither plan names.
@@ -69,8 +69,8 @@ confirms. At a phase's exit gate, stop and show every gate item.
 ### Open items
 
 - **1.12, gate not passed (2026-12-27):** 1.12.1 and 1.12.5 need an approved curated template (user). 1.12.6 needs a mid-range laptop for the render (user). 1.12.7 needs team capacity (user). Details in the 1.12 section.
-- **1.11 and 1.12, not pushed:** 31 commits. Pushing needs the user's approval; CI has not run them; staging does not exist.
-- **1.12, decision 0031 (the user's):** the shared generation cache conflicts with tasks 2.2.2 and 2.2.4 and release test 2. `docs/design/phase-estimate.md` flags it.
+- **1.11 and 1.12:** pushed to `origin/main` (`529facf..5a24076`); CI passed on `5a24076` (run 52111637500, all three jobs); staging does not exist.
+- **Decision 0031, settled 2026-12-28:** the shared cache is approved (implementation plan 2.2.2 to 2.2.12); it overrides the project plan, which is not edited.
 - **1.12, no reviewer check** of the 1.12 commits is recorded.
 - **GitHub CI failure on `b02f952`** at "Prove graph-core rejects Spring and JPA": the cause was not found. The step passes now (see the CI note at the top).
 - **1.6, not yet done:** CI has not run the new steps added in `551289e` (the browser builder tests and the roadmap checks). Nothing is pushed; pushing needs the user's approval.
@@ -91,7 +91,7 @@ confirms. At a phase's exit gate, stop and show every gate item.
   restore test.
 - **Placeholders to confirm:** default daily budget, all rate limits including `auth-per-email`, session lifetimes, and
   the 1.4 caps and size limits marked (P) in the plan.
-- **1.11, not pushed:** CI has not run 1.11. Pushing needs the user's approval.
+- **1.11:** pushed to `origin/main` (`529facf..5a24076`); CI passed on `5a24076` (run 52111637500, all three jobs).
 - **For the user, 1.11:** the `criticalPath` field (`086c18e`), roadmap rename and delete (`11a5e41`) and the abandon screen
   (`5ecbee2`) are in no 1.11 task. Confirm them or ask for removal.
 - **For the user, 1.11.4:** the plan says four node states; the screen shows a fifth, CREDITED. Confirm or change.
@@ -648,7 +648,7 @@ Timings from this run (this machine, one request or one draw at a time):
 | 200 steps, 297 links, CPU 4x slower (proxy) | median 301 ms | under 1 s |
 | 200 steps, 1000 links, CPU 4x slower (proxy) | median 540 ms | under 1 s |
 
-Commits: the 31 unpushed commits are `git log origin/main..HEAD`, `dfa1b24` to `a07a2fa`. The 1.12 commits are: package prompt `0971170`, plan `32a734c`, 1.12.3 and 1.12.4 `1ae025b`, 1.12.5 `bba9294`, 1.12.1 and 1.12.2 `afc1c92`, 1.12.6 `9f30cfa`, 1.12.7 `a07a2fa`.
+Commits: 31 commits, since pushed (in `529facf..5a24076`), `dfa1b24` to `a07a2fa`. The 1.12 commits are: package prompt `0971170`, plan `32a734c`, 1.12.3 and 1.12.4 `1ae025b`, 1.12.5 `bba9294`, 1.12.1 and 1.12.2 `afc1c92`, 1.12.6 `9f30cfa`, 1.12.7 `a07a2fa`.
 
 ### Checks run for package 1.12 (2026-12-27, HEAD `a07a2fa`)
 
@@ -671,10 +671,10 @@ Totals: 87 graph-core and 370 app unit tests passed; 580 integration tests run, 
 Review: no reviewer check of the 1.12 commits is recorded in this file.
 
 Open:
-- Approval to push, then CI for 1.11 and 1.12 (user).
+- Done: pushed, and CI passed on `5a24076`.
 - An approved curated template for 1.12.1 and 1.12.5 (user; Product 1.5.1 to 1.5.4).
 - A mid-range laptop for the 1.12.6 render (user).
 - Team capacity inputs for 1.12.7 (user).
 - Staging: no host and no deploy.
-- Decision 0031 conflicts with tasks 2.2.2 and 2.2.4 (user's decision; `docs/design/phase-estimate.md`).
+- Decision 0031 was settled after this run (2026-12-28): see implementation plan 2.2.
 - The 1.12.3 lock experiment was the builder's and was not rerun in this gate.

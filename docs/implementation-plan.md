@@ -10,7 +10,7 @@ Quest Engine ships in four phases, and each phase closes only when its exit gate
 
 + Phase 1: Play a curated or manual roadmap · Accounts, graph core, templates, manual builder · Placement, enrollment, daily queue, XP ledger · Skill tree and accessible list view
 + Gate 1 · A user finishes a daily session · Concurrent completions unlock the · next node exactly once
-+ Phase 2: Custom planning and progress · Generation jobs, private cache, allowance, safety review · Streaks, freezes, Rest Mode · Achievements and in-app notifications
++ Phase 2: Custom planning and progress · Generation jobs, shared cache, allowance, safety review · Streaks, freezes, Rest Mode · Achievements and in-app notifications
 + Gate 2 · Unsafe drafts stay inaccessible · Failed jobs release their quota · Midnight replay preserves balances
 + Phase 3: Changes and retention · Re-planning, template migration, 14-day rollback · Daily reminders and streak-at-risk nudges · Web Push and email digest
 + Gate 3 · Stale previews are rejected safely · Earned progress survives rollback · Reminders respect consent and time
@@ -92,7 +92,7 @@ The module split is an implementation choice. The graph core’s independence is
 | `blueprint` | Roadmaps, versions, nodes, edges, checklists, resources, catalog | 1 |
 | `progress` | Enrollments, node and checklist progress, placement, daily queue | 1 |
 | `gamification` | XP ledger, streaks, freezes, day outcomes, pauses, achievements | 1 |
-| `planning` | Jobs, private cache, model calls, safety review, proposals | 2 |
+| `planning` | Jobs, shared cache, model calls, safety review, proposals | 2 |
 | `notifications` | In-app, Web Push, email, dispatcher | 2 |
 | `community` | Discovery, forks, profiles, reports, exports, badges | 4 |
 
@@ -268,13 +268,23 @@ Phase 2 adds custom plans from an LLM, with cost control and safety review, plus
 - [ ] **2.1.5** Build `GET /jobs/{id}` and optional SSE at `/jobs/{id}/events`, both owner-only (§11).
 - [ ] **2.1.6** Put the job ID on every log line the job writes (§13).
 
-### 2.2 Goal matching and private cache
+### 2.2 Goal matching and shared cache
+
+The project plan (§4.1, §5.3, §7, §14 and release test 2) still says the cache is private to one user. The user chose a
+shared cache; design record 0031 overrides the project plan on this.
 
 - [ ] **2.2.1** Match each goal against the curated catalog first, and reuse the template when one exists (§7, step 1). Show the match and let the user continue to a custom plan if it is wrong.
-- [ ] **2.2.2** Create the private cache, keyed by user, normalized goal, constraints, model, generator version, validation version and safety-policy version (§4.1, §7).
-- [ ] **2.2.3** Cache only the validated blueprint, never progress. Never cache an unsafe or unvalidated draft.
-- [ ] **2.2.4** Never share cache entries between users.
-- [ ] **2.2.5** Give catalog matches and cache hits zero generation allowance. Store the plan source and pinned version (§7).
+- [ ] **2.2.2** Create the shared cache, keyed by the topic the user confirmed, the constraints that change the plan’s content (starting level, resource language and cost), model, generator version, validation version and safety-policy version. Daily minutes and target date are not in the key: enrollment adjusts for them (1.7). Match exactly, never by similarity (0031).
+- [ ] **2.2.3** Cache only the validated, safety-approved blueprint as generated, never progress or a user’s edits. Never cache an unsafe or unvalidated draft.
+- [ ] **2.2.4** Share only plans generated from nothing personal: the confirmed topic and the structured constraints, never the raw goal text or free-text constraints. A request with free-text constraints, or a health-adjacent one, is generated for that user alone and not cached.
+- [ ] **2.2.5** Give catalog matches and cache hits zero generation allowance. Store the plan source and pinned version (§7). A cache hit gives the user their own private copy.
+- [ ] **2.2.6** Contribute a plan to the cache only if the user opts in; using a cached plan needs no consent. Opt-in needs acceptance of the current policy version (2.2.8). A shared entry holds nothing that identifies who made it; a separate private contribution record links the two, only for withdrawal and the log, and is never returned. Test: without opt-in or current acceptance nothing is shared, and no response or entry identifies the contributor.
+- [ ] **2.2.7** Expire entries after a configurable period (90 days, placeholder), stop serving them when any key version changes, and let an operator withdraw a bad entry. A configuration switch turns sharing and cache hits off. Count hits and misses, to show what the cache saves. Test: expired, outdated, withdrawn and switched-off entries are never served.
+- [ ] **2.2.8** (Product and build) Describe the shared cache in the privacy policy and terms users accept in the app: what is shared, that it is opt-in, that no personal details go into a shared plan, that health plans are never shared, the 90-day expiry, how to opt out, and that copies others already made stay. Store which version each user accepted and when. If this wording changes, they must accept again before anything more of theirs is shared. A person writes and approves the text; sharing stays off until it exists. This brings the cache’s part of 4.10.4 forward. Test: an old acceptance blocks sharing until renewed, and using the app is not blocked.
+- [ ] **2.2.9** Let a user opt out at any time. Sharing stops at once and their entries leave the cache, as they do on account deletion. Copies others already made stay. Test: after opting out or deletion, the same request misses; a request in flight shares nothing.
+- [ ] **2.2.10** Before anything is shared, show the exact topic, and keep private any topic that is over a length limit, holds contact details or links, or is health-adjacent. Check the generated plan for the same before caching. When in doubt, do not share. Test: an adversarial set of topics and outputs never reaches the cache.
+- [ ] **2.2.11** Let a user report a plan that came from the cache. A reported entry stops being served until an operator restores or withdraws it. Rate limit reports. Test: after a report the same request misses, and only an owner of a copy can report it.
+- [ ] **2.2.12** Log what was shared, served, reported and withdrawn, with time and versions and without raw user text. Deleting an account removes its link from the log. Test: each event is logged once and no log entry holds goal or constraint text.
 
 ### 2.3 Allowance and accounting
 
@@ -515,7 +525,7 @@ Phase 4 opens the platform to the public, so permissions, moderation, privacy an
 - [ ] **4.7.2** Set a retention period for each store, including logs, jobs, previews and backups.
 - [ ] **4.7.3** Build personal data export.
 - [ ] **4.7.4** Build full account deletion. Cascade through personal data and keep anonymized fork attribution (§10).
-- [ ] **4.7.5** Verify deletion in every store, including the private cache, and define how a restored backup reapplies past deletions.
+- [ ] **4.7.5** Verify deletion in every store, including the shared cache, and define how a restored backup reapplies past deletions.
 - [ ] **4.7.6** Confirm the model provider’s retention and training terms for goal text.
 - [ ] **4.7.7** Have legal counsel confirm consent, retention, export and deletion duties for the chosen markets.
 
@@ -577,7 +587,10 @@ Each table is created in the phase that first uses it. The last column lists onl
 | `generation_jobs` | 2 | Client request key, lease, deadline, preview expiry |
 | `ai_usage` | 2 | Model, attempt, cost, outcome (C17) |
 | `ai_allowances` | 2 | New: per user and model, with reservations |
-| `plan_cache` | 2 | New: private key parts, policy versions, blueprint |
+| `plan_cache` | 2 | New: shared key parts, policy versions, blueprint, expiry, state; no user link |
+| `cache_contributions` | 2 | New: private link from user to entry, for withdrawal |
+| `cache_events` | 2 | New: shared, served, reported, withdrawn; no raw user text |
+| `policy_acceptances` | 2 | New: user, policy version, time |
 | `day_outcomes` | 2 | New: unique user and local date |
 | `streak_freeze_events` | 2 | New: unique grant and use events |
 | `pause_periods` | 2 | None |
@@ -624,6 +637,9 @@ All paths sit under `/api`. The first table is the project plan’s contract (§
 | `GET /discover` | 4 | 4.2 |
 | `POST /roadmaps/{id}/fork` | 4 | 4.3 |
 | `GET /u/{username}` | 4 | 4.4 |
+| `POST /me/policy-acceptances` | 2 | 2.2.8 |
+| `PUT /me/cache-sharing` | 2 | Opt in or out (2.2.6, 2.2.9) |
+| `POST /roadmaps/{id}/cache-report` | 2 | 2.2.11 |
 | `POST /reports` | 4 | 4.5 |
 | `GET /roadmaps/{id}/export` | 4 | 4.6 |
 | `GET /badge/{enrollmentToken}.svg` | 4 | 4.6 |
@@ -658,11 +674,11 @@ The five tests in §16 run first at the gate shown, then all together on the rel
 2. Start two learners on the same version, with different budgets, timelines, resource constraints and placement results.
 3. Pass when both have identical required outcomes, each has a feasible personal queue, and zero model calls were made.
 
-### Test 2: Private cache and safety (Gate 2)
+### Test 2: Shared cache and safety (Gate 2)
 
-1. Repeat a validated custom request as the same user, and confirm a cache hit.
-2. Send the same request as another user, and confirm no reuse.
-3. Change a constraint, then the safety-policy version, and confirm a miss each time.
+1. As a user who opts in, generate a validated plan, repeat the request, and confirm a cache hit.
+2. Send the same request as another user. Confirm a hit that gives a private copy with nothing of the first user’s but the topic.
+3. Change a content constraint, then the safety-policy version, and confirm a miss each time. Confirm that a request with free-text constraints, and one without opt-in, is never reused. Opt out, and separately report an entry, and confirm a miss each time.
 4. Submit a goal that yields an unsafe draft. Pass when it never reaches the preview or cache.
 
 ### Test 3: Stale preview and rollback (Gate 3)
