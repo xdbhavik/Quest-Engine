@@ -106,6 +106,19 @@ quest-engine:
   request-size:
     default-max: 64KB
     draft-max: 4MB
+  # Planning jobs. The plan gives three attempts and three minutes a job; the other values are PLACEHOLDERS.
+  jobs:
+    max-attempts: 3
+    deadline: 3m
+    lease: 30s
+    renew-every: 10s
+    poll: 1s
+    sweep: 5s
+    workers: 2
+    shutdown-wait: 5s
+    streams-per-user: 5
+    stream-limit: 60s
+    heartbeat: 15s
   # PLACEHOLDERS: neither plan gives values for the settings below.
   daily-budget:
     default-minutes: 60
