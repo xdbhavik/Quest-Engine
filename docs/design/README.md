@@ -68,3 +68,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0048](decisions/0048-generation-worker.md) | One model call for each attempt, then checks, then a save |
 | [0049](decisions/0049-own-provider-keys.md) | Users' own provider keys, and rejected calls cost nothing |
 | [0050](decisions/0050-living-islands.md) | Islands that only grow, and a tree for each run (planned) |
+| [0051](decisions/0051-safety-review.md) | Word rules and a model check before and after generation |

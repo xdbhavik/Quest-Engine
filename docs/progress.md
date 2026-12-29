@@ -6,7 +6,30 @@ A task is done only with evidence. "Open" lists what is still needed, and from w
 The one failure was on `b02f952` (1.1), at the `graph-core` rule step, which passes now; its cause was not found. Statements
 below that CI has not run or that commits are not pushed predate this.
 
-## Handoff (2026-12-29, after 2.4b): start here
+## Handoff (2026-12-29, shutdown during 2.5): start here
+
+**Done**
+- 2.4 and 2.4b are merged into `main` (PRs #5, #6, #7). `main`'s CI is green after one re-run.
+- 2.5 is built and reviewed on `feature/2.5-safety-review`, **local only, not pushed**. See its section at the end.
+
+**Half done**
+- 2.5: the full `mvnw verify` has not run since the last two fixes (`c7ca462`, `725e940`); only the affected tests
+  (149 unit, 70 integration). The reviewer has not seen those two commits.
+
+**Next step:** run the full verify on 2.5, have `reviewer` check `708e177..725e940`, then ask the user about pushing it
+and opening a pull request. Then 2.6, which needs a plan the user approves.
+
+**Waiting on the user**
+- **PR #8** (`fix/job-stream-test-timing`) is open and **must not be merged as it is**: its backend job failed. The
+  cause is a real bug in `planning/JobStreams.java` (2.1), not a slow machine: the sender thread and the request thread
+  can write the response headers at once, and the stream then hangs or gives up its place silently. Proposed fix: send
+  the first state on the request thread before returning, start ticks after one poll, and on a failed send log it and
+  `completeWithError`; test with standalone MockMvc and a response that fails on flush. It changes product code, so it
+  **needs the user's yes**. Until then `main` can fail `JobStreamIT` now and then.
+- Before generation can be opened: the safety policy, a health reviewer, real models and keys, and a paid trial of the
+  check ([record 0051](design/decisions/0051-safety-review.md)).
+
+## Handoff (2026-12-29, after 2.4b): superseded
 
 - **2.4 and 2.4b are pushed, each with a pull request**, not merged. 2.4b (`feature/2.4b-own-keys`) is stacked on 2.4
   (`feature/2.4-generation`), so merge 2.4 first. See their sections at the end.
@@ -841,3 +864,19 @@ use another skill; an island grows one step (60 cells) per 2 completed hours; a 
 sapling with no deadline; skills cannot be renamed or runs moved; only a new target date, not removing it, gives a new
 sapling.
 Also confirmed: the island packages stay after 2.9.
+
+## 2.5 Safety review
+
+Built 2026-12-29 from `prompts/2.5-plan.md` with a fake model only. Generation stays off: no policy or approval ships.
+At `708e177`, `mvnw verify`: graph-core 87, unit 1413, integration 1076, 0 failures, 1 skipped (`MigrationIT`), and on
+a fresh stack the CI scripts and restore test passed (one builder test skipped). An independent run at `73419d1` passed
+too. `reviewer` found one serious, two medium and two low problems, all fixed, then three small ones, fixed in
+`c7ca462` and `725e940` and not yet re-reviewed. CI has not run on this branch.
+
+| Task | Status | Commits | Open |
+| --- | --- | --- | --- |
+| 2.5.1 Versioned policy | Loader done | `0787d06`, `708e177` | A person writes the policy |
+| 2.5.2 Classify before and after | Done locally, unproven | `f0ffac4`, `4bf5143`, `c0e6627`, `ff18b32`, `4fb7a61`, `c7ca462`, `725e940` | No real model |
+| 2.5.3 Health plans | Done locally | `2f3daf9`, `5c89bef` | Needs approved bounds |
+| 2.5.4 Block and explain | Done locally | `8e90fd9`, `73419d1` | 2.6 repeats the leak test on previews |
+| 2.5.5 Reviewer approval | **Open** | `0787d06` | A qualified reviewer |
