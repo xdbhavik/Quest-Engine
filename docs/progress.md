@@ -6,7 +6,22 @@ A task is done only with evidence. "Open" lists what is still needed, and from w
 The one failure was on `b02f952` (1.1), at the `graph-core` rule step, which passes now; its cause was not found. Statements
 below that CI has not run or that commits are not pushed predate this.
 
-## Handoff (2026-12-27): start here
+## Handoff (2026-12-29, shutdown): start here
+
+The user asked to stop after 2.4 and not to start anything else.
+
+- **2.4 is built, reviewed and documented** on `feature/2.4-generation` (local, not pushed; see the 2.4 section at the end).
+- **Next:** 2.4b (users' own keys), approved in `prompts/2.4-plan.md`, on its own branch from this one. **Start it only
+  when the user says so.**
+- **Open question for the user (asked, no answer):** should a call the provider rejects (bad key, no credit, busy) stop
+  being costed at its maximum, with a pause before a retry? It changes the approved plan. See record 0048, Known limits.
+- PRs #1 to #3 are merged. Pushing and opening a PR for 2.4 wait for the user.
+- No real model call, key or spending until the user allows it.
+- Found, not fixed: the language pattern in `progress/EnrollRequest` overflows the stack on a 60,000-character value.
+
+The text from here to "Where things stand" is older and superseded where it differs.
+
+## Earlier handoff (2026-12-27)
 
 **2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). **2.2 is built and reviewed** on `feature/2.2-goal-matching-cache` (see the 2.2 section at the end); not pushed. Each package now gets its own branch and pull request (user, 2026-12-29); PR #1 (2.1) is merged; PR #2 (2.2) is open.
 **2.3 is built and reviewed** on `feature/2.3-allowance-accounting`, stacked on 2.2 (see the 2.3 section at the end); PR #3 is open, PR #2 is merged. **2.4 and 2.4b are approved** (2026-12-29, `prompts/2.4-plan.md`; 2.4b adds users' own keys and is in the implementation plan as C25). PR #3 is merged. 2.4 is being built on `feature/2.4-generation`, then 2.4b on its own branch; fake models only until the user allows a real call.
@@ -752,3 +767,23 @@ reviewed again. See record 0047.
 | 2.3.4 Caps and spend limit | Done locally | `864ba46` | 2.4 must enforce the caps per call |
 | 2.3.5 Rate limit | **Open** | `d214ed6`, `61c064e` | No caller until 2.6 |
 | 2.3.6 Settings | Done locally | `4861b25` | Model, prices, caps and amounts are placeholders |
+
+## 2.4 Generation worker
+
+Built 2026-12-29 from `prompts/2.4-plan.md`, on `feature/2.4-generation`. At `5d71fab`, `mvnw verify`: graph-core 87,
+unit 1130, integration 931, 0 failures, 1 skipped (`MigrationIT` upgrade check, no release yet); `check-jobs.sh` passed
+against a freshly built stack with no warnings at startup. No frontend change. The other stack scripts and browser tests
+were not run, and CI has not run on this branch. `reviewer` found one serious and one medium problem; the serious one
+(`f01bb54`) and a low one (`912f7a9`) were fixed, with a slow screening pattern from 2.2 (`5d71fab`), and those fixes
+were reviewed. The medium one is the open question. See record 0048.
+
+| Task | Status | Commits | Open |
+| --- | --- | --- | --- |
+| 2.4.1 Provider and models | Done locally, unproven | `e44a84c`, `042d205` | No real provider call |
+| 2.4.2 Prompt | Done locally | `2a3f8c5` | |
+| 2.4.3 Draft checks | Done locally | `aa752a7`, `0cece91`, `f01bb54` | Safety review is 2.5 |
+| 2.4.4 Retries and time limits | Done locally | `c57c889`, `912f7a9` | No pause before retrying a busy provider |
+| 2.4.5 Server keys and XP, save | Done locally | `f500041` | Off until 2.5 |
+| 2.4.6 Plausibility | Done locally | `aa752a7` | Sizes are placeholders |
+| 2.4.7 Link list | Done locally | `814a77f` | |
+| 2.4.8 Contract tests | **Open** | `0cece91` | Answers are hand-written, not recorded |
