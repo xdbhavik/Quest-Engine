@@ -84,7 +84,7 @@ class EnrollmentService {
         }
 
         Enrollment enrollment = enrollments.insert(userId, roadmapId,
-                roadmap.curated() ? PlanSource.CURATED : PlanSource.MANUAL, request,
+                source(roadmap), request,
                 request.dailyMinutes() == null ? learner.dailyBudgetMinutes() : request.dailyMinutes());
         enrollments.insertCredits(enrollment.id(), confirmed);
         enrollments.insertProgress(enrollment.id(), Placement.start(version, confirmed));
@@ -166,6 +166,13 @@ class EnrollmentService {
         return new EnrollmentDetail(enrollment,
                 versions.titles(List.of(enrollment.roadmapId())).get(enrollment.roadmapId()), version.versionNo(),
                 pace, nodes, version.edges(), criticalPath(version, done, ticked));
+    }
+
+    private static PlanSource source(RoadmapVersions.Enrollable roadmap) {
+        if (roadmap.curated()) {
+            return PlanSource.CURATED;
+        }
+        return roadmap.cached() ? PlanSource.CACHED : PlanSource.MANUAL;
     }
 
     private static List<UUID> criticalPath(VersionView version, Set<UUID> done, Set<UUID> ticked) {

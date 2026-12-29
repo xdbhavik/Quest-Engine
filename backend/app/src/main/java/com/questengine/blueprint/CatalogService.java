@@ -1,11 +1,13 @@
 package com.questengine.blueprint;
 
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** The curated goals and which of them a user means. */
 @Service
-class CatalogService {
+public class CatalogService {
 
     private final CatalogRepository catalog;
 
@@ -30,5 +32,11 @@ class CatalogService {
             return Optional.empty();
         }
         return catalog.activeNamed(TemplateRules.nameKey(name));
+    }
+
+    /** The roadmap of the listed goal that this one names, as {@link #match} finds it. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> matchingRoadmap(String goal) {
+        return match(goal).map(CatalogEntry::roadmapId);
     }
 }

@@ -2,6 +2,7 @@ package com.questengine.planning;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.questengine.blueprint.GeneratedPlans;
 import com.questengine.blueprint.PlanBlueprint;
 import com.questengine.shared.config.QuestEngineProperties;
 import io.micrometer.core.instrument.Counter;
@@ -42,15 +43,17 @@ class PlanCache {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final CacheEvents events;
+    private final GeneratedPlans plans;
     private final QuestEngineProperties.PlanCache settings;
     private final Counter hits;
     private final Counter misses;
 
-    PlanCache(JdbcClient jdbc, ObjectMapper json, CacheEvents events, MeterRegistry meters,
-            QuestEngineProperties properties) {
+    PlanCache(JdbcClient jdbc, ObjectMapper json, CacheEvents events, GeneratedPlans plans,
+            MeterRegistry meters, QuestEngineProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.events = events;
+        this.plans = plans;
         this.settings = properties.planCache();
         this.hits = lookups(meters, "hit");
         this.misses = lookups(meters, "miss");
@@ -66,7 +69,8 @@ class PlanCache {
 
     /**
      * The entry for this request, if there is one that may be served now. It is locked against being withdrawn or
-     * removed until the caller's transaction ends. While the cache is switched off nothing is found or counted.
+     * removed until the caller's transaction ends. It is checked again, by the rules of today, and one that no longer
+     * passes is a miss. While the cache is switched off nothing is found or counted.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Cached> find(ShareableRequest request, PlanVersions versions) {
@@ -136,7 +140,12 @@ class PlanCache {
     /** An entry that cannot be read is a miss. The parser's message would repeat the plan, so it is not logged. */
     private Optional<Cached> read(UUID id, String blueprint) {
         try {
-            return Optional.of(new Cached(id, json.readValue(blueprint, PlanBlueprint.class)));
+            PlanBlueprint plan = json.readValue(blueprint, PlanBlueprint.class);
+            if (ShareablePlan.screen(plan).shareable().filter(ok -> plans.isValid(ok.blueprint())).isEmpty()) {
+                log.error("Plan cache entry {} no longer passes the checks, so it is not served", id);
+                return Optional.empty();
+            }
+            return Optional.of(new Cached(id, plan));
         } catch (JsonProcessingException ex) {
             log.error("Plan cache entry {} cannot be read", id);
             return Optional.empty();

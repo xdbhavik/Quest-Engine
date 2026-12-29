@@ -2,5 +2,9 @@ package com.questengine.progress;
 
 /** Where the plan came from (project plan, section 7). */
 enum PlanSource {
-    CURATED, MANUAL
+    CURATED,
+    /** Made or edited by the learner, an edited copy of a shared plan included. */
+    MANUAL,
+    /** An unchanged copy from the shared plan cache. */
+    CACHED
 }

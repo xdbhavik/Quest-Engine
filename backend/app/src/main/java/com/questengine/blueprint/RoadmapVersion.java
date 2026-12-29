@@ -24,6 +24,9 @@ class RoadmapVersion {
     @Enumerated(EnumType.STRING)
     @Column(length = 16)
     private VersionAuthor createdBy;
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private VersionOrigin origin;
     private Instant createdAt;
 
     protected RoadmapVersion() {
@@ -43,6 +46,11 @@ class RoadmapVersion {
 
     VersionAuthor createdBy() {
         return createdBy;
+    }
+
+    /** Null unless this version is an unchanged copy. */
+    VersionOrigin origin() {
+        return origin;
     }
 
     Instant createdAt() {

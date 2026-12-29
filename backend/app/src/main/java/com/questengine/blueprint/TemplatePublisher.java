@@ -71,7 +71,8 @@ class TemplatePublisher {
                 .orElseGet(() -> roadmaps.saveAndFlush(
                         Roadmap.curated(SystemAccount.ID, checked.title(), checked.summary())));
 
-        UUID versionId = writer.insert(roadmap.id(), roadmap.latestVersionId(), checked.draft(), checked.nodeKeys());
+        UUID versionId = writer.insert(roadmap.id(), roadmap.latestVersionId(), VersionAuthor.USER, null,
+                checked.draft(), checked.nodeKeys());
         roadmap.rename(checked.title());
         roadmap.changeGoal(checked.summary());
         roadmap.advanceTo(versionId);

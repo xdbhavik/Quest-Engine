@@ -31,13 +31,16 @@ class VersionWriter {
     /**
      * @param keys   the stored key of each node, by the key the draft used
      * @param parent the version this one was edited from, null for the first
+     * @param origin where this version was copied from, null if it was not
      * @return the ID of the new version
      */
-    UUID insert(UUID roadmapId, UUID parent, DraftRequest draft, Map<String, UUID> keys) {
+    UUID insert(UUID roadmapId, UUID parent, VersionAuthor author, VersionOrigin origin, DraftRequest draft,
+            Map<String, UUID> keys) {
         UUID versionId = UUID.randomUUID();
-        jdbc.update("INSERT INTO roadmap_versions (id, roadmap_id, version_no, parent_version_id, created_by) "
-                + "SELECT ?, ?, coalesce(max(version_no), 0) + 1, ?, ? FROM roadmap_versions WHERE roadmap_id = ?",
-                versionId, roadmapId, parent, VersionAuthor.USER.name(), roadmapId);
+        jdbc.update("INSERT INTO roadmap_versions (id, roadmap_id, version_no, parent_version_id, created_by, "
+                + "origin) SELECT ?, ?, coalesce(max(version_no), 0) + 1, ?, ?, ? "
+                + "FROM roadmap_versions WHERE roadmap_id = ?",
+                versionId, roadmapId, parent, author.name(), origin == null ? null : origin.name(), roadmapId);
 
         List<NodeRow> nodes = draft.nodes().stream().map(node -> new NodeRow(UUID.randomUUID(), node)).toList();
         jdbc.batchUpdate("INSERT INTO nodes (id, version_id, node_key, title, description, tier, "
