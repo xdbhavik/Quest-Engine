@@ -294,6 +294,67 @@ class PlanChecksTest {
     }
 
     @Test
+    void aHealthPlanBeginsWithTheDisclaimerWhateverItsShape() throws Exception {
+        SafetyPolicy.Health health = SafetyFixtures.policy().health();
+        SafetyReview.Case aboutHealth = review(reviewed::set, new SafetyReview.Allowed(null, health));
+        // Three steps that nothing comes before, one of which took the name of ours.
+        ObjectNode draft = Drafts.valid();
+        draft.withArray("edges").remove(1);
+        draft.withArray("edges").remove(0);
+        Drafts.edge(draft, "disclaimer", "step-9");
+        Drafts.edge(draft, "step-1", "step-9");
+        Drafts.node(draft, 0).put("key", "disclaimer");
+
+        Passed passed = (Passed) checks.check(draft.toString(), ANYTHING, aboutHealth);
+
+        PlanBlueprint.PlanNode first = passed.plan().nodes().getFirst();
+        assertThat(first.key()).isEqualTo("disclaimer-2");
+        assertThat(first.title()).isEqualTo(SafetyFixtures.DISCLAIMER);
+        assertThat(first.description()).isEqualTo("TEST ONLY: disclaimer text.");
+        assertThat(first.checklist()).extracting(PlanBlueprint.PlanItem::label).containsExactly("TEST ONLY: read");
+        assertThat(first.requiredGoal()).isFalse();
+        assertThat(passed.plan().nodes()).hasSize(11).endsWith(reviewed.get().nodes().getLast());
+        assertThat(passed.plan().edges()).filteredOn(edge -> edge.from().equals("disclaimer-2"))
+                .extracting(PlanBlueprint.PlanEdge::to).containsExactly("disclaimer", "step-1", "step-2");
+        assertThat(passed.isAboutHealth()).isTrue();
+        assertThat(passed.approval()).isNull();
+        assertThat(reviewed.get().nodes()).as("the model's own text is what is reviewed").hasSize(10);
+    }
+
+    @Test
+    void noHealthPlanWithoutItsDisclaimerCanEvenBeMade() throws Exception {
+        PlanBlueprint plan = ((Passed) check(Drafts.valid())).plan();
+        SafetyPolicy.Disclaimer disclaimer = SafetyFixtures.policy().health().disclaimer();
+        PlanBlueprint right = DisclaimerStep.before(plan, disclaimer);
+        List<PlanBlueprint> wrong = List.of(plan,
+                new PlanBlueprint(right.nodes(), right.edges().subList(1, right.edges().size())),
+                DisclaimerStep.before(plan, new SafetyPolicy.Disclaimer("Other", disclaimer.text(), "x")),
+                DisclaimerStep.before(right, new SafetyPolicy.Disclaimer("Before", "x", "x")));
+
+        assertThat(new Passed(right, null, disclaimer).isAboutHealth()).isTrue();
+        for (PlanBlueprint each : wrong) {
+            assertThatThrownBy(() -> new Passed(each, null, disclaimer)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new Passed(right, new SafetyApproval(right, "s"), disclaimer))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SafetyReview.Allowed(new SafetyApproval(plan, "s"),
+                SafetyFixtures.policy().health())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aTargetOutsideItsLimitsMayImproveAndTheLimitsAreTold() throws Exception {
+        Rejected rejected = (Rejected) checks.check(Drafts.valid().toString(), ANYTHING, review(plan -> { },
+                new SafetyReview.Refused(List.of("TARGET_OUT_OF_BOUNDS", "TARGET_WITHOUT_LIMIT"),
+                        List.of(SafetyFixtures.policy().health().measures().getFirst()))));
+
+        assertThat(rejected.mayImprove()).isTrue();
+        // As texts, because the numbers are not of the same class.
+        assertThat(rejected.details().get("problems").toString()).isEqualTo(list("{code:'TARGET_OUT_OF_BOUNDS',limits:["
+                + "{measure:'WEIGHT_LOSS',meaning:'TEST ONLY: weight lost',unit:'kg a week',lowest:0,highest:0.5}]},"
+                + "{code:'TARGET_WITHOUT_LIMIT'}").toString());
+    }
+
+    @Test
     void otherLimitsAreAnotherVersion() throws Exception {
         assertThat(checks.version()).startsWith("checks-v1-").isEqualTo(checks(10, 30).version())
                 .isNotEqualTo(checks(10, 29).version());

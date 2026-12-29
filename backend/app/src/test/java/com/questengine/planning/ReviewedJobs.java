@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.questengine.PostgresContainer;
 import com.questengine.TestData;
 import com.questengine.blueprint.StartingLevel;
+import com.questengine.identity.PolicyFixtures;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -72,6 +73,9 @@ abstract class ReviewedJobs {
             SafetyFixtures files = new SafetyFixtures(folder).policy(1, SafetyFixtures.POLICY).approve(1, "policy")
                     .approve(1, "health");
             settings.add("quest-engine.safety.location", files::location);
+            PolicyFixtures privacy = new PolicyFixtures(Files.createTempDirectory("test-only-privacy-policy"))
+                    .approved(2, "Made-up policy.");
+            settings.add("quest-engine.policy.location", privacy::location);
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
@@ -94,6 +98,12 @@ abstract class ReviewedJobs {
         Jobs.clearJobs(jdbc);
         TestData.truncateRoadmaps(jdbc);
         Jobs.clear(jdbc);
+    }
+
+    /** As if she had agreed to share a day ago. */
+    void annShares() {
+        jdbc.sql("INSERT INTO policy_acceptances (user_id, version) VALUES (?, 2)").param(ann).update();
+        jdbc.sql("UPDATE users SET cache_sharing_since = now() - interval '1 day' WHERE id = ?").param(ann).update();
     }
 
     static PlanRequest request(String topic, String wishes) {

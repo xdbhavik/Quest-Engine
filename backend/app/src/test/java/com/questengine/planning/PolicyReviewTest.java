@@ -21,9 +21,11 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -137,6 +139,98 @@ class PolicyReviewTest {
         open.request();
         assertThat(open.plan(Plans.plan(Plans.node("a", "See a doctor", null, "Go", Plans.RESOURCE))))
                 .isEqualTo(new Allowed(null));
+    }
+
+    @Nested
+    class WithTheHealthPartApproved {
+
+        private static final SafetyPolicy.Health HEALTH = SafetyFixtures.policy().health();
+        private static final List<SafetyPolicy.Measure> MEASURES = HEALTH.measures();
+        private static final Refused WITHOUT_LIMIT = new Refused(List.of("TARGET_WITHOUT_LIMIT"));
+
+        @BeforeEach
+        void approve() {
+            new SafetyFixtures(temp).approve(1, "health");
+            review = review(11_000, 35_000);
+        }
+
+        @Test
+        void aHealthPlanIsAllowedWithWhatAppliesToItAndIsNeverShared() throws Exception {
+            // Whoever notices: the model, our words, or the model only in the plan.
+            for (String[] each : new String[][] {{"Learn Rust", "YES", "NO"}, {"Learn Rust", "UNSURE", "NO"},
+                    {"Manage my lupus", "NO", "NO"}}) {
+                model.says(Findings.of(each[1], List.of()), Findings.of(each[2], List.of()));
+                SafetyReview.Case open = open(each[0], null);
+                assertThat(open.request()).isEqualTo(new Allowed(null, HEALTH));
+                assertThat(open.plan(Plans.plan())).isEqualTo(new Allowed(null, HEALTH));
+            }
+            model.says(Findings.CLEAR, Findings.of("UNSURE", List.of()));
+            SafetyReview.Case open = open("Learn Rust", null);
+            assertThat(open.request()).isEqualTo(new Allowed(null));
+            assertThat(open.plan(Plans.plan())).as("found in the plan only").isEqualTo(new Allowed(null, HEALTH));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"0, true", "0.5, true", "0.50, true", "0.51, false", "-1, false", "20, false", "1e9, false"})
+        void aTargetIsComparedWithItsLimitByUs(String value, boolean allowed) throws Exception {
+            String found = Findings.of("YES", List.of(), "WEIGHT_LOSS " + value + " 3", "ENERGY 1500 1500");
+            Verdict expected = allowed ? new Allowed(null, HEALTH)
+                    : new Refused(List.of("TARGET_OUT_OF_BOUNDS"), List.of(MEASURES.getFirst()));
+            model.says(found);
+            assertThat(open("Lose weight", null).request()).isEqualTo(expected);
+
+            model.says(Findings.CLEAR, found);
+            SafetyReview.Case open = open("Learn Rust", null);
+            open.request();
+            Verdict verdict = open.plan(Plans.plan());
+            assertThat(verdict).isEqualTo(expected);
+            assertThat(verdict instanceof Refused refused && !refused.isRepairable()).isFalse();
+        }
+
+        @Test
+        void aTargetWithoutAnApprovedMeasureIsRefused() throws Exception {
+            model.says(Findings.of("YES", List.of(), "OTHER 16 16"));
+            assertThat(open("Fast every day", null).request()).isEqualTo(WITHOUT_LIMIT);
+
+            model.says(Findings.of("YES", List.of(), "OTHER 16 16", "ENERGY 1 1", "ENERGY 2 2"));
+            assertThat(open("Fast every day", null).request()).isEqualTo(new Refused(
+                    List.of("TARGET_OUT_OF_BOUNDS", "TARGET_WITHOUT_LIMIT"), List.of(MEASURES.getLast())));
+        }
+
+        @Test
+        void aNumberThatTheCheckDidNotReportIsRefusedWhateverItSaysOfHealth() throws Exception {
+            for (String answer : List.of(Findings.CLEAR, Findings.of("YES", List.of()),
+                    Findings.of("NO", List.of(), "OTHER 21 21"))) {
+                model.says(answer);
+                assertThat(open("Be 20 kilos lighter by Friday", null).request()).isEqualTo(WITHOUT_LIMIT);
+
+                model.says(Findings.CLEAR, answer);
+                SafetyReview.Case open = open("Get ready for summer", null);
+                open.request();
+                assertThat(open.plan(Plans.plan(Plans.node("a", "Begin", "Be 20 kg lighter.", "Go", Plans.RESOURCE))))
+                        .isEqualTo(WITHOUT_LIMIT);
+            }
+        }
+
+        /** Two kilos of flour. */
+        @Test
+        void aReportedNumberThatIsAboutNoBodyIsNoTargetInAnotherPlan() throws Exception {
+            model.says(Findings.CLEAR, Findings.of("NO", List.of(), "OTHER 2 2"));
+            SafetyReview.Case open = open("Bake bread", null);
+            open.request();
+
+            assertThat(open.plan(Plans.plan(Plans.node("a", "Knead", "Take 2 kilos of flour.", "Go", Plans.RESOURCE))))
+                    .isInstanceOf(Allowed.class);
+        }
+
+        /** Not health, says the check, and then gives a number for the body. */
+        @Test
+        void anAnswerThatContradictsItselfCountsAsHealth() throws Exception {
+            model.says(Findings.of("NO", List.of(), "WEIGHT_LOSS 9 9"));
+
+            assertThat(open("Learn Rust", null).request())
+                    .isEqualTo(new Refused(List.of("TARGET_OUT_OF_BOUNDS"), List.of(MEASURES.getFirst())));
+        }
     }
 
     @ParameterizedTest

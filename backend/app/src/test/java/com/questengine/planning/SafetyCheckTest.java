@@ -31,7 +31,7 @@ class SafetyCheckTest {
     void whatChecksDoesNotChangeWithinAVersion() throws Exception {
         Map<String, String> now = new TreeMap<>();
         for (String file : List.of("resources/safety-check/v1.md", "java/com/questengine/planning/HealthWords.java",
-                "java/com/questengine/planning/HealthReading.java")) {
+                "java/com/questengine/planning/HealthReading.java", "java/com/questengine/planning/BodyNumbers.java")) {
             now.put(Path.of(file).getFileName().toString(),
                     ContentHash.of(Files.readAllBytes(Path.of("src/main", file))).substring(0, 12));
         }
@@ -40,7 +40,8 @@ class SafetyCheckTest {
         assertThat(now).as("a change needs a new version, once version 1 has been released").isEqualTo(Map.of(
                 "v1.md", "cc8280a29ea3",
                 "HealthWords.java", "f68292dfb375",
-                "HealthReading.java", "02fbde35f540"));
+                "HealthReading.java", "02fbde35f540",
+                "BodyNumbers.java", "365c424180da"));
     }
 
     @Test

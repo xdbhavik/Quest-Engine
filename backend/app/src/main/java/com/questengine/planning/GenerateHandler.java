@@ -68,10 +68,14 @@ class GenerateHandler implements JobHandler {
             return new JobOutcome.Failed("INVALID_INPUT", null);
         }
         SafetyReview.Case review = safety.open(request, attempt);
-        if (review.request() instanceof SafetyReview.Refused refused) {
-            return new JobOutcome.Failed("REQUEST_NOT_ALLOWED", PlanChecks.details(refused));
+        SafetyPolicy.Health health;
+        switch (review.request()) {
+            case SafetyReview.Refused refused -> {
+                return new JobOutcome.Failed("REQUEST_NOT_ALLOWED", PlanChecks.details(refused));
+            }
+            case SafetyReview.Allowed allowed -> health = allowed.health();
         }
-        Prompt prompt = prompts.of(request, job.retryErrors(), attempt.room(ModelStep.DRAFT)).orElse(null);
+        Prompt prompt = prompts.of(request, health, job.retryErrors(), attempt.room(ModelStep.DRAFT)).orElse(null);
         if (prompt == null) {
             return new JobOutcome.Failed("INPUT_TOO_LARGE", null);
         }
@@ -95,8 +99,9 @@ class GenerateHandler implements JobHandler {
     private UUID save(Job job, PlanRequest request, PlanChecks.Passed passed) {
         learners.lock(job.userId());
         UUID version = plans.saveGenerated(job.userId(), request.topic(), passed.plan()).versionId();
-        if (job.keySource() == KeySource.OWN) {
-            // The user paid for it, with a provider account whose handling of data we do not know. It stays theirs.
+        if (job.keySource() == KeySource.OWN || passed.isAboutHealth()) {
+            // An own key's user paid for it, with a provider account whose handling of data we do not know. It stays
+            // theirs, and so does anything about health.
             return version;
         }
         // Only then did the model see nothing but what others would look the plan up by.

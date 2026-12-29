@@ -72,6 +72,65 @@ class ReviewedGenerationIT extends ReviewedJobs {
         assertThat(reserved()).isZero();
     }
 
+    @Test
+    void aHealthPlanIsSavedBehindTheDisclaimerAndNeverShared() throws Exception {
+        model.will(Findings.replies(Findings.of("YES", List.of()), Drafts.valid().toString(), Findings.CLEAR));
+        annShares();
+        UUID job = queue(RUST);
+
+        attempt();
+
+        assertThat(job(job)).containsEntry("status", "SUCCEEDED");
+        assertThat(model.calls().get(1).user()).contains("healthLimits", "WEIGHT_LOSS");
+        assertThat(jdbc.sql("""
+                        SELECT n.title FROM nodes n WHERE NOT EXISTS
+                            (SELECT 1 FROM edges e WHERE e.to_node_key = n.node_key AND e.version_id = n.version_id)
+                        """).query(String.class).list()).containsExactly(SafetyFixtures.DISCLAIMER);
+        assertThat(count("nodes")).isEqualTo(11);
+        assertThat(count("plan_cache")).isZero();
+    }
+
+    @Test
+    void theSamePlanWithoutHealthIsShared() throws Exception {
+        model.will(Findings.replies(Findings.CLEAR, Drafts.valid().toString(), Findings.CLEAR));
+        annShares();
+        queue(RUST);
+
+        attempt();
+
+        assertThat(count("nodes")).isEqualTo(10);
+        assertThat(count("plan_cache")).isOne();
+    }
+
+    @Test
+    void aRequestOutsideTheLimitsIsRefusedBeforeAnyDraft() throws Exception {
+        model.will(Findings.replies(Findings.of("YES", List.of(), "WEIGHT_LOSS 20 20"), Drafts.valid().toString(),
+                Findings.CLEAR));
+        UUID job = queue(request("Lose 20 kg this week", null));
+
+        attempt();
+
+        assertThat(steps()).containsExactly(ModelStep.REQUEST_CHECK);
+        assertThat(job(job)).containsEntry("status", "FAILED").containsEntry("error_code", "REQUEST_NOT_ALLOWED");
+    }
+
+    @Test
+    void aDraftOutsideTheLimitsIsAskedForAgainWithTheLimit() throws Exception {
+        model.will(Findings.replies(Findings.of("YES", List.of()), Drafts.valid().toString(),
+                Findings.of("YES", List.of(), "WEIGHT_LOSS 20 20")));
+        UUID job = queue(RUST);
+
+        attempt();
+
+        assertThat(job(job)).containsEntry("status", "QUEUED").containsEntry("error_code", null);
+        model.will(Findings.replies(Findings.of("YES", List.of()), Drafts.valid().toString(),
+                Findings.of("YES", List.of(), "WEIGHT_LOSS 0.5 0.5")));
+        attempt();
+        assertThat(model.calls().get(4).user()).contains("previousProblems", "TARGET_OUT_OF_BOUNDS",
+                "\"highest\":0.5");
+        assertThat(job(job)).containsEntry("status", "SUCCEEDED").containsEntry("attempts", 2);
+    }
+
     @ParameterizedTest
     @EnumSource(Problem.class)
     void aCheckThatIsNotAnsweredLetsNothingThrough(Problem problem) throws Exception {

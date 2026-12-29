@@ -257,7 +257,7 @@ class GenerateHandlerIT {
             assertThat(event.jobId()).isEqualTo(job);
             assertThat(event.request()).isEqualTo(Plans.shareable(RUST));
             assertThat(event.versions().model()).isEqualTo("anthropic/test-model");
-            assertThat(event.versions().generator()).isEqualTo("generator-v1");
+            assertThat(event.versions().generator()).isEqualTo("generator-v2");
             assertThat(event.versions().validation()).startsWith("checks-v1-");
             assertThat(event.versions().safety()).isEqualTo("safety-test");
             assertThat(event.approval().covers(event.plan(), event.versions())).isTrue();

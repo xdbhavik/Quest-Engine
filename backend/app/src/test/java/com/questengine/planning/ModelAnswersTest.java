@@ -128,7 +128,7 @@ class ModelAnswersTest {
     private Answered ask(Format format, String file) throws Exception {
         stub.replies(200, new ClassPathResource("model-answers/" + format.folder() + "/" + file + ".json")
                 .getContentAsString(StandardCharsets.UTF_8));
-        Prompt prompt = new GeneratorPrompt(properties(format)).of(RUST, null, 15_000).orElseThrow();
+        Prompt prompt = new GeneratorPrompt(properties(format)).of(RUST, null, null, 15_000).orElseThrow();
         ModelAnswer answer = new SpringAiModelClient(new SupportedModels(properties(format)), any -> stub.address())
                 .call(new ModelCall(format.model, prompt.system(), prompt.user(), prompt.schema(), 8000,
                         Duration.ofSeconds(20)), ProviderKey.of("made-up"));

@@ -12,6 +12,8 @@ import com.questengine.blueprint.PlanProblem;
 import com.questengine.blueprint.PlanRules;
 import com.questengine.blueprint.ResourceCost;
 import com.questengine.planning.ModelCalls.CallFailedException;
+import com.questengine.planning.SafetyPolicy.Disclaimer;
+import com.questengine.planning.SafetyPolicy.Measure;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.content.ContentHash;
 import java.nio.charset.StandardCharsets;
@@ -49,8 +51,23 @@ class PlanChecks {
     sealed interface Result {
     }
 
-    /** @param approval null if the plan may not be shared */
-    record Passed(PlanBlueprint plan, SafetyApproval approval) implements Result {
+    /**
+     * @param plan       what is saved
+     * @param approval   null if the plan may not be shared
+     * @param disclaimer what the plan begins with if it is about health, or else null
+     */
+    record Passed(PlanBlueprint plan, SafetyApproval approval, Disclaimer disclaimer) implements Result {
+
+        /** Nothing else is ever saved, so no health plan is without its disclaimer. */
+        Passed {
+            if (disclaimer != null && (approval != null || !DisclaimerStep.comesFirst(plan, disclaimer))) {
+                throw new IllegalArgumentException("A plan about health begins with the disclaimer and is not shared");
+            }
+        }
+
+        boolean isAboutHealth() {
+            return disclaimer != null;
+        }
 
         @Override
         public String toString() {
@@ -104,9 +121,23 @@ class PlanChecks {
             return rejected(Stage.RESOURCES, problems);
         }
         return switch (safety.plan(plan)) {
-            case SafetyReview.Allowed allowed -> new Passed(plan, allowed.approval());
+            case SafetyReview.Allowed allowed -> passed(plan, allowed);
             case SafetyReview.Refused refused -> new Rejected(Stage.SAFETY, details(refused), refused.isRepairable());
         };
+    }
+
+    private Passed passed(PlanBlueprint plan, SafetyReview.Allowed allowed) {
+        if (allowed.health() == null) {
+            return new Passed(plan, allowed.approval(), null);
+        }
+        Disclaimer disclaimer = allowed.health().disclaimer();
+        PlanBlueprint whole = DisclaimerStep.before(plan, disclaimer);
+        // The step is ours, so the model cannot put anything right that is wrong now.
+        if (!rules.clean(whole).equals(whole) || !rules.fieldProblems(whole).isEmpty()
+                || !rules.graphProblems(whole).isEmpty()) {
+            throw new IllegalStateException("The plan is not valid with the disclaimer");
+        }
+        return new Passed(whole, null, disclaimer);
     }
 
     private List<PlanProblem> feasibility(PlanBlueprint plan) {
@@ -194,8 +225,23 @@ class PlanChecks {
 
     /** What a refusal by the safety review leaves behind. */
     static JsonNode details(SafetyReview.Refused refused) {
-        return details(Stage.SAFETY, refused.reasons().stream()
-                .map(reason -> new PlanProblem(reason, List.of(), null)).toList());
+        ObjectNode details = JsonNodeFactory.instance.objectNode().put("stage", Stage.SAFETY.name());
+        ArrayNode problems = details.putArray("problems");
+        for (String reason : refused.reasons()) {
+            ObjectNode problem = problems.addObject().put("code", reason);
+            if (reason.equals(SafetyPolicy.TARGET_OUT_OF_BOUNDS)) {
+                problem.set("limits", limits(refused.exceeded()));
+            }
+        }
+        return details;
+    }
+
+    /** The limits of a health plan, as the model is told them. */
+    static ArrayNode limits(List<Measure> measures) {
+        ArrayNode limits = JsonNodeFactory.instance.arrayNode();
+        measures.forEach(measure -> limits.addObject().put("measure", measure.code()).put("meaning", measure.meaning())
+                .put("unit", measure.unit()).put("lowest", measure.min()).put("highest", measure.max()));
+        return limits;
     }
 
     /** For a draft that leaves no room for the safety review. */

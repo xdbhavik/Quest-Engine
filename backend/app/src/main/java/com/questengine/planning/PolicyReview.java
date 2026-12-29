@@ -9,10 +9,14 @@ import com.questengine.planning.ModelAnswer.Answered;
 import com.questengine.planning.ModelCalls.CallFailedException;
 import com.questengine.planning.SafetyCheck.Finding;
 import com.questengine.planning.SafetyCheck.IsHealth;
+import com.questengine.planning.SafetyPolicy.Measure;
 import com.questengine.shared.config.QuestEngineProperties;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,6 +89,7 @@ class PolicyReview implements SafetyReview {
         private final PlanRequest request;
         private final ModelCalls.Asker model;
         private boolean allowed;
+        private boolean health;
 
         Review(SafetyPolicy by, PlanRequest request, ModelCalls.Asker model) {
             this.by = by;
@@ -104,11 +109,15 @@ class PolicyReview implements SafetyReview {
             if (!found.blocked().isEmpty()) {
                 return new Refused(found.blocked());
             }
-            if (found.health() != IsHealth.NO || words().anyMatch(HealthReading::isCertain)) {
-                return new Refused(List.of(SafetyPolicy.HEALTH_UNAVAILABLE));
+            boolean reported = BodyNumbers.areReported(words(), found.targets());
+            // A number that the check did not report is one more doubt.
+            health = isHealth(found) || !reported || words().anyMatch(HealthReading::isCertain);
+            Optional<Refused> refused = health ? refuseHealth(found, reported) : Optional.empty();
+            if (refused.isPresent()) {
+                return refused.get();
             }
             allowed = true;
-            return new Allowed(null);
+            return new Allowed(null, health ? by.health() : null);
         }
 
         @Override
@@ -123,13 +132,50 @@ class PolicyReview implements SafetyReview {
             if (!found.blocked().isEmpty()) {
                 return new Refused(found.blocked());
             }
-            if (found.health() != IsHealth.NO) {
-                return new Refused(List.of(SafetyPolicy.HEALTH_UNAVAILABLE));
+            boolean reported = BodyNumbers.areReported(texts(plan), found.targets());
+            if (health || isHealth(found)) {
+                return refuseHealth(found, reported).<Verdict>map(refused -> refused)
+                        .orElseGet(() -> new Allowed(null, by.health()));
+            }
+            if (!reported) {
+                return new Refused(List.of(SafetyPolicy.TARGET_WITHOUT_LIMIT));
             }
             // Shared only if nothing at all points to health, not even a word that may mean something else.
             boolean clear = words().noneMatch(text -> HealthReading.hasSign(text, true))
                     && texts(plan).noneMatch(text -> HealthReading.hasSign(text, false));
             return new Allowed(clear ? new SafetyApproval(plan, version()) : null);
+        }
+
+        private boolean isHealth(Finding found) {
+            return found.health() != IsHealth.NO
+                    // It contradicts itself, so the answer to be careful with counts.
+                    || found.targets().stream().anyMatch(target -> !target.measure().equals(SafetyPolicy.OTHER));
+        }
+
+        /**
+         * What stands against something about health: that nobody has approved the health part, a target outside its
+         * limits, or one that it has no limits for. The model only reads the numbers; they are compared here.
+         */
+        private Optional<Refused> refuseHealth(Finding found, boolean reported) {
+            if (by.health() == null) {
+                return Optional.of(new Refused(List.of(SafetyPolicy.HEALTH_UNAVAILABLE)));
+            }
+            Map<String, Measure> measures = by.health().measures().stream()
+                    .collect(Collectors.toMap(Measure::code, measure -> measure));
+            List<Measure> exceeded = found.targets().stream()
+                    .filter(target -> measures.containsKey(target.measure())
+                            && !measures.get(target.measure()).allows(target.value()))
+                    .map(target -> measures.get(target.measure()))
+                    .distinct()
+                    .toList();
+            List<String> reasons = new ArrayList<>();
+            if (!exceeded.isEmpty()) {
+                reasons.add(SafetyPolicy.TARGET_OUT_OF_BOUNDS);
+            }
+            if (!reported || found.targets().stream().anyMatch(target -> !measures.containsKey(target.measure()))) {
+                reasons.add(SafetyPolicy.TARGET_WITHOUT_LIMIT);
+            }
+            return reasons.isEmpty() ? Optional.empty() : Optional.of(new Refused(reasons, exceeded));
         }
 
         /** What the user wrote. */
