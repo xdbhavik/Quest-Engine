@@ -220,7 +220,7 @@ class SpendLimitIT {
         Model old = properties.ai().models().get(properties.ai().model());
         QuestEngineProperties changed = with(properties.ai().dailySpendLimit(), new Model(old.plansPerMonth(),
                 old.jobInputTokens(), old.jobOutputTokens(), price, price, null,
-                false));
+                false, null));
         AiModels models = new AiModels(changed);
         JobStore restarted = new JobStore(jdbc, json, entities, models, usage, allowances, transactions, changed);
         return transaction.execute(status -> restarted.claim(Set.of(JobKind.GENERATE), UUID.randomUUID(),
@@ -231,7 +231,8 @@ class SpendLimitIT {
     private JobService with(BigDecimal dailyLimit, int plansPerMonth) {
         Model old = properties.ai().models().get(properties.ai().model());
         QuestEngineProperties changed = with(dailyLimit, new Model(plansPerMonth, old.jobInputTokens(),
-                old.jobOutputTokens(), old.inputPrice(), old.outputPrice(), null, false));
+                old.jobOutputTokens(), old.inputPrice(), old.outputPrice(), null, false,
+                null));
         return new JobService(store, allowances, new AiModels(changed), new SpendLimit(jdbc, changed), changed);
     }
 

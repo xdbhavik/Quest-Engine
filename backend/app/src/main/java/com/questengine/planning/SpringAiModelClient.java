@@ -86,6 +86,7 @@ class SpringAiModelClient implements ModelClient {
     private static ModelConnector connector(AiProvider provider) {
         return switch (provider) {
             case ANTHROPIC -> new AnthropicConnector();
+            case OPENAI, GEMINI, OPENROUTER, GROQ -> new OpenAiConnector();
         };
     }
 

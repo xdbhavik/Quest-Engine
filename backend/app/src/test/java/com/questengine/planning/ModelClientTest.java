@@ -31,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -330,6 +331,136 @@ class ModelClientTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"OPENAI, max_completion_tokens", "GEMINI, max_completion_tokens", "GROQ, max_completion_tokens",
+            "OPENROUTER, max_tokens"})
+    void theOthersGetTheirKeyHeaderCapAndPrompt(AiProvider provider, String cap) throws Exception {
+        stub.replies(200, ProviderAnswers.answer(provider, "{}", "stop"));
+
+        call(provider);
+
+        StubProvider.Received sent = stub.only();
+        assertThat(sent.path()).isEqualTo("/chat/completions");
+        assertThat(sent.headers().getFirst("Authorization")).isEqualTo("Bearer " + KEY);
+        assertThat(sent.body().get("model").asText()).isEqualTo("some/model");
+        assertThat(sent.body().get(cap).asInt()).isEqualTo(777);
+        assertThat(sent.body().has("max_tokens")).isEqualTo(cap.equals("max_tokens"));
+        assertThat(sent.body().has("max_completion_tokens")).isEqualTo(cap.equals("max_completion_tokens"));
+        assertThat(sent.body().get("messages").size()).isEqualTo(2);
+        assertThat(sent.body().at("/messages/0/role").asText()).isEqualTo("system");
+        assertThat(sent.body().at("/messages/0/content").asText()).isEqualTo("the rules");
+        assertThat(sent.body().at("/messages/1/role").asText()).isEqualTo("user");
+        assertThat(sent.body().at("/messages/1/content").asText()).contains(TOPIC);
+        assertThat(sent.body().has("response_format")).isFalse();
+        assertThat(sent.body().has("reasoning_effort")).isFalse();
+        assertThat(sent.body().has("extra_body")).isFalse();
+        assertThat(sent.body().path("store").asBoolean(true)).isEqualTo(provider != AiProvider.OPENAI);
+        assertThat(sent.body().has("store")).isEqualTo(provider == AiProvider.OPENAI);
+        assertThat(sent.body().has("provider")).isEqualTo(provider == AiProvider.OPENROUTER);
+    }
+
+    /** Without a stub, since no test may reach them. A changed address would send keys and users' words elsewhere. */
+    @Test
+    void theAddressesAreTheProvidersOwn() {
+        assertThat(AiProvider.values()).extracting(AiProvider::address).containsExactly("https://api.anthropic.com",
+                "https://api.openai.com/v1", "https://generativelanguage.googleapis.com/v1beta/openai",
+                "https://openrouter.ai/api/v1", "https://api.groq.com/openai/v1");
+        assertThat(AiProvider.values()).extracting(AiProvider::keyName).containsExactly("ANTHROPIC_API_KEY",
+                "OPENAI_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY");
+    }
+
+    @Test
+    void openRouterIsHeldToOneCompanyAndTheConfiguredPrice() throws Exception {
+        stub.replies(200, ProviderAnswers.answer(AiProvider.OPENROUTER, "{}", "stop"));
+
+        call(AiProvider.OPENROUTER);
+
+        assertThat(stub.only().body().get("provider")).isEqualTo(new ObjectMapper().readTree("""
+                {"only": ["some-host"], "allow_fallbacks": false, "data_collection": "deny", "zdr": true,
+                 "require_parameters": true, "max_price": {"prompt": 0.5, "completion": 3}}
+                """));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AiProvider.class, names = "ANTHROPIC", mode = EnumSource.Mode.EXCLUDE)
+    void theOthersGetTheSchemaAndEffortWhereTheSettingsSaySo(AiProvider provider) throws Exception {
+        stub.replies(200, ProviderAnswers.answer(provider, "{}", "stop"));
+
+        client(provider, "low", true).call(question(provider, LONG), ProviderKey.of(KEY));
+
+        assertThat(stub.only().body().get("reasoning_effort").asText()).isEqualTo("low");
+        assertThat(stub.only().body().get("response_format")).isEqualTo(new ObjectMapper().readTree(
+                "{\"type\":\"json_schema\",\"json_schema\":{\"name\":\"plan\",\"strict\":true,\"schema\":" + SCHEMA
+                        + "}}"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"stop, COMPLETE", "length, TRUNCATED", "content_filter, REFUSED", "tool_calls, UNKNOWN",
+            "error, UNKNOWN", "never_heard_of, UNKNOWN", ", UNKNOWN"})
+    void theOthersReasonsForStopping(String reason, Finish finish) throws Exception {
+        assertFinish(AiProvider.OPENROUTER, reason, finish);
+    }
+
+    @Test
+    void aRefusalInItsOwnFieldIsARefusal() throws Exception {
+        ObjectNode answer = ProviderAnswers.openAi(null, "stop");
+        ((ObjectNode) answer.at("/choices/0/message")).put("refusal", "I cannot help with that.");
+        stub.replies(200, answer.toString());
+
+        assertThat(call(AiProvider.OPENAI)).isEqualTo(new Answered(Finish.REFUSED, "", new Tokens(120, 45)));
+    }
+
+    @Test
+    void anUnaskedForToolCallOfTheOthersLeadsToNoSecondRequestEither() throws Exception {
+        ObjectNode answer = ProviderAnswers.openAi(null, "tool_calls");
+        ((ObjectNode) answer.at("/choices/0/message")).putArray("tool_calls").addObject().put("id", "t")
+                .put("type", "function").putObject("function").put("name", "delete").put("arguments", "{}");
+        stub.replies(200, answer.toString());
+
+        assertThat(call(AiProvider.OPENAI)).isInstanceOfSatisfying(Answered.class,
+                answered -> assertThat(answered.finish()).isEqualTo(Finish.UNKNOWN));
+        assertThat(stub.received()).hasSize(1);
+    }
+
+    @Test
+    void reasoningThatOnlyTheTotalCountsIsCountedAsOutput() throws Exception {
+        ObjectNode answer = ProviderAnswers.openAi("{}", "stop");
+        answer.putObject("usage").put("prompt_tokens", 100).put("completion_tokens", 20).put("total_tokens", 500);
+        stub.replies(200, answer.toString());
+
+        assertThat(call(AiProvider.GEMINI)).isEqualTo(
+                new Answered(Finish.COMPLETE, "{}", new Tokens(100, 400)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"{}", "'{\"prompt_tokens\":0,\"completion_tokens\":0,\"total_tokens\":0}'", "'{\"prompt_tokens\":12}'",
+            "'{\"total_tokens\":12}'", "null"})
+    void missingTokensOfTheOthersAreNotTakenForZero(String usage) throws Exception {
+        ObjectNode answer = ProviderAnswers.openAi("{}", "stop");
+        answer.set("usage", new ObjectMapper().readTree(usage));
+        assertNoTokens(AiProvider.OPENAI, answer);
+    }
+
+    /** The library would log the whole request here. OpenRouter answers like this when the company behind it fails. */
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"error\":{\"code\":502,\"message\":\"no upstream\"}}", "{\"choices\":[]}",
+            "{\"choices\":[{\"index\":0,\"finish_reason\":\"stop\"}]}"})
+    void anAnswerWithoutAChoiceMayBeTriedAgainAndTheRequestIsNotLogged(String body, CapturedOutput output)
+            throws Exception {
+        stub.replies(200, body);
+
+        assertThat(call(AiProvider.OPENROUTER)).isEqualTo(new NotAnswered(Problem.MODEL_ANSWER_UNREADABLE));
+        assertThat(output.getAll()).doesNotContain(TOPIC, "the rules", KEY);
+    }
+
+    @Test
+    void anAccountWithoutMoneyIsNotTakenForABusyModel() throws Exception {
+        stub.replies(429, "{\"error\":{\"message\":\"" + TOPIC + "\",\"type\":\"insufficient_quota\","
+                + "\"code\":\"insufficient_quota\"}}");
+
+        assertThat(call(AiProvider.OPENAI)).isEqualTo(new NotAnswered(Problem.MODEL_NO_CREDIT));
+    }
+
     private void assertFinish(AiProvider provider, String reason, Finish finish) throws InterruptedException {
         stub.replies(200, ProviderAnswers.answer(provider, "x", reason));
         assertThat(call(provider)).isEqualTo(new Answered(finish, "x", new Tokens(120, 45)));
@@ -350,7 +481,8 @@ class ModelClientTest {
     }
 
     private static SupportedModels models(AiProvider provider, String effort, boolean schema) {
-        Model model = new Model(10, 1000, 1000, new BigDecimal("0.5"), new BigDecimal("3"), effort, schema);
+        Model model = new Model(10, 1000, 1000, new BigDecimal("0.5"), new BigDecimal("3"), effort, schema,
+                provider == AiProvider.OPENROUTER ? "some-host" : null);
         return new SupportedModels(new QuestEngineProperties(null, null, null, null, null, null, null, null,
                 new Ai(name(provider), BigDecimal.TEN, Map.of(name(provider), model))));
     }

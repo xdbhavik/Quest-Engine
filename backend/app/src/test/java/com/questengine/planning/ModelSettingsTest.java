@@ -59,12 +59,34 @@ class ModelSettingsTest {
                 .satisfies(ex -> assertThat(ex.getMessage()).doesNotContain("marker"));
     }
 
+    @Test
+    void openRouterNeedsItsUpstreamAndTheOthersHaveNone() {
+        assertThat(models("openrouter/family/a:free", "low", "some-host").find("openrouter/family/a:free")
+                .orElseThrow().id()).isEqualTo("family/a:free");
+        assertThatThrownBy(() -> models("openrouter/family/a", null, null)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("needs an upstream");
+        assertThatThrownBy(() -> models("groq/a", null, "some-host")).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("cannot have an upstream");
+    }
+
+    @Test
+    void eachProviderHasAKeyOfItsOwn() {
+        ProviderKeys keys = new ProviderKeys(new MockEnvironment().withProperty("GROQ_API_KEY", "g"));
+
+        assertThat(AiProvider.values()).filteredOn(keys::haveOurs).containsExactly(AiProvider.GROQ);
+    }
+
     private static ProviderKeys keys(String value) {
         return new ProviderKeys(new MockEnvironment().withProperty("ANTHROPIC_API_KEY", value));
     }
 
     private static SupportedModels models(String name, String effort) {
-        Model model = new Model(10, 1000, 1000, BigDecimal.ONE, BigDecimal.ONE, effort, false);
+        return models(name, effort, null);
+    }
+
+    private static SupportedModels models(String name, String effort, String upstream) {
+        Model model = new Model(10, 1000, 1000, BigDecimal.ONE, BigDecimal.ONE, effort, false,
+                upstream);
         return new SupportedModels(new QuestEngineProperties(null, null, null, null, null, null, null, null,
                 new Ai(name, BigDecimal.TEN, Map.of(name, model))));
     }

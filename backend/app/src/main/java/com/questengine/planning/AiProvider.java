@@ -8,7 +8,12 @@ import java.util.Locale;
  * user's words anywhere else.
  */
 enum AiProvider {
-    ANTHROPIC("https://api.anthropic.com");
+    ANTHROPIC("https://api.anthropic.com"),
+    OPENAI("https://api.openai.com/v1"),
+    /** Google's address for clients of the OpenAI kind. */
+    GEMINI("https://generativelanguage.googleapis.com/v1beta/openai"),
+    OPENROUTER("https://openrouter.ai/api/v1"),
+    GROQ("https://api.groq.com/openai/v1");
 
     private final String address;
 

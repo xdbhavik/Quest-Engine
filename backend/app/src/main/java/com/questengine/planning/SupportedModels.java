@@ -40,6 +40,11 @@ class SupportedModels {
             throw new IllegalStateException("Model " + name + " cannot have a reasoning effort: the library in use "
                     + "cannot send one to this provider");
         }
+        if ((provider == AiProvider.OPENROUTER) != (settings.upstream() != null)) {
+            throw new IllegalStateException("Model " + name + (settings.upstream() == null
+                    ? " needs an upstream, the one company that OpenRouter may pass requests on to"
+                    : " cannot have an upstream, which only OpenRouter has"));
+        }
         return new SupportedModel(provider, name.substring(slash + 1), settings);
     }
 }

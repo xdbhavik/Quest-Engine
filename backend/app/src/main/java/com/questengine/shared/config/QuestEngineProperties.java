@@ -96,7 +96,8 @@ public record QuestEngineProperties(
      * the paid price also where a free tier is used, or the spend limit would not work.
      *
      * <p>The rest is for models that take it. {@code reasoningEffort} is sent as it is, and null leaves the model's own
-     * default. {@code jsonSchema} says that the provider can hold the model to a JSON schema.
+     * default. {@code jsonSchema} says that the provider can hold the model to a JSON schema. {@code upstream} is only for
+     * OpenRouter, which needs it: the company that it passes requests on to.
      */
     public record Model(
             @Min(1) int plansPerMonth,
@@ -105,7 +106,8 @@ public record QuestEngineProperties(
             @NotNull @Positive BigDecimal inputPrice,
             @NotNull @Positive BigDecimal outputPrice,
             @Pattern(regexp = "[a-z]{1,20}") String reasoningEffort,
-            boolean jsonSchema) {
+            boolean jsonSchema,
+            @Pattern(regexp = "[a-z0-9-]{1,40}(/[a-z0-9-]{1,40}){0,3}") String upstream) {
     }
 
     /** Where the privacy policy and its approvals are. */
