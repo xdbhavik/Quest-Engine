@@ -13,6 +13,11 @@ public interface JobHandler {
 
     JobKind kind();
 
+    /** Asked once, at startup. Without what it needs a handler takes no jobs, as if it did not exist. */
+    default boolean enabled() {
+        return true;
+    }
+
     /** An exception counts as a failed attempt that may be tried again. */
     JobOutcome handle(Job job) throws Exception;
 }

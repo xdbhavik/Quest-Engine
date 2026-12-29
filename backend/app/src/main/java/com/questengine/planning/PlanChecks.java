@@ -100,8 +100,7 @@ class PlanChecks {
         }
         return switch (safety.plan(request, plan)) {
             case SafetyReview.Allowed allowed -> new Passed(plan, allowed.approval());
-            case SafetyReview.Refused refused -> rejected(Stage.SAFETY, refused.reasons().stream()
-                    .map(reason -> new PlanProblem(reason, List.of(), null)).toList());
+            case SafetyReview.Refused refused -> new Rejected(Stage.SAFETY, details(refused));
         };
     }
 
@@ -169,6 +168,10 @@ class PlanChecks {
     }
 
     private static Rejected rejected(Stage stage, List<PlanProblem> problems) {
+        return new Rejected(stage, details(stage, problems));
+    }
+
+    private static JsonNode details(Stage stage, List<PlanProblem> problems) {
         ObjectNode details = JsonNodeFactory.instance.objectNode().put("stage", stage.name());
         ArrayNode list = details.putArray("problems");
         problems.stream().limit(MOST_PROBLEMS).forEach(problem -> {
@@ -181,6 +184,17 @@ class PlanChecks {
                 each.put("limit", problem.limit());
             }
         });
-        return new Rejected(stage, details);
+        return details;
+    }
+
+    /** What a refusal by the safety review leaves behind. */
+    static JsonNode details(SafetyReview.Refused refused) {
+        return details(Stage.SAFETY, refused.reasons().stream()
+                .map(reason -> new PlanProblem(reason, List.of(), null)).toList());
+    }
+
+    /** For a draft that was cut off, so that the next one is shorter. */
+    static JsonNode truncated() {
+        return details(Stage.SCHEMA, List.of(new PlanProblem("CUT_OFF_BY_LENGTH_LIMIT", List.of(), null)));
     }
 }

@@ -53,6 +53,21 @@ public class GeneratedPlans {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Saved saveCached(UUID ownerId, String title, PlanBlueprint plan) {
+        return save(ownerId, title, plan, VersionOrigin.CACHE);
+    }
+
+    /**
+     * Saves a plan that a model has just written for this user, in the same way. Every key in it is ours, and so is the
+     * XP, which is worked out from the minutes (task 2.4.5).
+     *
+     * @throws IllegalArgumentException if the plan is not valid
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Saved saveGenerated(UUID ownerId, String title, PlanBlueprint plan) {
+        return save(ownerId, title, plan, null);
+    }
+
+    private Saved save(UUID ownerId, String title, PlanBlueprint plan, VersionOrigin origin) {
         DraftRequest draft = draft(plan);
         if (!isValid(draft)) {
             throw new IllegalArgumentException("The plan is not valid");
@@ -62,7 +77,7 @@ public class GeneratedPlans {
 
         Roadmap roadmap = roadmaps.saveAndFlush(
                 new Roadmap(ownerId, PlainText.line(title, CreateRoadmapRequest.MAX_TITLE), null));
-        UUID versionId = writer.insert(roadmap.id(), null, VersionAuthor.AI, VersionOrigin.CACHE, draft, keys);
+        UUID versionId = writer.insert(roadmap.id(), null, VersionAuthor.AI, origin, draft, keys);
         roadmap.advanceTo(versionId);
         roadmaps.flush();
         return new Saved(roadmap.id(), versionId);

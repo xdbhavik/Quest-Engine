@@ -16,7 +16,14 @@ class SupportedModels {
 
     /** @param id the provider's own name for the model, which may hold a slash itself */
     record SupportedModel(AiProvider provider, String id, QuestEngineProperties.Model settings) {
+
+        boolean isPlaceholder() {
+            return id.equals(PLACEHOLDER);
+        }
     }
+
+    /** The model in the settings until someone chooses a real one. */
+    private static final String PLACEHOLDER = "placeholder-model";
 
     private final Map<String, SupportedModel> models = new HashMap<>();
 
