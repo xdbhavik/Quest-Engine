@@ -49,10 +49,15 @@ class PolicyAcceptances {
         }
     }
 
-    /** Accepting a version again keeps the time it was first accepted. Joins the caller's transaction. */
+    /**
+     * Accepting a version again keeps the time it was first accepted. Joins the caller's transaction, which must hold
+     * the lock on the user row. The time is now, not when that transaction began: it may have waited for the lock, and
+     * work asked for before the acceptance must stay private.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     void record(UUID userId, int version) {
-        jdbc.sql("INSERT INTO policy_acceptances (user_id, version) VALUES (?, ?) "
+        jdbc.sql("INSERT INTO policy_acceptances (user_id, version, accepted_at) "
+                + "VALUES (?, ?, clock_timestamp()) "
                 + "ON CONFLICT (user_id, version) DO NOTHING")
                 .params(userId, version)
                 .update();

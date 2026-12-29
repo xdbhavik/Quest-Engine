@@ -273,6 +273,34 @@ class PlanSharingIT extends SharedPlansTest {
         nothingShared();
     }
 
+    /** The same for accepting a new policy, which is what turns sharing on again. */
+    @Test
+    void anAcceptanceCountsFromWhenItTookEffectNotFromWhenItWasSent() throws Exception {
+        ApiClient client = optedIn("ann");
+        jdbc.sql("UPDATE policy_acceptances SET version = 1").update();
+        UUID ann = idOf("ann");
+        CompletableFuture<Integer> accept = new CompletableFuture<>();
+        UUID job = transaction.execute(status -> {
+            jdbc.sql("SELECT id FROM users WHERE id = ? FOR UPDATE").param(ann).query(UUID.class).single();
+            accept.completeAsync(() -> {
+                try {
+                    return client.post("/api/me/policy-acceptances", Map.of("version", 2)).statusCode();
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            blocked();
+            UUID made = job("ann");
+            jdbc.sql("UPDATE generation_jobs SET created_at = clock_timestamp()").update();
+            return made;
+        });
+        assertThat(accept.get(20, TimeUnit.SECONDS)).isEqualTo(200);
+
+        publish(job, plan(), approved(plan()));
+
+        nothingShared();
+    }
+
     @Test
     void oneUsersChoiceIsNotAnothers() throws Exception {
         optedIn("ann");
