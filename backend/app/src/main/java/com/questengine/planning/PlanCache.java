@@ -124,6 +124,16 @@ class PlanCache {
     }
 
     /**
+     * Stops serving an entry until an operator restores or withdraws it. One that is being served is waited for. False
+     * if it was not being served any more.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    boolean suspend(UUID entryId) {
+        return jdbc.sql("UPDATE plan_cache SET state = 'REPORTED', updated_at = now() "
+                + "WHERE id = ? AND state = 'ACTIVE'").param(entryId).update() == 1;
+    }
+
+    /**
      * Stops sharing whatever a user shared and logs each entry that was not withdrawn before. An active entry is
      * deleted. One that was reported or withdrawn stays until it expires, without its plan and without the user, so
      * that leaving does not let a plan that was taken down be shared again. The caller holds the user's row, so none is

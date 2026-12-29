@@ -35,6 +35,8 @@ class QuestEnginePropertiesTest {
             assertThat(properties.rateLimits().auth().perIp().window()).isEqualTo(Duration.ofMinutes(1));
             assertThat(properties.rateLimits().authPerEmail().requests())
                     .isGreaterThan(properties.rateLimits().auth().perUser().requests());
+            assertThat(properties.rateLimits().cacheReport().perUser())
+                    .isEqualTo(new QuestEngineProperties.Limit(10, Duration.ofHours(1)));
         });
     }
 
@@ -59,6 +61,7 @@ class QuestEnginePropertiesTest {
             "rate-limits.auth-per-email.requests, 0, rateLimits.authPerEmail.requests",
             "rate-limits.auth-per-email.window, 0s, rateLimits.authPerEmail.window",
             "rate-limits.export.per-user.window, 0s, rateLimits.export.perUser.window",
+            "rate-limits.cache-report.per-user.requests, 0, rateLimits.cacheReport.perUser.requests",
     })
     void invalidValuesStopStartup(String key, String value, String field) {
         runner.withPropertyValues("quest-engine." + key + "=" + value).run(context -> {

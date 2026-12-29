@@ -55,6 +55,17 @@ public class RoadmapVersions {
         return new Enrollable(latest, curated, cached);
     }
 
+    /**
+     * Keeps the caller's own roadmap from being changed or deleted until their transaction ends. Lock the user row
+     * before this.
+     *
+     * @throws com.questengine.shared.error.ApiException a 404 unless the roadmap is the caller's own
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockOwned(UUID roadmapId) {
+        owners.require(roadmaps.shareLive(roadmapId), Roadmap::ownerId);
+    }
+
     /** The titles of roadmaps, deleted ones too. No permission check: the caller must already have one. */
     public Map<UUID, String> titles(Collection<UUID> roadmapIds) {
         return roadmaps.findAllById(roadmapIds).stream()

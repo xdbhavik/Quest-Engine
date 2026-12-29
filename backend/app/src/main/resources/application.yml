@@ -152,3 +152,6 @@ quest-engine:
     export:
       per-ip: { requests: 20, window: 1h }
       per-user: { requests: 20, window: 1h }
+    cache-report:
+      per-ip: { requests: 10, window: 1h }
+      per-user: { requests: 10, window: 1h }

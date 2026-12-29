@@ -1,5 +1,6 @@
 package com.questengine.planning;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -36,11 +37,39 @@ class CacheEvents {
                 .update();
     }
 
+    /** Whether this roadmap is a copy that was served, edited since or not. */
+    boolean wasServed(UUID roadmapId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM cache_events WHERE roadmap_id = ? AND kind = 'SERVED')")
+                .param(roadmapId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /**
+     * Records that the owner of a copy reported it, and returns the entry it was made from. Empty if they had already.
+     * The versions come from when it was served, because the entry itself may be gone.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<UUID> recordReport(UUID roadmapId) {
+        return jdbc.sql("""
+                        INSERT INTO cache_events (entry_id, kind, model, generator_version, validation_version,
+                                                  safety_version, roadmap_id)
+                        SELECT entry_id, 'REPORTED', model, generator_version, validation_version, safety_version,
+                               roadmap_id
+                        FROM cache_events WHERE roadmap_id = ? AND kind = 'SERVED'
+                        ON CONFLICT ON CONSTRAINT cache_events_once_per_copy DO NOTHING
+                        RETURNING entry_id
+                        """)
+                .param(roadmapId)
+                .query(UUID.class)
+                .optional();
+    }
+
     /**
      * Records an event with the versions of the entry, which must still exist.
      *
      * @param reason    why, null if the kind says it all
-     * @param roadmapId the user's copy that was served or reported, null for the other kinds
+     * @param roadmapId the user's copy that was served, null for the other kinds
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void record(UUID entryId, Kind kind, Reason reason, UUID roadmapId) {
