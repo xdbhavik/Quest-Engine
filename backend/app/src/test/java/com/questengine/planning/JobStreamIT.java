@@ -180,6 +180,24 @@ class JobStreamIT {
     }
 
     @Test
+    void aStreamOpenAtSignOutEndsByItsLimitAndCannotBeOpenedAgain() throws Exception {
+        ApiClient ann = signIn("ann");
+        UUID id = queue("ann");
+        String session = ann.cookie(SESSION);
+        long start = System.nanoTime();
+        Events events = open(ann, id);
+        events.data();
+
+        assertThat(ann.post("/api/auth/logout", null).statusCode()).isEqualTo(204);
+
+        assertError(new ApiClient(port).setCookie(SESSION, session).get("/api/jobs/" + id + "/events"), 401,
+                "UNAUTHORIZED");
+        // The open one is not cut short, but the limit still ends it.
+        events.rest();
+        assertThat((System.nanoTime() - start) / 1_000_000).isBetween(3_500L, 8_000L);
+    }
+
+    @Test
     void stoppingEndsEveryStream() throws Exception {
         ApiClient ann = signIn("ann");
         UUID id = queue("ann");
