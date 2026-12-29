@@ -29,12 +29,15 @@ public class JobService {
     private final Allowances allowances;
     private final QuestEngineProperties.Jobs settings;
     private final AiModels models;
+    private final SpendLimit spending;
 
-    JobService(JobStore store, Allowances allowances, AiModels models, QuestEngineProperties properties) {
+    JobService(JobStore store, Allowances allowances, AiModels models, SpendLimit spending,
+            QuestEngineProperties properties) {
         this.store = store;
         this.allowances = allowances;
         this.settings = properties.jobs();
         this.models = models;
+        this.spending = spending;
     }
 
     /**
@@ -42,13 +45,13 @@ public class JobService {
      * user already has for this request key, whatever its state and at no charge. It joins the caller's transaction, so
      * job and reservation are committed or rolled back together. The deadline runs from now.
      *
-     * <p>In a larger transaction, make this the last step: it holds the user's allowance until the end. Check the rate
-     * limit before the transaction begins.
+     * <p>In a larger transaction, make this the last step: until the end it holds the user's allowance and keeps every
+     * other new job waiting. Check the rate limit before the transaction begins.
      *
      * @param requestKey chosen by the client and repeated when it retries one request
-     * @throws ApiException a 409 if the key was used for another kind of job or other input, or a 400 if the key or the
-     *     input holds a NUL character, which cannot be stored, or a 429 {@code ALLOWANCE_EXHAUSTED}. Each rolls the
-     *     transaction back
+     * @throws ApiException a 409 if the key was used for another kind of job or other input, a 400 if the key or the
+     *     input holds a NUL character, which cannot be stored, a 429 {@code ALLOWANCE_EXHAUSTED}, or a 503
+     *     {@code GENERATION_UNAVAILABLE} if the day's spend limit is reached. Each rolls the transaction back
      */
     @Transactional
     public Submission submit(UUID userId, JobKind kind, JsonNode input, String requestKey) {
@@ -66,6 +69,7 @@ public class JobService {
                         settings.deadline())
                 .map(job -> {
                     allowances.reserve(allowance, models.plansPerMonth(model));
+                    spending.check();
                     try (JobLog ignored = JobLog.of(job.id())) {
                         log.info("Queued a {} job", kind);
                     }
