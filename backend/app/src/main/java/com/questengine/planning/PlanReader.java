@@ -12,8 +12,6 @@ import com.questengine.blueprint.PlanBlueprint.PlanNode;
 import com.questengine.blueprint.PlanProblem;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Reads what a model wrote as a plan. A field that a plan does not have, such as a node's XP, is dropped here, whoever
@@ -24,9 +22,7 @@ final class PlanReader {
     /** Far more than any output limit lets a model write. */
     static final int MAX_TEXT = 500_000;
 
-    /** Some models put one around the JSON however they are asked. */
-    private static final Pattern FENCE = Pattern.compile("```(?:json)?\\s*\\n(.*)\\n\\s*```",
-            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    private static final String FENCE = "```";
 
     private static final ObjectMapper JSON = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -48,9 +44,8 @@ final class PlanReader {
         if (text.length() > MAX_TEXT) {
             return refused(new PlanProblem("TOO_LONG", List.of(), MAX_TEXT));
         }
-        Matcher fence = FENCE.matcher(text.strip());
         try {
-            PlanBlueprint plan = JSON.readValue(fence.matches() ? fence.group(1) : text, PlanBlueprint.class);
+            PlanBlueprint plan = JSON.readValue(unfenced(text), PlanBlueprint.class);
             List<PlanProblem> missing = plan == null ? List.of(new PlanProblem("NOT_A_PLAN", List.of(), null))
                     : missing(plan);
             return missing.isEmpty() ? new Read(plan, List.of()) : new Read(null, missing);
@@ -62,6 +57,21 @@ final class PlanReader {
         } catch (JsonProcessingException ex) {
             return refused(new PlanProblem("NOT_JSON", List.of(), null));
         }
+    }
+
+    /**
+     * Some models put a code fence around the JSON however they are asked. No pattern looks for it: on a long answer one
+     * can take minutes, which nothing interrupts.
+     */
+    private static String unfenced(String text) {
+        String answer = text.strip();
+        int firstLine = answer.indexOf('\n');
+        if (firstLine < 0 || !answer.startsWith(FENCE) || !answer.endsWith(FENCE)) {
+            return answer;
+        }
+        String language = answer.substring(FENCE.length(), firstLine).strip();
+        return language.isEmpty() || language.equalsIgnoreCase("json")
+                ? answer.substring(firstLine + 1, answer.length() - FENCE.length()) : answer;
     }
 
     private static Read refused(PlanProblem problem) {

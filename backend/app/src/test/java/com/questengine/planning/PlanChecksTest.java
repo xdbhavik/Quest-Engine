@@ -2,6 +2,7 @@ package com.questengine.planning;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.fasterxml.jackson.core.json.JsonReadFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,6 +20,7 @@ import com.questengine.shared.config.QuestEngineProperties.Generation;
 import com.questengine.shared.config.QuestEngineProperties.Graph;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -68,6 +70,32 @@ class PlanChecksTest {
         Drafts.resource(draft, 0).put("kind", "doc").put("cost", "Free");
 
         assertThat(check("```json\n" + draft + "\n```")).isEqualTo(check(draft)).isInstanceOf(Passed.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"```json", "```JSON  \r", "```"})
+    void aFenceIsTakenOffHoweverItIsWritten(String opening) {
+        assertThat(check(" \n" + opening + "\n" + Drafts.valid() + "```\n")).isInstanceOf(Passed.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"```", "``````", "```\n```", "```json```", "```json\n", "```python\n{}\n```"})
+    void aFenceWithoutAPlanInItIsNoPlan(String text) {
+        rejected(Stage.SCHEMA, check(text));
+    }
+
+    /** A worker that is kept busy here cannot be interrupted, so two such answers would stop all generation. */
+    @Test
+    void thousandsOfEmptyLinesAreReadAtOnce() {
+        String lines = "\n".repeat(100_000);
+        String spaces = " \n".repeat(100_000);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            for (String text : List.of("```json" + lines, "```" + lines + "x", "```json" + spaces + "{}" + spaces,
+                    lines, "```json" + lines + "```" + lines + "x")) {
+                rejected(Stage.SCHEMA, check(text));
+            }
+            assertThat(check("```json" + lines + Drafts.valid() + lines + "```")).isInstanceOf(Passed.class);
+        });
     }
 
     @ParameterizedTest
