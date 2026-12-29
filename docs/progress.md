@@ -771,8 +771,9 @@ late or repeated job cannot change a result. A skill and its island are one row,
 after 2.9 because tree death needs day rollover and Rest Mode; the plain Java island core (2.9b) depends on nothing and
 could be built earlier.
 
-**Open for the user** (the documents use each default): growth counts completed tasks, not checklist ticks; a
+**Confirmed by the user on 2026-12-29** ("use your answers", growth in estimated minutes included): growth counts completed tasks, not checklist ticks; a
 replacement sapling has the size already earned; planting clears nearby grass, bushes and stones; a run at 500 trees must
 use another skill; an island grows one step (60 cells) per 2 completed hours; a run that placement fully credits keeps a
 sapling with no deadline; skills cannot be renamed or runs moved; only a new target date, not removing it, gives a new
 sapling.
+Also confirmed: the island packages stay after 2.9.
