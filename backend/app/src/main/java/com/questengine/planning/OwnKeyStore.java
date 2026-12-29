@@ -6,7 +6,10 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.UUID;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -103,10 +106,10 @@ class OwnKeyStore {
                 .update();
     }
 
-    /** Up to {@code limit} keys, in order of ID and after this one, that another secret than the current encrypted. */
-    List<Stored> notEncryptedWith(int version, UUID after, int limit) {
+    /** Up to {@code limit} keys, in order of ID and after this one, that a secret before this version encrypted. */
+    List<Stored> encryptedBefore(int version, UUID after, int limit) {
         return jdbc.sql("""
-                        SELECT * FROM user_api_keys WHERE secret_version <> :version AND id > :after
+                        SELECT * FROM user_api_keys WHERE secret_version < :version AND id > :after
                         ORDER BY id LIMIT :limit
                         """)
                 .param("version", version)
@@ -114,6 +117,18 @@ class OwnKeyStore {
                 .param("limit", limit)
                 .query(OwnKeyStore::stored)
                 .list();
+    }
+
+    /** How many keys still need each secret before this version. */
+    SortedMap<Integer, Integer> countBefore(int version) {
+        SortedMap<Integer, Integer> counts = new TreeMap<>();
+        jdbc.sql("""
+                        SELECT secret_version, count(*) AS keys FROM user_api_keys WHERE secret_version < ?
+                        GROUP BY secret_version
+                        """)
+                .param(version)
+                .query((RowCallbackHandler) row -> counts.put(row.getInt("secret_version"), row.getInt("keys")));
+        return counts;
     }
 
     /** Puts the same key back under another secret. False if it was replaced or removed meanwhile, which stands. */

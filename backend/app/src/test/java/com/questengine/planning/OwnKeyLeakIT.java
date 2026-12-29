@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"management.server.port=0",
         "quest-engine.jobs.poll=50ms", "quest-engine.jobs.sweep=1h", "quest-engine.plan-cache.enabled=true",
         "quest-engine.own-keys.providers=anthropic,groq", OwnKeySecrets.ONE_IS_SET,
+        OwnKeySecrets.TWO_IS_SET, "quest-engine.own-keys.secret-version=2",
         "ANTHROPIC_API_KEY=marker-of-ours-5c1f",
         "quest-engine.ai.model=anthropic/test-model",
         "quest-engine.ai.models[anthropic/test-model].plans-per-month=5",
@@ -72,6 +73,8 @@ class OwnKeyLeakIT {
     private JobService jobs;
     @Autowired
     private JobStore store;
+    @Autowired
+    private OwnKeyStore keys;
     @Autowired
     private OwnKeyRotation rotation;
     @Autowired
@@ -166,15 +169,21 @@ class OwnKeyLeakIT {
         generate(ann, id, 200, repeated, "FAILED");
         generate(ann, id, 401, repeated, "FAILED");
 
-        // A row that cannot be read, and one that is encrypted again.
-        jdbc.sql("UPDATE user_api_keys SET provider = 'GROQ'").update();
+        // A row that is encrypted again, and one that cannot be read.
+        store(id, OwnKeySecrets.cipher(1, OwnKeySecrets.ONE));
         rotation.rotate();
-        jdbc.sql("UPDATE user_api_keys SET provider = 'ANTHROPIC', secret_version = 2").update();
+        assertThat(jdbc.sql("SELECT secret_version FROM user_api_keys").query(Integer.class).single()).isEqualTo(2);
+        jdbc.sql("UPDATE user_api_keys SET secret_version = 1").update();
         rotation.rotate();
         generate(ann, id, 200, "{}", "FAILED");
         answers.add(ann.delete(path).body());
         stub.replies(200, "{}");
         answers.add(ann.put(path, Map.of("key", KEY)).body());
+    }
+
+    /** The user's key again, as another instance with this secret would save it. */
+    private void store(UUID id, KeyCipher cipher) {
+        keys.save(id, AiProvider.ANTHROPIC, cipher.seal(id, AiProvider.ANTHROPIC, ProviderKey.of(KEY)));
     }
 
     private void generate(ApiClient ann, UUID id, int status, String body, String end) throws Exception {
@@ -198,9 +207,11 @@ class OwnKeyLeakIT {
         }
         assertThat(text.contains(Base64.getEncoder().encodeToString(KEY.getBytes(StandardCharsets.US_ASCII))))
                 .as("%s holds a key in Base64", where).isFalse();
-        assertThat(text.contains(OwnKeySecrets.ONE)).as("%s holds the secret", where).isFalse();
-        assertThat(text.contains(HexFormat.of().formatHex(Base64.getDecoder().decode(OwnKeySecrets.ONE))))
-                .as("%s holds the secret in hex", where).isFalse();
+        for (String secret : List.of(OwnKeySecrets.ONE, OwnKeySecrets.TWO)) {
+            assertThat(text.contains(secret)).as("%s holds the secret", where).isFalse();
+            assertThat(text.contains(HexFormat.of().formatHex(Base64.getDecoder().decode(secret))))
+                    .as("%s holds the secret in hex", where).isFalse();
+        }
     }
 
     @Test

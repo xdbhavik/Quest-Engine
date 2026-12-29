@@ -121,7 +121,7 @@ class OwnKeyStoreIT {
         KeyCipher during = cipher(2, ONE, TWO);
         save(before, ann, AiProvider.GROQ, "old");
         save(before, bob, AiProvider.GROQ, "gone");
-        List<Stored> read = store.notEncryptedWith(2, new UUID(0, 0), 10);
+        List<Stored> read = store.encryptedBefore(2, new UUID(0, 0), 10);
         save(before, ann, AiProvider.GROQ, "new");
         store.remove(bob, AiProvider.GROQ);
 
@@ -146,7 +146,22 @@ class OwnKeyStoreIT {
                 .single()).isOne();
         assertThat(read(cipher(1, TWO), ann, AiProvider.GROQ)).isEqualTo("of-a-lost-secret");
         assertThat(output.getAll()).contains("1 users' provider keys cannot be decrypted")
-                .contains("Encrypted 2 users' provider keys again").doesNotContain("of-a-lost-secret");
+                .contains("Encrypted 2 users' provider keys again").doesNotContain("of-a-lost-secret")
+                .contains("1 users' provider keys still need secret version 1").doesNotContain("No user's provider key");
+
+        store.remove(ann, AiProvider.GROQ);
+        new OwnKeyRotation(during, store).rotate();
+        assertThat(output.getAll()).contains("No user's provider key needs a secret before version 2");
+    }
+
+    @Test
+    void anInstanceThatStillUsesTheOldSecretLeavesNewerKeysAlone(CapturedOutput output) {
+        save(cipher(2, ONE, TWO), ann, AiProvider.GROQ, "new");
+
+        new OwnKeyRotation(cipher(1, ONE, TWO), store).rotate();
+
+        assertThat(read(cipher(2, null, TWO), ann, AiProvider.GROQ)).isEqualTo("new");
+        assertThat(output.getAll()).doesNotContain("Encrypted 1 users'", "still need", "No user's provider key");
     }
 
     @Test
@@ -188,6 +203,6 @@ class OwnKeyStoreIT {
     }
 
     private List<Stored> all() {
-        return store.notEncryptedWith(0, new UUID(0, 0), 1000);
+        return store.encryptedBefore(Integer.MAX_VALUE, new UUID(0, 0), 1000);
     }
 }

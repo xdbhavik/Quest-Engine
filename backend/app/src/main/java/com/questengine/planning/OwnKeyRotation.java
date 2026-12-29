@@ -3,6 +3,7 @@ package com.questengine.planning;
 import com.questengine.planning.KeyCipher.UnreadableKeyException;
 import com.questengine.planning.OwnKeyStore.Stored;
 import java.util.List;
+import java.util.SortedMap;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -12,8 +13,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Encrypts users' keys again after a change of secret. To change it: give every instance the new secret, then make it
- * the current one, then wait until this reports that no key needs the old one, and only then take the old one away.
- * It runs again and again, because an instance that has not been restarted yet still uses the old secret.
+ * the current one, then wait until every instance has it and this reports that no key needs the old one, and only then
+ * take the old one away. It runs again and again, because an instance that has not been restarted yet still uses the old
+ * secret. Such an instance leaves newer keys alone, so the version may only go up.
  */
 @Component
 class OwnKeyRotation {
@@ -40,7 +42,7 @@ class OwnKeyRotation {
         int unreadable = 0;
         UUID last = FIRST;
         List<Stored> batch;
-        while (!(batch = store.notEncryptedWith(cipher.currentVersion(), last, BATCH)).isEmpty()) {
+        while (!(batch = store.encryptedBefore(cipher.currentVersion(), last, BATCH)).isEmpty()) {
             for (Stored key : batch) {
                 last = key.id();
                 try {
@@ -59,6 +61,15 @@ class OwnKeyRotation {
         }
         if (done > 0) {
             log.info("Encrypted {} users' provider keys again, with secret version {}", done, cipher.currentVersion());
+        }
+        // The first secret has none before it.
+        if (cipher.currentVersion() > 1) {
+            SortedMap<Integer, Integer> remaining = store.countBefore(cipher.currentVersion());
+            remaining.forEach((version, keys) ->
+                    log.warn("{} users' provider keys still need secret version {}", keys, version));
+            if (remaining.isEmpty()) {
+                log.info("No user's provider key needs a secret before version {}", cipher.currentVersion());
+            }
         }
     }
 }

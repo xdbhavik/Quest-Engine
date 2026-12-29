@@ -256,7 +256,7 @@ class OwnKeyApiIT {
     /** The one key that the user has. */
     private String keyOf(String username) {
         KeyCipher cipher = OwnKeySecrets.cipher(1, OwnKeySecrets.ONE);
-        OwnKeyStore.Stored key = store.notEncryptedWith(0, new UUID(0, 0), 100).stream()
+        OwnKeyStore.Stored key = store.encryptedBefore(Integer.MAX_VALUE, new UUID(0, 0), 100).stream()
                 .filter(stored -> stored.owner().equals(idOf(username))).findFirst().orElseThrow();
         return cipher.open(key.owner(), key.provider(), key.sealed()).getValue();
     }

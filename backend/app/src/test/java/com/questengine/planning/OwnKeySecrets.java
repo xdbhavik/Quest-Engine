@@ -14,6 +14,7 @@ final class OwnKeySecrets {
     static final String TWO = "//79/Pv6+fj39vX08/Lx8O/u7ezr6uno5+bl5OPi4eA=";
     /** For the settings of a test. */
     static final String ONE_IS_SET = "USER_KEYS_SECRET_V1=" + ONE;
+    static final String TWO_IS_SET = "USER_KEYS_SECRET_V2=" + TWO;
 
     private OwnKeySecrets() {
     }
