@@ -15,10 +15,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * The text rules for sharing (task 2.2.10). They look for signs of contact details, of a person writing about
- * themselves, of health and of other languages, and refuse what they cannot read. They are lists and patterns, so they
- * refuse much that is harmless, which only costs a reuse, and they are not proof: above all they cannot tell a person's
- * name from any other word. The user is shown the exact topic for that reason.
+ * The text rules for sharing (task 2.2.10). They look for signs of contact details, dates of birth and addresses, of a
+ * person writing about themselves, of health ({@link HealthWords}) and of other languages, and refuse what they cannot
+ * read. They are lists and patterns, so they refuse much that is harmless, which only costs a reuse, and they are not
+ * proof: above all they cannot tell a person's name from any other word. The user is shown the exact topic for that
+ * reason.
  *
  * <p>The word lists are PLACEHOLDERS. Add to them freely; removing a word needs a reason.
  */
@@ -37,8 +38,57 @@ final class SharingRules {
     private static final Pattern DOT_NET = Pattern.compile(
             "(^|[(]|c# |\\b(?:learn|asp|vb|advanced|modern|microsoft|with|using|in|for|the|and|to|of) )\\.net\\b");
     private static final Pattern IP_ADDRESS = Pattern.compile("\\d{1,3}(?:\\.\\d{1,3}){3}");
-    /** Seven digits or more, whatever separates them: a telephone or account number, or a date of birth. */
+    /** Seven digits or more, whatever separates them: a telephone or account number, or a full date. */
     private static final Pattern LONG_NUMBER = Pattern.compile("\\d(?:[^a-z0-9]{0,3}\\d){6}");
+    private static final String MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|apr(?:il)?|june?|july?|aug(?:ust)?|"
+            + "sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+    /** Months that are also ordinary words, so a number beside one is not enough. */
+    private static final String MONTH_WORD = "(?:mar(?:ch)?|may)";
+    private static final String ORDINAL = "(?:st|nd|rd|th)";
+    /** Dates with fewer digits than that. With points it takes a whole year, because 3.12.10 is a version. */
+    private static final Pattern DATE = Pattern.compile("(?<![a-z0-9])(?:"
+            + "\\d{1,2}\\s?[/-]\\s?\\d{1,2}\\s?[/-]\\s?(?:\\d{2}|\\d{4})"
+            + "|\\d{1,2}[^a-z0-9]{1,3}\\d{1,2}[^a-z0-9]{1,3}(?:19|20)\\d{2}"
+            + "|(?:19|20)\\d{2}[^a-z0-9]{1,3}\\d{1,2}[^a-z0-9]{1,3}\\d{1,2}"
+            + "|\\d{1,2}" + ORDINAL + "?[^a-z0-9]{0,3}(?:of )?" + MONTH + "(?:[^a-z0-9]{0,3}\\d{2,4})?"
+            + "|" + MONTH + "[^a-z0-9]{0,3}\\d{1,2}" + ORDINAL + "?"
+            + "|\\d{1,2}" + ORDINAL + "[^a-z0-9]{0,3}(?:of )?" + MONTH_WORD
+            + "|\\d{1,2}[^a-z0-9]{0,3}(?:of )?" + MONTH_WORD + "[^a-z0-9]{0,3}(?:\\d{2}|\\d{4})"
+            + "|" + MONTH_WORD + "[^a-z0-9]{0,3}\\d{1,2}(?:" + ORDINAL + "|" + ORDINAL
+            + "?[^a-z0-9]{1,3}(?:19|20)?\\d{2})"
+            + ")(?![a-z0-9])");
+    /** A year or part of a date after a word for birth. The birthday paradox with 23 people is neither. */
+    private static final Pattern BORN = Pattern.compile(
+            "(?<![a-z])(?:born|d\\.?o\\.?b|birth(?:day|date)?|bday)(?![a-z])(?:"
+                    + "[^0-9]{0,30}(?:\\d{4,8}(?!\\d)|\\d{1,2}[^a-z0-9]{1,3}\\d{1,2}(?!\\d))"
+                    + "|[^a-z0-9]{0,3}(?:(?:in|on)[^a-z0-9]{1,3})?\\d{2}(?![a-z0-9]))");
+
+    /** A word of a street's name: not one that shows that the number counts or measures something. */
+    private static final String NAME = "(?!(?:a|an|and|at|by|cm|day|easy|feet|foot|for|from|ft|hard|hour|hours|in|inch"
+            + "|is|km|m|metre|meter|mile|minute|minutes|mm|of|on|or|per|right|second|simple|that|the|this|to|with|your"
+            + ")\\s)(?:\\d{1,3}" + ORDINAL + "|[a-z][a-z'.-]{0,24})\\s{1,3}";
+    private static final String STREET = "(?:street|str|st|road|rd|avenue|ave|lane|ln|boulevard|blvd|crescent|terrace"
+            + "|mews|parkway|pkwy|highway|hwy)";
+    private static final Pattern ADDRESS = Pattern.compile("(?<![a-z0-9.])(?:"
+            + "\\d{1,5}[a-z]?,?\\s{1,3}(?:(?:" + NAME + "){1,3}|the\\s)" + STREET
+            + "|\\d{1,5}[a-z]?,?\\s{1,3}(?:" + NAME + "){1,2}"
+            + "(?:drive|dr|close|court|ct|way|place|square|grove|gardens|hill|park|walk)"
+            + "|" + NAME + STREET + ",?\\s{1,3}(?:no\\.?\\s?)?\\d{1,5}[a-z]?"
+            + "|[a-z]{1,30}strasse\\s{1,3}\\d{1,5}[a-z]?"
+            + "|\\d{1,5}[a-z]?,?\\s{1,3}rue"
+            + "|(?:apt|apartment)\\W{1,3}\\d{1,4}[a-z]?"
+            + "|p\\.?\\s?o\\.?\\s?box"
+            // A British postcode, but not "m1 8gb" or "mp3 3rd".
+            + "|[a-z]{1,2}\\d[a-z0-9]?\\s?\\d(?!gb|tb|hz|px|xl|st|nd|rd|th)[abd-hjlnp-uw-z]{2}"
+            + ")(?![a-z0-9])"
+            // An American one after its state.
+            + "|,\\s?[a-z]{2}\\s\\d{5}(?!\\d)");
+    /** In an address a long number is nearly always the ID of a page, so it must also look like a telephone number. */
+    private static final Pattern URL_PHONE = Pattern.compile("\\+\\d(?:[ ().-]{0,3}\\d){6}"
+            + "|(?<![a-z0-9])\\(?\\d{3}\\)?[ .-]{1,2}\\d{3}[ .-]\\d{4}(?![a-z0-9])"
+            + "|(?<![a-z0-9])0\\d{2,4}[ .-]\\d{3,4}[ .-]?\\d{3,4}(?![a-z0-9])"
+            + "|(?<![a-z])(?:phone|tel|telephone|mobile|cell|call|sms|whatsapp|fax)(?![a-z])[^a-z0-9]{1,3}"
+            + "\\d(?:[ ().-]{0,3}\\d){6}");
     private static final Pattern EMAIL = Pattern.compile("[^\\s/?&=@]@[a-z0-9-]+\\.[a-z]");
     private static final List<String> DIGITS =
             List.of("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine");
@@ -54,30 +104,6 @@ final class SharingRules {
             words("i im ive ill me my mine myself we weve our ours ourselves mr mrs dr");
     private static final Set<String> PERSONAL_TOPIC =
             words("son sons daughter daughters husband wife boyfriend girlfriend mom mum mommy mummy dad daddy named");
-
-    /** Found anywhere in a word. */
-    private static final Set<String> HEALTH_STEMS = words("""
-            abortion addict alcohol allerg alzheim anorex antibiot arthrit asthma autism autistic bipolar bodybuild
-            bulimi calori cancer chemother cholest cocaine contracept dementia depress detox diabet dietar dieti
-            disabilit disease epilep fertility fitness glucose health hormon hyperten illness injur insomnia insulin
-            medic meditat menopaus menstr mindful nicotin nutri obese obesity opioid overdos overweight physio pregnan
-            psych schizo smoking starv steroid suicid surger surgic symptom testoster therap trauma underweight vaccin
-            weightl weightt wellbeing wellness workout""");
-    private static final Set<String> HEALTH_WORDS = words("""
-            adhd aids anxiety anxious bmi blood burnout cardio clinic covid dental dentist diet diets disorder disorders
-            doctor doctors dosage dose drug drugs fasting fat fats flu grief gym hiv hospital hospitals ivf keto kg kgs
-            kidney lb lbs liver muscle muscles nurse nursing ocd pain painful pains pilates pill pills ptsd rehab sex
-            sexual sexuality sick sickness slim slimming smoke sober sobriety tumor tumour vape vaping vitamin vitamins
-            weight yoga
-            abnehmen adelgazar afvallen bajar dieta dimagrire gesund gesundheit maigrir peso regime salud salute sante
-            """);
-    /** Ordinary words in a plan about something else, but a sign of health as a goal. */
-    private static final Set<String> HEALTH_TOPIC = words("""
-            abs birth breathing cure curing cycling diagnose diagnosis eat eating exercise exercises exercising
-            flexibility heal healing heart jogging kilo kilos lose losing marathon meal meals mental mentally patient
-            patients plank posture pounds protein pullup pullups pushup pushups recovery run runner running skinny sleep
-            sleeping squat squats stamina strength stress stretches stretching stroke supplement supplements swim
-            swimming thin thinner treatment virus weights""");
 
     /** Common words of other languages that English does not use, so that a topic in plain letters is noticed too. */
     private static final Set<String> NOT_ENGLISH = words("""
@@ -111,11 +137,15 @@ final class SharingRules {
         return PLAN_TEXT.matcher(plain).matches() ? check(plain, false) : Optional.of(PrivateReason.CHARACTERS);
     }
 
-    /** For a resource's address, which has passed the URL rule. The numbers in it are nearly always page IDs. */
+    /**
+     * For a resource's address, which has passed the URL rule. The numbers in it are nearly always page IDs, and the
+     * dates when a page was published, so only a number that looks like a telephone's and a date of birth count.
+     */
     static Optional<PrivateReason> checkUrl(String url) {
         String host = URI.create(url).getRawAuthority().toLowerCase(Locale.ROOT).replaceFirst(":\\d*$", "")
-                .replaceFirst("^www\\.", "");
-        if (CONTACT_HOSTS.contains(host)) {
+                // The same host, spelled as the root of the name system.
+                .replaceFirst("\\.+$", "");
+        if (CONTACT_HOSTS.stream().anyMatch(contact -> host.equals(contact) || host.endsWith("." + contact))) {
             return Optional.of(PrivateReason.CONTACT);
         }
         String decoded = decode(url);
@@ -123,10 +153,11 @@ final class SharingRules {
             return Optional.of(PrivateReason.CHARACTERS);
         }
         String lower = decoded.toLowerCase(Locale.ROOT);
-        if (EMAIL.matcher(lower).find()) {
+        if (EMAIL.matcher(lower).find() || URL_PHONE.matcher(lower).find() || BORN.matcher(lower).find()) {
             return Optional.of(PrivateReason.CONTACT);
         }
-        return find(WORD, lower).anyMatch(word -> isHealth(word, false))
+        List<String> words = find(WORD, lower).toList();
+        return words.stream().anyMatch(word -> HealthWords.isHealth(word, false)) || HealthWords.isHealth(words, false)
                 ? Optional.of(PrivateReason.HEALTH) : Optional.empty();
     }
 
@@ -137,7 +168,8 @@ final class SharingRules {
         }
         // Input and output, not a person.
         List<String> words = find(WORD, lower.replaceAll("\\bi/o\\b", "io")).toList();
-        if (readings(words, lower).anyMatch(word -> isHealth(word, topic))) {
+        if (readings(words, lower).anyMatch(word -> HealthWords.isHealth(word, topic))
+                || HealthWords.isHealth(words, topic) || HealthWords.isHealth(asLetters(words), topic)) {
             return Optional.of(PrivateReason.HEALTH);
         }
         if (words.stream().anyMatch(word -> PERSONAL.contains(word) || topic && PERSONAL_TOPIC.contains(word))) {
@@ -149,10 +181,14 @@ final class SharingRules {
 
     private static boolean holdsContact(String lower) {
         String text = DOT_NET.matcher(lower).replaceAll("$1dotnet");
+        String numbers = withDigits(text);
         return text.indexOf('@') >= 0
                 || LINK.matcher(text).find()
                 || IP_ADDRESS.matcher(text).find()
-                || LONG_NUMBER.matcher(withDigits(text)).find()
+                || LONG_NUMBER.matcher(numbers).find()
+                || DATE.matcher(numbers).find()
+                || BORN.matcher(numbers).find()
+                || ADDRESS.matcher(numbers).find()
                 || find(DOTTED, text).anyMatch(SharingRules::isDomain)
                 || SPACED_DOMAIN.matcher(withoutKnownNames(text)).find();
     }
@@ -193,17 +229,22 @@ final class SharingRules {
             if (word.chars().noneMatch(c -> c <= '9') || word.chars().allMatch(c -> c <= '9')) {
                 return Stream.of(word);
             }
-            String letters = word.replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's')
-                    .replace('7', 't');
+            String letters = asLetters(word);
             return Stream.concat(Stream.of(word, letters.replace('1', 'i'), letters.replace('1', 'l')),
                     // The unit of 10kg.
                     find(LETTERS, word));
         });
     }
 
-    private static boolean isHealth(String word, boolean topic) {
-        return HEALTH_WORDS.contains(word) || topic && HEALTH_TOPIC.contains(word)
-                || HEALTH_STEMS.stream().anyMatch(word::contains);
+    private static String asLetters(String word) {
+        return word.replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's').replace('7', 't');
+    }
+
+    /** For phrases, where a word of digits only stays a number. */
+    private static List<String> asLetters(List<String> words) {
+        return words.stream()
+                .map(word -> word.chars().allMatch(c -> c <= '9') ? word : asLetters(word).replace('1', 'i'))
+                .toList();
     }
 
     /** The punctuation that generated text uses, as its ASCII form. Any other such character stays and is refused. */
@@ -218,7 +259,8 @@ final class SharingRules {
         String text = url;
         try {
             for (int i = 0; i < 3; i++) {
-                String next = URLDecoder.decode(text, StandardCharsets.UTF_8);
+                // A plus stays one, because it is how a telephone number starts.
+                String next = URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8);
                 if (next.equals(text)) {
                     return text;
                 }
@@ -234,7 +276,7 @@ final class SharingRules {
         return pattern.matcher(text).results().map(MatchResult::group);
     }
 
-    private static Set<String> words(String list) {
+    static Set<String> words(String list) {
         return Arrays.stream(list.strip().split("\\s+")).collect(Collectors.toUnmodifiableSet());
     }
 }
