@@ -32,7 +32,8 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
 | `progress` | Enrollments, placement, resource selection, pacing, node and checklist progress, daily queue | |
 | `gamification` | The daily activity log, the XP ledger and its reconciliation | Streaks |
-| `planning`, `notifications` | Empty | Phase 2 |
+| `planning` | Generation jobs: submit, claim, lease, recovery, status (no handler yet) | Cache, allowance, generation, safety |
+| `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
 
 ## How a request flows
@@ -64,6 +65,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `PUT /api/enrollments/{id}/checklist/{itemId}` | Signed in, owner only; `itemId` is the item's stable key |
 | `GET /api/me/daily` | Signed in |
 | `GET /api/enrollments/{id}/daily` | Signed in, owner only |
+| `GET /api/jobs/{id}`, `/api/jobs/{id}/events` | Signed in, owner only |
 | `GET /api/roadmaps/{id}` of a listed curated roadmap | Any signed-in user |
 | `/api/admin/**` | Admin role. No endpoints yet |
 | Anything else under `/api` | Signed in |
@@ -131,6 +133,7 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `placement_credits` | `V7` | Nodes the learner said they already know |
 | `xp_ledger` | `V9` | Every XP award; append-only, unique for an enrollment, reason and thing rewarded |
 | `shedlock` | `V10` | Which instance holds each scheduled job |
+| `generation_jobs` | `V11` | Planning work: owner, state, attempts, lease, deadline, input, result or error |
 
 `V1` only establishes Flyway history. `users.total_xp` is a cached sum of the ledger. Streak columns exist but nothing
 changes them until 2.8.

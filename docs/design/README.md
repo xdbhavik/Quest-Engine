@@ -61,3 +61,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0042](decisions/0042-daily-queue.md) | The daily queue is worked out on read, within one budget |
 | [0043](decisions/0043-app-shell-and-quest-screens.md) | A small router, one query cache, and a graph that is placed in a worker |
 | [0044](decisions/0044-calls-name-their-account.md) | Every call names the account it is made for |
+| [0045](decisions/0045-generation-jobs.md) | Planning work runs as jobs held in PostgreSQL |
