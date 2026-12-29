@@ -44,11 +44,35 @@ final class BodyNumbers {
     /** Which number it is cannot be told, but there is one. */
     private static final Set<String> VAGUE = Set.of("few", "several", "dozens", "hundreds", "thousands");
 
-    /** The numbers that a text gives in words, and those that it only hints at. */
-    private record InWords(Set<BigDecimal> numbers, Set<String> vague) {
+    /** What only a body does with a kilo, or with one that is measured out over time. */
+    private static final String BODY_VERB = "(?:lose|loses|losing|lost|shed|sheds|shedding|drop|drops|dropping|dropped"
+            + "|gain|gains|gaining|gained|eat|eats|eating|ate|eaten|consum(?:e|es|ing|ed)|ingest(?:s|ing|ed)?"
+            + "|swallow(?:s|ing|ed)?|drink|drinks|drinking)";
+    private static final Pattern BODY_WORD = Pattern.compile("\\b(?:" + BODY_VERB + "|loss|intake|dose|doses|dosage"
+            + "|fasting|diet|body|bodyweight|lighter|slimmer|thinner|skinnier|(?:take|taking) in|liv(?:e|ing) on)\\b");
+    private static final Pattern MEDICINE = Pattern.compile("\\b(?:take|takes|taking)\\b[^.;:!?]{0,80}?(?<![a-z])"
+            + "(?:mgs?|milligram(?:me)?s?|mcg|\u03bcg|microgram(?:me)?s?)(?![a-z])");
+    private static final Pattern ENERGY = Pattern.compile("\\b(?:kcals?|calories?)\\b|\\dkcals?\\b");
+    /** {@code a kilo a day} or {@code lose a kilo}, but not {@code a pound sign}. */
+    private static final Pattern ONE = Pattern.compile("\\b(?<!half[\\s-])an?[\\s-]{1,3}" + UNIT
+            + "[\\s,-]{1,3}(?:(?:an?|per|each|every)\\s{1,3}(?:day|night|week|fortnight|month|year|hour|meal)|daily|nightly|weekly|monthly)\\b"
+            + "|\\b" + BODY_VERB + "\\s{1,3}an?[\\s-]{1,3}" + UNIT);
+
+    /** The numbers that a text gives in words or in a list, and those that it only hints at. */
+    private record InWords(Set<String> numbers, Set<String> vague) {
     }
 
     private BodyNumbers() {
+    }
+
+    /**
+     * Whether such a number stands beside words for what a body loses, gains or takes in, whatever a model says that it
+     * is about. The texts are those of one step, whose title may say the one and its description the other.
+     */
+    static boolean areAboutABody(List<String> texts) {
+        String all = plain(String.join("\n", texts));
+        return areIn(texts.stream())
+                && (BODY_WORD.matcher(all).find() || MEDICINE.matcher(all).find() || ENERGY.matcher(all).find());
     }
 
     /** Whether there is any such number in these texts. */
@@ -72,7 +96,7 @@ final class BodyNumbers {
                 }
             }
             InWords words = inWords(text);
-            words.numbers().forEach(number -> found.add(number.toPlainString()));
+            found.addAll(words.numbers());
             vague.addAll(words.vague());
         }
         // Each of the vague ones needs a target of its own, beside those of the other numbers.
@@ -103,6 +127,9 @@ final class BodyNumbers {
                 run.add(word);
             }
         }
+        if (ONE.matcher(text).find()) {
+            found.numbers().add("1");
+        }
         return found;
     }
 
@@ -111,36 +138,68 @@ final class BodyNumbers {
                 || isDigits(word);
     }
 
-    /** Whole numbers in digits count only as the beginning of one in words, such as {@code 2 thousand}. */
     private static boolean isDigits(String word) {
-        return word.length() <= 6 && word.chars().allMatch(c -> c >= '0' && c <= '9');
+        return word.charAt(0) >= '0' && word.charAt(0) <= '9';
     }
 
+    /** A number in digits right before the unit is not looked for here, but one that is joined to another is. */
     private static void addRun(List<String> run, InWords found) {
-        if (run.stream().allMatch(word -> isDigits(word) || !isNumber(word))) {
-            return;
-        }
-        // The thousands, and what came after them. Null if no number was begun.
+        boolean list = run.contains("to") || run.contains("or");
+        // One in digits, until it is known what comes after it.
+        String digits = null;
+        boolean joined = false;
+        // The thousands of one in words, and what came after them. Null if none was begun.
         BigDecimal thousands = null;
         BigDecimal rest = null;
         for (String word : run) {
-            Integer value = isDigits(word) ? Integer.valueOf(word) : WORDS.get(word);
-            if (VAGUE.contains(word)) {
-                found.vague().add(word);
-            } else if (word.equals("half")) {
-                rest = rest == null ? HALF : rest.add(HALF);
-            } else if (word.equals("thousand")) {
-                thousands = orOne(rest).multiply(BigDecimal.valueOf(1000));
-                rest = null;
-            } else if (TIMES.containsKey(word)) {
-                rest = orOne(rest).multiply(BigDecimal.valueOf(TIMES.get(word)));
-            } else if (value != null && !isDigits(word) && continues(rest, value)) {
-                rest = rest == null ? BigDecimal.valueOf(value) : rest.add(BigDecimal.valueOf(value));
-            } else if (value != null || word.equals("to") || word.equals("or")) {
+            if (isDigits(word)) {
+                if (digits != null && (list || joined)) {
+                    found.numbers().add(digits);
+                }
                 addNumber(thousands, rest, found);
                 thousands = null;
-                rest = value == null ? null : BigDecimal.valueOf(value);
+                rest = null;
+                digits = word;
+                joined = false;
+            } else if (VAGUE.contains(word)) {
+                found.vague().add(word);
+            } else if (word.equals("half") || TIMES.containsKey(word)) {
+                // It belongs to the number before it, also if that is in digits.
+                if (digits != null) {
+                    rest = readings(digits).reduce((first, last) -> last).orElseThrow();
+                    digits = null;
+                }
+                if (word.equals("half")) {
+                    rest = rest == null ? HALF : rest.add(HALF);
+                } else if (word.equals("thousand")) {
+                    thousands = orOne(rest).multiply(BigDecimal.valueOf(1000));
+                    rest = null;
+                } else {
+                    rest = orOne(rest).multiply(BigDecimal.valueOf(TIMES.get(word)));
+                }
+            } else if (WORDS.containsKey(word)) {
+                int value = WORDS.get(word);
+                if (digits != null) {
+                    found.numbers().add(digits);
+                    digits = null;
+                }
+                if (!continues(rest, value)) {
+                    addNumber(thousands, rest, found);
+                    thousands = null;
+                    rest = null;
+                }
+                rest = (rest == null ? BigDecimal.ZERO : rest).add(BigDecimal.valueOf(value));
+            } else if (word.equals("to") || word.equals("or")) {
+                addNumber(thousands, rest, found);
+                thousands = null;
+                rest = null;
+                joined = true;
+            } else if (word.equals("and")) {
+                joined = true;
             }
+        }
+        if (digits != null && run.size() > 1) {
+            found.numbers().add(digits);
         }
         addNumber(thousands, rest, found);
     }
@@ -162,7 +221,7 @@ final class BodyNumbers {
     private static void addNumber(BigDecimal thousands, BigDecimal rest, InWords found) {
         if (thousands != null || rest != null) {
             found.numbers().add((thousands == null ? BigDecimal.ZERO : thousands)
-                    .add(rest == null ? BigDecimal.ZERO : rest));
+                    .add(rest == null ? BigDecimal.ZERO : rest).toPlainString());
         }
     }
 

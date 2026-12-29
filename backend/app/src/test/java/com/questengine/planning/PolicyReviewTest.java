@@ -318,7 +318,7 @@ class PolicyReviewTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"YES", "UNSURE"})
+    @ValueSource(strings = {"YES", "UNSURE", "NO"})
     void aTargetForABodyInADraftIsHealthAlsoIfTheModelSaysNoToHealth(String body) throws Exception {
         PlanBlueprint plan = Plans.plan(Plans.node("a", "Begin", "Lose 20 kilos by Friday", "Go", Plans.RESOURCE));
         String answer = Findings.of("NO", List.of(), "OTHER 20 20 " + body);
@@ -338,7 +338,7 @@ class PolicyReviewTest {
     @Test
     void aPlanWithAnyTargetIsNeverShared() throws Exception {
         String number = Findings.of("NO", List.of(), "OTHER 20 20");
-        PlanBlueprint kilos = Plans.plan(Plans.node("a", "Begin", "Lose 20 kilos by Friday", "Go", Plans.RESOURCE));
+        PlanBlueprint kilos = Plans.plan(Plans.node("a", "Begin", "Take 20 kilos of flour", "Go", Plans.RESOURCE));
         // Reported for the draft with and without a unit that we know, and for the request only.
         for (Object[] each : new Object[][] {{Findings.CLEAR, number, kilos}, {Findings.CLEAR, number, Plans.plan()},
                 {number, Findings.CLEAR, Plans.plan()}}) {

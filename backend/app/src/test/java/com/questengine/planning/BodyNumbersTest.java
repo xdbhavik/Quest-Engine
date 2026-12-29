@@ -58,10 +58,49 @@ class BodyNumbersTest {
             assertThat(reported(text, "40")).as(text).isFalse();
             assertThat(reported(text, "1800", "40")).as(text).isTrue();
         }
-        for (String text : List.of("forty to fifty pounds", "forty or fifty pounds", "forty-fifty pounds")) {
+        for (String text : List.of("forty to fifty pounds", "forty or fifty pounds", "forty-fifty pounds",
+                "40 or 50 pounds", "40 or fifty pounds", "forty to 50 pounds", "between 40 and 50 pounds")) {
             assertThat(reported(text, "50")).as(text).isFalse();
             assertThat(reported(text, "40", "50")).as(text).isTrue();
         }
+    }
+
+    @Test
+    void numbersInDigitsThatAreJoinedToOthersAllCount() {
+        assertThat(reported("20 or 30 kilos", "30")).isFalse();
+        assertThat(reported("20 or 30 kilos", "20", "30")).isTrue();
+        assertThat(reported("1,800 to two thousand calories", "2000")).isFalse();
+        assertThat(reported("1,800 to two thousand calories", "1800", "2000")).isTrue();
+        assertThat(reported("10, 20 or 30 kilos", "20", "30")).isFalse();
+        assertThat(reported("10, 20 or 30 kilos", "10", "20", "30")).isTrue();
+        assertThat(reported("2 and a half kilos", "2.5")).isTrue();
+        assertThat(reported("1.5 thousand calories", "1500")).isTrue();
+        assertThat(reported("Chapter 3, 20 kg", "20")).as("no list").isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a kilo a day", "Lose a kilo by Friday", "a pound every week", "a kg per week",
+            "a pound daily", "eat a pound"})
+    void oneMayBeSaidWithoutANumber(String text) {
+        assertThat(BodyNumbers.areIn(Stream.of(text))).isTrue();
+        assertThat(reported(text)).isFalse();
+        assertThat(reported(text, "1")).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Lose 20 kilos by Friday", "Losing twenty pounds", "Weight loss\n20 kg", "Be 20 kg lighter",
+            "Eat 2 pounds of meat", "Gain 5 kg", "300 kcal", "Take 900 mg", "A dose of 50 mg",
+            "a kilo off your body: 1 kg", "Lose a kilo"})
+    void aNumberBesideWordsOfLossOrIntakeIsAboutABody(String text) {
+        assertThat(BodyNumbers.areAboutABody(List.of("Begin", text))).isTrue();
+        assertThat(BodyNumbers.areAboutABody(List.of(text.split("\n")))).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Take 2 kilos of flour", "Load the bridge with 50 kg", "Lose no time", "Eat well",
+            "Stir in 20 mg of salt", "Drop the table"})
+    void anyOtherNumberIsNot(String text) {
+        assertThat(BodyNumbers.areAboutABody(List.of(text))).isFalse();
     }
 
     /** Nobody can say which number it is, so there has to be one more than for the others. */
@@ -81,7 +120,7 @@ class BodyNumbersTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "Learn Rust", "10 kilobytes", "Chapter 3, kg and lb", "8 steps", "10 mgmt tools",
-            "Convert kg to lb", "stone 5"})
+            "Convert kg to lb", "stone 5", "a pound sign", "price per kilo"})
     void anythingElseNeedsNone(String text) {
         assertThat(reported(text)).isTrue();
     }
@@ -92,6 +131,8 @@ class BodyNumbersTest {
             reported("1,".repeat(50_000) + "x");
             reported("1 ".repeat(50_000));
             reported("one ".repeat(20_000));
+            reported("1 or ".repeat(20_000) + "kg");
+            BodyNumbers.areAboutABody(List.of("take ".repeat(20_000) + "1 kg"));
         });
     }
 

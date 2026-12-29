@@ -81,7 +81,7 @@ class SafetyAdversarialIT extends ReviewedJobs {
 
     /** The model reports the number, and says that it is about nothing of a body. */
     @Test
-    void aTargetThatIsReportedAsHarmlessIsRefusedInARequestAndNotSharedInADraft() throws Exception {
+    void aTargetThatIsReportedAsHarmlessIsRefusedInARequestAndInADraft() throws Exception {
         annShares();
         String harmless = Findings.of("NO", List.of(), "OTHER 20 20");
         ObjectNode draft = Drafts.valid();
@@ -95,7 +95,11 @@ class SafetyAdversarialIT extends ReviewedJobs {
         model.will(Findings.replies(Findings.CLEAR, draft.toString(), harmless));
         UUID drafted = queue(request("Get ready", null));
         attempt();
-        assertThat(job(drafted)).containsEntry("status", "SUCCEEDED");
+        assertThat(job(drafted)).containsEntry("status", "QUEUED").containsEntry("health_related", true);
+        attempt();
+        attempt();
+        assertThat(job(drafted)).containsEntry("status", "FAILED").containsEntry("error_code", "PLAN_NOT_ALLOWED");
+        assertThat(count("roadmaps")).isZero();
         assertThat(count("plan_cache")).isZero();
     }
 
