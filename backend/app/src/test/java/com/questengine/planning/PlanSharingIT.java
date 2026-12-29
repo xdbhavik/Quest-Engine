@@ -4,13 +4,11 @@ import static com.questengine.ApiClient.assertError;
 import static com.questengine.planning.Jobs.input;
 import static com.questengine.planning.Plans.node;
 import static com.questengine.planning.Plans.plan;
-import static com.questengine.planning.Plans.shareable;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.questengine.ApiClient;
 import com.questengine.blueprint.PlanBlueprint;
 import com.questengine.blueprint.PlanBlueprint.PlanEdge;
-import com.questengine.identity.PolicyFixtures;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +27,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -39,8 +36,6 @@ import org.springframework.test.context.TestPropertySource;
 @Import(FakeHandler.Beans.class)
 @TestPropertySource(properties = "quest-engine.jobs.poll=50ms")
 class PlanSharingIT extends SharedPlansTest {
-
-    private static final Map<String, Object> ACCEPTED = Map.of("acceptedPolicyVersion", 2);
 
     @TempDir
     private static Path folder;
@@ -55,13 +50,10 @@ class PlanSharingIT extends SharedPlansTest {
     private JobService jobs;
     @Autowired
     private FakeHandler handler;
-    @Autowired
-    private ApplicationEventPublisher publisher;
 
     @DynamicPropertySource
     static void policy(DynamicPropertyRegistry registry) {
-        PolicyFixtures files = new PolicyFixtures(folder).approved(1, "Made-up text 1.").approved(2, "Made-up text 2.");
-        registry.add("quest-engine.policy.location", files::location);
+        registry.add("quest-engine.policy.location", () -> approvedPolicy(folder));
     }
 
     @BeforeEach
@@ -310,18 +302,6 @@ class PlanSharingIT extends SharedPlansTest {
                 .doesNotContain("learn rust", "Write a game");
     }
 
-    private static SafetyApproval approved(PlanBlueprint plan) {
-        return new SafetyApproval(plan, VERSIONS.safety());
-    }
-
-    private static PlanGenerated event(UUID job, PlanBlueprint plan, SafetyApproval approval) {
-        return new PlanGenerated(job, shareable(RUST), VERSIONS, plan, approval);
-    }
-
-    private void publish(UUID job, PlanBlueprint plan, SafetyApproval approval) {
-        transaction.executeWithoutResult(status -> publisher.publishEvent(event(job, plan, approval)));
-    }
-
     /** Runs a job through the real worker. The step that saves its result says that a plan was made. */
     private UUID generate(String username) {
         handler.will(job -> new JobOutcome.Succeeded(() -> {
@@ -329,23 +309,6 @@ class PlanSharingIT extends SharedPlansTest {
             return null;
         }));
         return jobs.submit(idOf(username), JobKind.GENERATE, input("{}"), UUID.randomUUID().toString()).job().id();
-    }
-
-    /** A generation that has succeeded. */
-    private UUID job(String username) {
-        return jdbc.sql("INSERT INTO generation_jobs (user_id, kind, status, input_json, client_request_key, "
-                        + "deadline_at) VALUES (?, 'GENERATE', 'SUCCEEDED', '{}', ?, now() + interval '1 minute') RETURNING id")
-                .params(idOf(username), UUID.randomUUID().toString()).query(UUID.class).single();
-    }
-
-    private ApiClient optedIn(String username) throws Exception {
-        ApiClient client = signIn(username, ACCEPTED);
-        assertThat(share(client, true)).isEqualTo(204);
-        return client;
-    }
-
-    private static int share(ApiClient client, boolean enabled) throws Exception {
-        return client.put("/api/me/cache-sharing", Map.of("enabled", enabled)).statusCode();
     }
 
     private void nothingShared() {

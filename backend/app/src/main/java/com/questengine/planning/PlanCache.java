@@ -8,6 +8,7 @@ import com.questengine.shared.config.QuestEngineProperties;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -122,11 +123,39 @@ class PlanCache {
         jdbc.sql("INSERT INTO cache_contributions (entry_id, user_id) VALUES (?, ?)").params(entryId, userId).update();
     }
 
-    /** Expired entries are never served, whether or not this has run. It runs while the cache is switched off too. */
+    /**
+     * Removes every entry of a user, reported and withdrawn ones too, and logs each that was not withdrawn before. The
+     * caller holds the user's row, so none is being added. One that is being served is waited for, and that copy stays.
+     * It works while the cache is switched off too.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void removeContributions(UUID userId, CacheEvents.Reason reason) {
+        // Locked in one order, so that two transactions that lock several never wait for each other.
+        List<UUID> shared = jdbc.sql("""
+                        SELECT p.id, p.state FROM plan_cache p JOIN cache_contributions c ON c.entry_id = p.id
+                        WHERE c.user_id = ? ORDER BY p.id FOR UPDATE OF p
+                        """)
+                .param(userId)
+                .query((row, n) -> "WITHDRAWN".equals(row.getString("state")) ? Optional.<UUID>empty()
+                        : Optional.of(row.getObject("id", UUID.class)))
+                .list().stream()
+                .flatMap(Optional::stream)
+                .toList();
+        shared.forEach(id -> events.record(id, CacheEvents.Kind.WITHDRAWN, reason, null));
+        jdbc.sql("DELETE FROM plan_cache WHERE id IN (SELECT entry_id FROM cache_contributions WHERE user_id = ?)")
+                .param(userId)
+                .update();
+    }
+
+    /**
+     * Expired entries are never served, whether or not this has run. It runs while the cache is switched off too. An
+     * entry that is locked is left for the next run, so this waits for nobody while it holds others.
+     */
     @Scheduled(cron = "${quest-engine.plan-cache.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "plan-cache-cleanup", lockAtLeastFor = "PT1M")
     public void removeExpired() {
-        int removed = jdbc.sql("DELETE FROM plan_cache WHERE expires_at <= now()").update();
+        int removed = jdbc.sql("DELETE FROM plan_cache WHERE id IN "
+                + "(SELECT id FROM plan_cache WHERE expires_at <= now() FOR UPDATE SKIP LOCKED)").update();
         log.info("Removed {} expired plan cache entries", removed);
     }
 

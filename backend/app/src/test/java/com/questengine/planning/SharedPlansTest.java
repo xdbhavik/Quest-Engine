@@ -9,7 +9,9 @@ import com.questengine.PostgresContainer;
 import com.questengine.TestData;
 import com.questengine.blueprint.PlanBlueprint;
 import com.questengine.blueprint.StartingLevel;
+import com.questengine.identity.PolicyFixtures;
 import com.questengine.identity.SystemAccount;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -20,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
@@ -35,6 +38,8 @@ abstract class SharedPlansTest {
 
     static final PlanVersions VERSIONS = new PlanVersions("model-1", "gen-1", "val-1", "safe-1");
     static final PlanRequest RUST = rust("Learn Rust");
+    /** What a new account sends while the made-up policy of {@link #approvedPolicy} is in force. */
+    static final Map<String, Object> ACCEPTED = Map.of("acceptedPolicyVersion", 2);
     private static final String PASSWORD = "correct horse battery";
 
     @LocalServerPort
@@ -45,6 +50,8 @@ abstract class SharedPlansTest {
     TransactionTemplate transaction;
     @Autowired
     PlanCache cache;
+    @Autowired
+    ApplicationEventPublisher publisher;
     @Autowired
     private SystemAccount systemAccount;
 
@@ -87,16 +94,54 @@ abstract class SharedPlansTest {
         return client;
     }
 
+    static SafetyApproval approved(PlanBlueprint plan) {
+        return new SafetyApproval(plan, VERSIONS.safety());
+    }
+
+    static PlanGenerated event(UUID job, PlanBlueprint plan, SafetyApproval approval) {
+        return new PlanGenerated(job, shareable(RUST), VERSIONS, plan, approval);
+    }
+
+    void publish(UUID job, PlanBlueprint plan, SafetyApproval approval) {
+        transaction.executeWithoutResult(status -> publisher.publishEvent(event(job, plan, approval)));
+    }
+
+    /** A generation that has succeeded. */
+    UUID job(String username) {
+        return jdbc.sql("INSERT INTO generation_jobs (user_id, kind, status, input_json, client_request_key, "
+                        + "deadline_at) VALUES (?, 'GENERATE', 'SUCCEEDED', '{}', ?, now() + interval '1 minute') "
+                        + "RETURNING id")
+                .params(idOf(username), UUID.randomUUID().toString()).query(UUID.class).single();
+    }
+
+    ApiClient optedIn(String username) throws Exception {
+        ApiClient client = signIn(username, ACCEPTED);
+        assertThat(share(client, true)).isEqualTo(204);
+        return client;
+    }
+
+    static int share(ApiClient client, boolean enabled) throws Exception {
+        return client.put("/api/me/cache-sharing", Map.of("enabled", enabled)).statusCode();
+    }
+
+    static String approvedPolicy(Path folder) {
+        return new PolicyFixtures(folder).approved(1, "Made-up text 1.").approved(2, "Made-up text 2.").location();
+    }
+
     UUID idOf(String username) {
         return jdbc.sql("SELECT id FROM users WHERE username = ?").param(username).query(UUID.class).single();
     }
 
-    /** Waits until another transaction waits for a lock, held here. */
     void blocked() {
+        blocked(1);
+    }
+
+    /** Waits until this many statements wait for a lock. */
+    void blocked(int statements) {
         try {
-            Await.until("a statement to wait for a lock", () -> jdbc.sql(
+            Await.until(statements + " statements to wait for a lock", () -> jdbc.sql(
                     "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
-                    .query(Integer.class).single() > 0);
+                    .query(Integer.class).single() >= statements);
         } catch (InterruptedException ex) {
             throw new IllegalStateException(ex);
         }

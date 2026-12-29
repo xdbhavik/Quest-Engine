@@ -27,6 +27,15 @@ class CacheEvents {
         this.jdbc = jdbc;
     }
 
+    /** Forgets which copies were a user's, before their account is deleted. The events themselves stay. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void unlink(UUID userId) {
+        jdbc.sql("UPDATE cache_events SET roadmap_id = NULL "
+                + "WHERE roadmap_id IN (SELECT id FROM roadmaps WHERE owner_id = ?)")
+                .param(userId)
+                .update();
+    }
+
     /**
      * Records an event with the versions of the entry, which must still exist.
      *
