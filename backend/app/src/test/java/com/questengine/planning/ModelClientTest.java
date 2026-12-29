@@ -173,7 +173,8 @@ class ModelClientTest {
     /** It blames no key, and counts as if the model had worked. */
     @Test
     void aRefusalOfOpenRouterThatCannotBeReadIsNotTakenForAWrongKey() throws Exception {
-        String known = "{\"error\":{\"code\":403,\"metadata\":{\"error_type\":\"permission_denied\"},\"message\":\"%s\"}}";
+        String known = "{\"error\":{\"code\":403,\"metadata\":{\"error_type\":\"permission_denied\"},"
+                + "\"message\":\"%s\"}}";
         stub.replies(403, known.formatted("m".repeat(1000)));
         assertThat(call(AiProvider.OPENROUTER)).isEqualTo(new NotAnswered(Problem.MODEL_KEY_REFUSED, true, null));
         for (String body : new String[] {known.formatted("m".repeat(9000)), "<html>permission_denied</html>", "",

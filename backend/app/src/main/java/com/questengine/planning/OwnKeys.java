@@ -46,8 +46,8 @@ class OwnKeys {
      * outside a transaction, as the provider can take its time. If the user saves or removes a key for this provider in
      * that time, that stands.
      *
-     * @throws ApiException a 400 {@code AI_KEY_REFUSED}, a 409 {@code AI_KEY_CHANGED}, or a 503 {@code AI_KEY_NOT_CHECKED} or
-     *     {@code OWN_KEYS_UNAVAILABLE}
+     * @throws ApiException a 400 {@code AI_KEY_REFUSED}, a 409 {@code AI_KEY_CHANGED}, or a 503
+     *     {@code AI_KEY_NOT_CHECKED} or {@code OWN_KEYS_UNAVAILABLE}
      */
     Entry save(UUID user, AiProvider provider, ProviderKey key) {
         requireAvailable(provider);

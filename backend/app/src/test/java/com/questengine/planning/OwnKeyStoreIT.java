@@ -169,7 +169,8 @@ class OwnKeyStoreIT {
         assertThat(read(cipher(1, TWO), ann, AiProvider.GROQ)).isEqualTo("of-a-lost-secret");
         assertThat(output.getAll()).contains("1 users' provider keys cannot be decrypted")
                 .contains("Encrypted 2 users' provider keys again").doesNotContain("of-a-lost-secret")
-                .contains("1 users' provider keys still need secret version 1").doesNotContain("No user's provider key");
+                .contains("1 users' provider keys still need secret version 1")
+                .doesNotContain("No user's provider key");
 
         store.remove(ann, AiProvider.GROQ);
         new OwnKeyRotation(during, store).rotate();

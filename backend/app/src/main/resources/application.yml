@@ -181,7 +181,7 @@ quest-engine:
       - ocw.mit.edu
   # Users' own provider keys. A provider belongs in the list only once someone has checked that its terms allow it, as in
   # [anthropic, groq]; with none, or without USER_KEYS_SECRET_V<secret-version> in the environment, the feature is off.
-  # open-jobs and plans-per-day, for each user and provider, are PLACEHOLDERS.
+  # secret-version may only go up. open-jobs and plans-per-day, for each user and provider, are PLACEHOLDERS.
   own-keys:
     providers: []
     secret-version: 1
