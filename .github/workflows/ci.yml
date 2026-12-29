@@ -70,6 +70,8 @@ jobs:
         run: scripts/ci/check-catalog.sh
       - name: Check enrollments through the frontend
         run: scripts/ci/check-enrollments.sh
+      - name: Check job events through the frontend
+        run: scripts/ci/check-jobs.sh
       - uses: actions/setup-node@v7
         with:
           node-version: 26

@@ -1,0 +1,56 @@
+package com.questengine.planning;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * How one attempt at a job ended. An error code is a fixed name such as {@code INVALID_OUTPUT}; its details are stored
+ * with the job, and must hold nothing the user typed. A code or details that could not be stored are replaced rather
+ * than refused, so that they never cost another attempt.
+ */
+public sealed interface JobOutcome {
+
+    /** The longest error code the job table takes. */
+    int MAX_CODE_LENGTH = 64;
+
+    /**
+     * Writes a job's result. It runs inside the transaction that ends the job, and only if the job is still this
+     * worker's, so the result and the status are committed together or not at all. It may run again after a database
+     * failure, so it writes to the database and does nothing else.
+     */
+    interface ResultSave {
+
+        /** The roadmap version it made, or null if it made none. */
+        UUID save();
+    }
+
+    /** The job is done. The save step is null if there is nothing to write. */
+    record Succeeded(ResultSave result) implements JobOutcome {
+    }
+
+    /** This attempt failed and another may work. The job fails with this error if no attempt is left. */
+    record Retry(String errorCode, JsonNode errorDetails) implements JobOutcome {
+        public Retry {
+            errorCode = storableCode(errorCode);
+            errorDetails = storableDetails(errorDetails);
+        }
+    }
+
+    /** Another attempt would not help. */
+    record Failed(String errorCode, JsonNode errorDetails) implements JobOutcome {
+        public Failed {
+            errorCode = storableCode(errorCode);
+            errorDetails = storableDetails(errorDetails);
+        }
+    }
+
+    private static String storableCode(String code) {
+        Objects.requireNonNull(code);
+        return code.length() > MAX_CODE_LENGTH || code.indexOf('\0') >= 0 ? "INVALID_ERROR_CODE" : code;
+    }
+
+    private static JsonNode storableDetails(JsonNode details) {
+        return details != null && NulCharacters.in(details) ? null : details;
+    }
+}

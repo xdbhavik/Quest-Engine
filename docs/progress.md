@@ -8,6 +8,10 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-27): start here
 
+**2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). Wait for the user's "continue" before 2.2.
+Nothing after `d1459b5` is pushed, so CI has not run on it. The Phase 1 standing instruction has ended. **Commit messages carry no Claude
+`Co-Authored-By` or `Claude-Session` lines** (user, 2026-12-28). Text below about stopping at the gate predates this.
+
 **Stopped at the Phase 1 exit gate (package 1.12). Do not start Phase 2.** The final run on a clean tree at HEAD `a07a2fa` is in the 1.12 section at the end of this file. Every check exited 0. The gate is not passed: 1.12.1 and 1.12.5 are blocked on an approved curated template, 1.12.6 render is not proven on a mid-range laptop, and 1.12.7 waits for team capacity. At the gate the rule is to report every item and wait.
 
 **1.11 and 1.12 are built and pushed to `origin/main` (`529facf..5a24076`); CI passed on `5a24076` (run 52111637500, all three jobs).** Staging does not exist. Nothing is deployed.
@@ -678,3 +682,24 @@ Open:
 - Staging: no host and no deploy.
 - Decision 0031 was settled after this run (2026-12-28): see implementation plan 2.2.
 - The 1.12.3 lock experiment was the builder's and was not rerun in this gate.
+
+## 2.1 Job infrastructure
+
+Built 2026-12-28 and 29 from `prompts/2.1-plan.md`. Full `verify` at `ec781c0`: graph-core 87, unit 391, integration 652,
+0 failures, 1 skipped (`MigrationIT`, no previous release). Frontend at `df4da28` (unchanged since): 236 passed,
+typecheck and build clean. `scripts/ci/check-jobs.sh` passed through nginx before `e95647c` and `ec781c0`. `reviewer`
+found no serious defect, in the build or in the fixes; its minor findings are fixed. `e95647c` and `ec781c0` were not
+reviewed again. Nothing is pushed.
+
+| Task | Status | Commits | Evidence |
+| --- | --- | --- | --- |
+| 2.1.1 Job table and settings | Done locally | `f5f8cdf` | `GenerationJobSchemaIT` 6, `QuestEnginePropertiesTest` 15 |
+| 2.1.2 Claim and lease | Done locally | `d882b3b`, `983b7ce` | `JobClaimIT` 13, `JobWorkerIT` 10 |
+| 2.1.3 Recovery, attempts, finish | Done locally | `52a7faf`, `5a9f720`, `c4291cc`, `79581a5`, `b5d04d5`, `e95647c`, `ec781c0` | `JobSweeperIT` 9, `JobRecoveryIT` 11, `DatabaseFailuresTest` 18 |
+| 2.1.4 Client request key | Done locally | `93bacda`, `9c4188a` | `JobSubmitIT` 10 |
+| 2.1.5 Status and events | Done locally | `f1eb546`, `f88079f`, `2ade36c` | `JobApiIT` 3, `JobStreamIT` 8 |
+| 2.1.6 Job ID in logs | Done locally | `40da36c` | `JobLogIT` 2 |
+
+No handler exists until 2.4, so no job runs in the app. Open: no database socket timeout; `save-timeout` is not checked
+against the lease at startup (record 0045). Test containers were limited in `db451a0` (one test process, 4 cached
+contexts).

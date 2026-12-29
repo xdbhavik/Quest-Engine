@@ -10,6 +10,11 @@ spring:
       data-source-properties:
         # PostgreSQL error detail repeats the offending row, which can hold an email address.
         logServerErrorDetail: false
+  task:
+    scheduling:
+      pool:
+        # Two, so that a long scheduled job, such as the XP check, does not hold up the job sweeper.
+        size: 2
   mvc:
     formcontent:
       filter:
@@ -106,6 +111,20 @@ quest-engine:
   request-size:
     default-max: 64KB
     draft-max: 4MB
+  # Planning jobs. The plan gives three attempts and three minutes a job; the other values are PLACEHOLDERS.
+  jobs:
+    max-attempts: 3
+    deadline: 3m
+    lease: 30s
+    renew-every: 10s
+    save-timeout: 10s
+    poll: 1s
+    sweep: 5s
+    workers: 2
+    shutdown-wait: 5s
+    streams-per-user: 5
+    stream-limit: 60s
+    heartbeat: 15s
   # PLACEHOLDERS: neither plan gives values for the settings below.
   daily-budget:
     default-minutes: 60

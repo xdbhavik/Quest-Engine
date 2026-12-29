@@ -1,0 +1,296 @@
+package com.questengine.planning;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.questengine.shared.config.QuestEngineProperties;
+import jakarta.persistence.EntityManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Every statement on the job table. All times are the database's. */
+@Repository
+class JobStore {
+
+    private final JdbcClient jdbc;
+    private final ObjectMapper json;
+    private final EntityManager entities;
+    private final Duration saveTimeout;
+
+    JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, QuestEngineProperties properties) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.entities = entities;
+        this.saveTimeout = properties.jobs().saveTimeout();
+    }
+
+    /** Empty if the user already has a job with this request key. */
+    Optional<Job> insert(UUID userId, JobKind kind, JsonNode input, String requestKey, Duration deadline) {
+        return jdbc.sql("""
+                        INSERT INTO generation_jobs (user_id, kind, input_json, client_request_key, deadline_at)
+                        VALUES (:user, :kind, CAST(:input AS jsonb), :key, now() + make_interval(secs => :seconds))
+                        ON CONFLICT (user_id, client_request_key) DO NOTHING
+                        RETURNING *
+                        """)
+                .param("user", userId)
+                .param("kind", kind.name())
+                .param("input", write(input))
+                .param("key", requestKey)
+                .param("seconds", seconds(deadline))
+                .query(this::job)
+                .optional();
+    }
+
+    /** The user's job with this request key, if it asked for the same thing. Inputs are compared as JSON values. */
+    Optional<Job> findSameRequest(UUID userId, JobKind kind, JsonNode input, String requestKey) {
+        return jdbc.sql("""
+                        SELECT * FROM generation_jobs
+                        WHERE user_id = :user AND client_request_key = :key AND kind = :kind
+                          AND input_json = CAST(:input AS jsonb)
+                        """)
+                .param("user", userId)
+                .param("key", requestKey)
+                .param("kind", kind.name())
+                .param("input", write(input))
+                .query(this::job)
+                .optional();
+    }
+
+    Optional<Job> find(UUID id) {
+        return jdbc.sql("SELECT * FROM generation_jobs WHERE id = ?").param(id).query(this::job).optional();
+    }
+
+    /**
+     * Takes the oldest queued job of these kinds, counts the attempt and gives it to the lease owner. Jobs that another
+     * worker is claiming are skipped rather than waited for.
+     */
+    Optional<Job> claim(Collection<JobKind> kinds, UUID owner, Duration lease, int maxAttempts) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = 'RUNNING', attempts = attempts + 1, lease_owner = :owner,
+                            lease_expires_at = now() + make_interval(secs => :seconds), updated_at = now()
+                        WHERE id = (
+                            SELECT id FROM generation_jobs
+                            WHERE status = 'QUEUED' AND kind IN (:kinds) AND deadline_at > now()
+                              AND attempts < :max
+                            ORDER BY created_at, id
+                            FOR UPDATE SKIP LOCKED
+                            LIMIT 1)
+                        RETURNING *
+                        """)
+                .param("owner", owner)
+                .param("seconds", seconds(lease))
+                .param("kinds", kinds.stream().map(Enum::name).toList())
+                .param("max", maxAttempts)
+                .query(this::job)
+                .optional();
+    }
+
+    /** False if the job is no longer this owner's or its deadline has passed. */
+    boolean renew(UUID id, UUID owner, Duration lease) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET lease_expires_at = now() + make_interval(secs => :seconds), updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .param("seconds", seconds(lease))
+                .update() == 1;
+    }
+
+    /**
+     * Records how an attempt ended. It is the only way to record a result. In one transaction it locks the job, checks
+     * that it is still this owner's and in time, saves the result and sets the status. It writes nothing, returning
+     * false, if the job is no longer this owner's or its deadline has passed, and nothing if the save step throws.
+     * The database ends the transaction, and the connection with it, once it is {@code saveTimeout} old, so a save that
+     * hangs cannot keep the job locked.
+     */
+    @Transactional
+    boolean finish(UUID id, UUID owner, JobOutcome outcome, int maxAttempts) {
+        // The database keeps this limit, so it holds even when the save hangs between statements.
+        jdbc.sql("SELECT set_config('transaction_timeout', :limit, true)")
+                .param("limit", saveTimeout.toMillis() + "ms")
+                .query(String.class)
+                .single();
+        boolean held = jdbc.sql("""
+                        SELECT id FROM generation_jobs
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
+                        FOR UPDATE
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
+        if (!held) {
+            return false;
+        }
+        return switch (outcome) {
+            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), null, null, false,
+                    maxAttempts);
+            case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, failed.errorCode(),
+                    failed.errorDetails(), false, maxAttempts);
+            case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, retry.errorCode(),
+                    retry.errorDetails(), true, maxAttempts);
+        };
+    }
+
+    /**
+     * The job's row is already locked here. So no other code may lock a user or a roadmap and then an existing job: with
+     * a save that locks them after the job, the two would deadlock.
+     */
+    private UUID save(JobOutcome.Succeeded done) {
+        if (done.result() == null) {
+            return null;
+        }
+        UUID version = done.result().save();
+        // Entities it saved must be in the database before the job can refer to them.
+        entities.flush();
+        return version;
+    }
+
+    private boolean end(UUID id, UUID owner, JobStatus status, UUID result, String errorCode, JsonNode errorDetails,
+            boolean retry, int maxAttempts) {
+        // A retry with attempts left goes back to the queue and keeps no error.
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = CASE WHEN :retry AND attempts < :max THEN 'QUEUED' ELSE :status END,
+                            result_version_id = CAST(:result AS uuid),
+                            error_code = CASE WHEN :retry AND attempts < :max THEN NULL
+                                              ELSE CAST(:code AS varchar) END,
+                            error_details = CASE WHEN :retry AND attempts < :max THEN NULL
+                                                 ELSE CAST(:details AS jsonb) END,
+                            lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .param("status", status.name())
+                .param("result", result)
+                .param("code", errorCode)
+                .param("details", errorDetails == null ? null : write(errorDetails))
+                .param("retry", retry)
+                .param("max", maxAttempts)
+                .update() == 1;
+    }
+
+    /** A job the sweeper or a stopping worker moved, and where to. */
+    record Moved(UUID id, JobStatus status) {
+    }
+
+    /** Fails every unfinished job whose deadline has passed. A locked job is left for the next sweep. */
+    List<Moved> timeOut() {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = 'FAILED', error_code = 'TIMED_OUT', lease_owner = NULL, lease_expires_at = NULL,
+                            updated_at = now()
+                        WHERE id IN (
+                            SELECT id FROM generation_jobs
+                            WHERE status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
+                            FOR UPDATE SKIP LOCKED)
+                        RETURNING id, status
+                        """)
+                .query(JobStore::moved)
+                .list();
+    }
+
+    /**
+     * Takes back the jobs whose worker stopped renewing. The attempt counts, so a job that has had them all fails.
+     * Running it twice, also at the same moment, moves each job once. A locked job is left for the
+     * next sweep.
+     */
+    List<Moved> recover(int maxAttempts) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = CASE WHEN attempts < :max THEN 'QUEUED' ELSE 'FAILED' END,
+                            error_code = CASE WHEN attempts < :max THEN NULL ELSE 'LEASE_EXPIRED' END,
+                            lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+                        WHERE id IN (
+                            SELECT id FROM generation_jobs
+                            WHERE status = 'RUNNING' AND lease_expires_at <= now()
+                            FOR UPDATE SKIP LOCKED)
+                        RETURNING id, status
+                        """)
+                .param("max", maxAttempts)
+                .query(JobStore::moved)
+                .list();
+    }
+
+    /** Gives back a job that this owner will not finish. The attempt counts. */
+    Optional<Moved> release(UUID id, UUID owner, int maxAttempts) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = CASE WHEN attempts < :max THEN 'QUEUED' ELSE 'FAILED' END,
+                            error_code = CASE WHEN attempts < :max THEN NULL ELSE 'INTERRUPTED' END,
+                            lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner
+                        RETURNING id, status
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .param("max", maxAttempts)
+                .query(JobStore::moved)
+                .optional();
+    }
+
+    /** Puts back a job that this owner claimed and never began. The attempt is not counted, as no work was done. */
+    Optional<Moved> unclaim(UUID id, UUID owner) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = 'QUEUED', attempts = attempts - 1, lease_owner = NULL, lease_expires_at = NULL,
+                            updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner
+                        RETURNING id, status
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .query(JobStore::moved)
+                .optional();
+    }
+
+    private static Moved moved(ResultSet row, int number) throws SQLException {
+        return new Moved(row.getObject("id", UUID.class), JobStatus.valueOf(row.getString("status")));
+    }
+
+    private static double seconds(Duration duration) {
+        return duration.toMillis() / 1000.0;
+    }
+
+    private String write(JsonNode node) {
+        try {
+            return json.writeValueAsString(node);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException("A job value cannot be written as JSON");
+        }
+    }
+
+    private Job job(ResultSet row, int number) throws SQLException {
+        try {
+            return new Job(
+                    row.getObject("id", UUID.class),
+                    row.getObject("user_id", UUID.class),
+                    JobKind.valueOf(row.getString("kind")),
+                    JobStatus.valueOf(row.getString("status")),
+                    row.getInt("attempts"),
+                    json.readTree(row.getString("input_json")),
+                    row.getObject("result_version_id", UUID.class),
+                    row.getString("error_code"),
+                    row.getObject("lease_owner", UUID.class),
+                    row.getTimestamp("deadline_at").toInstant(),
+                    row.getTimestamp("created_at").toInstant(),
+                    row.getTimestamp("updated_at").toInstant());
+        } catch (JsonProcessingException ex) {
+            // The column is jsonb, so this cannot happen. The message would repeat the input.
+            throw new IllegalStateException("A stored job input cannot be read");
+        }
+    }
+}
