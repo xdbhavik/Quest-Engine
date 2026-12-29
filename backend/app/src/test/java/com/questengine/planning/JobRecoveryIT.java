@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 
@@ -147,6 +148,22 @@ class JobRecoveryIT {
 
         assertThat(row(id)).containsEntry("status", "FAILED").containsEntry("error_code", "INTERRUPTED")
                 .containsEntry("attempts", 3);
+    }
+
+    @Test
+    void aResultThatCannotBeSavedBeforeShutdownIsGivenUpAndTheJobQueuedAgain() throws Exception {
+        CountDownLatch saving = new CountDownLatch(1);
+        handler.will(job -> new JobOutcome.Succeeded(() -> {
+            saving.countDown();
+            throw new TransientDataAccessResourceException("not now");
+        }));
+        UUID id = queue();
+        assertThat(saving.await(10, TimeUnit.SECONDS)).isTrue();
+
+        worker.stop();
+
+        assertThat(row(id)).containsEntry("status", "QUEUED").containsEntry("attempts", 1)
+                .containsEntry("lease_owner", null);
     }
 
     private UUID queue() {

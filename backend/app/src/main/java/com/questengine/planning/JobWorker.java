@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
 class JobWorker implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(JobWorker.class);
+    private static final JobOutcome NOT_SAVED = new JobOutcome.Failed("RESULT_NOT_SAVED", null);
 
     private final JobStore store;
     private final QuestEngineProperties.Jobs settings;
@@ -35,7 +36,8 @@ class JobWorker implements SmartLifecycle {
     private final Set<Run> active = ConcurrentHashMap.newKeySet();
 
     private ScheduledExecutorService poller;
-    // Its own thread, so that work which keeps a worker thread busy cannot stop its lease being renewed.
+    // Its own threads, so that work which keeps a worker thread busy cannot stop its lease being renewed. One for each
+    // job at work, because a renewal waits while its job's result is being saved and must not hold up another's.
     private ScheduledExecutorService renewer;
     private ExecutorService runners;
     private volatile boolean running;
@@ -58,7 +60,8 @@ class JobWorker implements SmartLifecycle {
             return;
         }
         poller = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("job-poll").factory());
-        renewer = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("job-renew").factory());
+        renewer = Executors.newScheduledThreadPool(settings.workers(),
+                Thread.ofPlatform().name("job-renew-", 1).factory());
         runners = Executors.newFixedThreadPool(settings.workers(), Thread.ofPlatform().name("job-", 1).factory());
         poller.scheduleWithFixedDelay(this::poll, 0, settings.poll().toNanos(), TimeUnit.NANOSECONDS);
     }
@@ -124,6 +127,11 @@ class JobWorker implements SmartLifecycle {
         }
     }
 
+    private static Object place(Throwable failure) {
+        StackTraceElement[] trace = failure.getStackTrace();
+        return trace.length > 0 ? trace[0] : "unknown";
+    }
+
     /** One attempt at one job, under one lease. */
     private final class Run implements Runnable {
 
@@ -162,7 +170,7 @@ class JobWorker implements SmartLifecycle {
                 synchronized (this) {
                     working = null;
                 }
-                renewal.cancel(false);
+                // The lease is renewed until the outcome is recorded, which may take several tries.
                 // An interrupt meant for the work must not break the statement that records it.
                 Thread.interrupted();
                 if (cutOff()) {
@@ -212,23 +220,54 @@ class JobWorker implements SmartLifecycle {
             } catch (Exception ex) {
                 // Only the type and the place: a message can repeat the user's input.
                 log.warn("Attempt {} at job {} failed with {} at {}", job.attempts(), job.id(),
-                        ex.getClass().getName(), ex.getStackTrace().length > 0 ? ex.getStackTrace()[0] : "unknown");
+                        ex.getClass().getName(), place(ex));
             }
             return new JobOutcome.Retry("INTERNAL_ERROR", null);
         }
 
+        /**
+         * Records the outcome. A database failure that may pass is tried again, since the work may have cost money. One
+         * that will happen again fails the job with a fixed error rather than have the work done once more.
+         */
         private void record(JobOutcome outcome) {
-            try {
-                if (store.finish(job.id(), owner, outcome, settings.maxAttempts())) {
-                    log.info("Attempt {} at job {} ended: {}", job.attempts(), job.id(),
-                            outcome.getClass().getSimpleName());
-                } else {
-                    log.warn("Job {} is no longer this worker's, so attempt {} was not recorded", job.id(),
-                            job.attempts());
+            JobOutcome next = outcome;
+            // No job has longer than this left, so there is no use in trying after it.
+            long giveUp = System.nanoTime() + settings.deadline().toNanos();
+            while (true) {
+                try {
+                    if (store.finish(job.id(), owner, next, settings.maxAttempts())) {
+                        log.info("Attempt {} at job {} ended: {}", job.attempts(), job.id(),
+                                next.getClass().getSimpleName());
+                    } else {
+                        log.warn("Job {} is no longer this worker's, so attempt {} was not recorded", job.id(),
+                                job.attempts());
+                    }
+                    return;
+                } catch (Throwable ex) {
+                    // Only the type and the place: a message can repeat the user's input.
+                    log.error("Could not record attempt {} at job {}: {} at {}", job.attempts(), job.id(),
+                            ex.getClass().getName(), place(ex));
+                    if (DatabaseFailures.isTransient(ex)) {
+                        if (System.nanoTime() >= giveUp || !pause()) {
+                            return;
+                        }
+                    } else if (next != NOT_SAVED) {
+                        next = NOT_SAVED;
+                    } else {
+                        // Not even the error can be written. The lease runs out and the job is recovered.
+                        return;
+                    }
                 }
-            } catch (RuntimeException ex) {
-                // The lease runs out and the job is recovered.
-                log.error("Could not record attempt {} at job {}", job.attempts(), job.id(), ex);
+            }
+        }
+
+        /** False if this instance is stopping and will not wait. */
+        private boolean pause() {
+            try {
+                Thread.sleep(settings.poll());
+                return true;
+            } catch (InterruptedException ex) {
+                return false;
             }
         }
 

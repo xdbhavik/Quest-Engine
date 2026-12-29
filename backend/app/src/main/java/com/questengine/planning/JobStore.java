@@ -21,13 +21,12 @@ class JobStore {
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
-
     private final EntityManager entities;
 
     JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities) {
-        this.entities = entities;
         this.jdbc = jdbc;
         this.json = json;
+        this.entities = entities;
     }
 
     /** Empty if the user already has a job with this request key. */
