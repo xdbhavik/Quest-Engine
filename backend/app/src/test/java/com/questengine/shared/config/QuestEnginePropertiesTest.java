@@ -35,6 +35,10 @@ class QuestEnginePropertiesTest {
             assertThat(properties.rateLimits().auth().perIp().window()).isEqualTo(Duration.ofMinutes(1));
             assertThat(properties.rateLimits().authPerEmail().requests())
                     .isGreaterThan(properties.rateLimits().auth().perUser().requests());
+            assertThat(properties.rateLimits().generation().perIp())
+                    .isEqualTo(new QuestEngineProperties.Limit(20, Duration.ofHours(1)));
+            assertThat(properties.rateLimits().generation().perUser())
+                    .isEqualTo(new QuestEngineProperties.Limit(5, Duration.ofHours(1)));
             assertThat(properties.rateLimits().cacheReport().perUser())
                     .isEqualTo(new QuestEngineProperties.Limit(10, Duration.ofHours(1)));
         });

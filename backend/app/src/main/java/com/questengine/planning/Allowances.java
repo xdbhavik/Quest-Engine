@@ -25,6 +25,10 @@ class Allowances {
 
     private final JdbcClient jdbc;
 
+    /** What is reserved and used this month, and when the next month begins. */
+    record Balance(int reserved, int used, Instant resetsAt) {
+    }
+
     Allowances(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
@@ -92,6 +96,22 @@ class Allowances {
                 .param("succeeded", jobs.stream().filter(job -> job.status() == JobStatus.SUCCEEDED).count())
                 .param("id", allowance)
                 .update());
+    }
+
+    /** Reads only: a user who has asked for nothing this month has no row, and none is made. */
+    Balance balance(UUID userId, String model) {
+        return jdbc.sql("""
+                        SELECT coalesce(a.reserved, 0) AS reserved, coalesce(a.used, 0) AS used,
+                               (month.start + interval '1 month') AT TIME ZONE 'UTC' AS resets_at
+                        FROM (SELECT date_trunc('month', now() AT TIME ZONE 'UTC') AS start) month
+                        LEFT JOIN ai_allowances a
+                            ON a.user_id = :user AND a.model = :model AND a.period_start = month.start
+                        """)
+                .param("user", userId)
+                .param("model", model)
+                .query((row, number) -> new Balance(row.getInt("reserved"), row.getInt("used"),
+                        row.getTimestamp("resets_at").toInstant()))
+                .single();
     }
 
     private Instant resetsAt(UUID allowance) {
