@@ -7,6 +7,7 @@ import com.questengine.planning.AiModels.TokenCaps;
 import com.questengine.planning.GeneratorPrompt.Prompt;
 import com.questengine.planning.ModelAnswer.Answered;
 import com.questengine.planning.ModelAnswer.NotAnswered;
+import com.questengine.planning.ModelAnswer.Problem;
 import com.questengine.planning.ModelClient.ModelCall;
 import com.questengine.planning.SupportedModels.SupportedModel;
 import java.util.UUID;
@@ -67,7 +68,7 @@ class GenerateHandler implements JobHandler {
     }
 
     /** What to ask, or if nothing is to be asked, why the job fails. Exactly one of {@code call} and {@code failed}. */
-    private record Prepared(PlanRequest request, ModelCall call, ProviderKey key, JobOutcome.Failed failed) {
+    private record Prepared(PlanRequest request, ModelCall call, JobKeys.Usable payer, JobOutcome.Failed failed) {
 
         static Prepared failed(String code, JsonNode details) {
             return new Prepared(null, null, null, new JobOutcome.Failed(code, details));
@@ -88,12 +89,12 @@ class GenerateHandler implements JobHandler {
             usage.report(job, 0, 0);
             return prepared.failed();
         }
-        ModelAnswer answer = client.call(prepared.call(), prepared.key());
-        return switch (answer) {
+        ModelAnswer answer = client.call(prepared.call(), prepared.payer().key());
+        JobOutcome outcome = switch (answer) {
             // It may have cost something all the same, so the attempt stays at the most it may cost.
             case NotAnswered none when none.problem().mayPass() ->
                     new JobOutcome.Retry(none.problem().name(), null);
-            case NotAnswered none -> new JobOutcome.Failed(none.problem().name(), null);
+            case NotAnswered none -> new JobOutcome.Failed(code(job, none.problem()), null);
             case Answered answered -> {
                 // First of all, since the tokens are paid for whatever the answer is worth.
                 if (answered.tokens() != null) {
@@ -101,6 +102,20 @@ class GenerateHandler implements JobHandler {
                 }
                 yield judge(job, prepared.request(), answered);
             }
+        };
+        keys.note(prepared.payer(), answer);
+        return outcome;
+    }
+
+    /** The user can put right what is wrong with a key of their own, so that has names of its own. */
+    private static String code(Job job, Problem problem) {
+        if (job.keySource() == KeySource.OURS) {
+            return problem.name();
+        }
+        return switch (problem) {
+            case MODEL_KEY_REFUSED -> "OWN_KEY_REFUSED";
+            case MODEL_NO_CREDIT -> "OWN_KEY_NO_CREDIT";
+            default -> problem.name();
         };
     }
 
@@ -128,7 +143,7 @@ class GenerateHandler implements JobHandler {
             case JobKeys.Missing missing -> Prepared.failed(missing.code(), null);
             case JobKeys.Usable usable -> CallTime.within(store.timeLeft(job.id()))
                     .map(limit -> new Prepared(request, new ModelCall(job.model(), prompt.system(), prompt.user(),
-                            prompt.schema(), caps.output(), limit), usable.key(), null))
+                            prompt.schema(), caps.output(), limit), usable, null))
                     .orElseGet(() -> Prepared.failed("TIMED_OUT", null));
         };
     }
@@ -151,6 +166,10 @@ class GenerateHandler implements JobHandler {
     private UUID save(Job job, PlanRequest request, PlanChecks.Passed passed) {
         learners.lock(job.userId());
         UUID version = plans.saveGenerated(job.userId(), request.topic(), passed.plan()).versionId();
+        if (job.keySource() == KeySource.OWN) {
+            // The user paid for it, with a provider account whose handling of data we do not know. It stays theirs.
+            return version;
+        }
         // Only then did the model see nothing but what others would look the plan up by.
         ShareableRequest.screen(request).shareable().ifPresent(shareable -> events.publishEvent(
                 new PlanGenerated(job.id(), shareable, versions(job.model()), passed.plan(), passed.approval())));

@@ -78,8 +78,9 @@ public class JobService {
      * so that their requests take turns.
      *
      * @param model a name from {@link ModelChoices}. With our key it may be null, for the one in use
-     * @throws ApiException what the other method throws, a 400 {@code MODEL_NOT_SUPPORTED}, or a 409
-     *     {@code OWN_KEY_MISSING} if the user has saved no key for the model's provider
+     * @throws ApiException what the other method throws, a 400 {@code MODEL_NOT_SUPPORTED}, a 409
+     *     {@code OWN_KEY_MISSING} if the user has saved no key for the model's provider or {@code OWN_KEY_BUSY} if
+     *     another job of theirs is not finished, or a 429 {@code OWN_KEY_DAY_LIMIT}
      */
     @Transactional
     public Submission submit(UUID userId, JobKind kind, JsonNode input, String requestKey, KeySource keySource,
@@ -91,7 +92,10 @@ public class JobService {
         requireValid(userId, kind, input, requestKey);
         learners.lock(userId);
         return create(userId, kind, input, requestKey, KeySource.OWN, chosen, null,
-                job -> ownKeys.requireSaved(userId, chosen));
+                job -> {
+                    ownKeys.requireSaved(userId, chosen);
+                    ownKeys.requireWithinLimits(userId, chosen);
+                });
     }
 
     /** @param conditions what a new job must meet. If it throws, the job is rolled back; a repeat is not asked again */

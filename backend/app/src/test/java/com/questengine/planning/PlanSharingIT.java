@@ -89,6 +89,17 @@ class PlanSharingIT extends SharedPlansTest {
     }
 
     @Test
+    void aPlanThatTheUsersOwnKeyPaidForIsNotSharedEvenIfItIsAnnounced() throws Exception {
+        optedIn("ann");
+        UUID job = job("ann");
+        jdbc.sql("UPDATE generation_jobs SET key_source = 'OWN', allowance_id = NULL").update();
+
+        publish(job, plan(), approved(plan()));
+
+        nothingShared();
+    }
+
+    @Test
     void nothingIsSharedWithoutAnOptIn() throws Exception {
         signIn("ann", ACCEPTED);
 

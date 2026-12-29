@@ -85,6 +85,18 @@ class OwnKeyStore {
                 .single();
     }
 
+    /** Only the key that was used: one that has replaced it meanwhile says nothing about this. */
+    void mark(Stored used, Status status) {
+        jdbc.sql("""
+                        UPDATE user_api_keys SET status = :status, updated_at = now()
+                        WHERE id = :id AND nonce = :nonce AND status <> :status
+                        """)
+                .param("status", status.name())
+                .param("id", used.id())
+                .param("nonce", used.sealed().nonce())
+                .update();
+    }
+
     void remove(UUID owner, AiProvider provider) {
         jdbc.sql("DELETE FROM user_api_keys WHERE user_id = ? AND provider = ?")
                 .params(owner, provider.name())

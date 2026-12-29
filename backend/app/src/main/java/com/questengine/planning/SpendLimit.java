@@ -12,7 +12,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The most that all users' jobs together may cost in one UTC day (project plan, section 15). */
+/**
+ * The most that all users' jobs together may cost us in one UTC day (project plan, section 15). Jobs that users' own keys
+ * pay for do not count.
+ */
 @Component
 class SpendLimit {
 
@@ -49,9 +52,10 @@ class SpendLimit {
         // moves money from one to the other.
         BigDecimal committed = jdbc.sql("""
                         SELECT (SELECT coalesce(sum(cost), 0) FROM ai_usage
-                                WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+                                WHERE key_source = 'OURS' AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
                              + (SELECT coalesce(sum(attempt_cost_max * greatest(:max - attempts, 0)), 0)
-                                FROM generation_jobs WHERE status IN ('QUEUED', 'RUNNING'))
+                                FROM generation_jobs
+                                WHERE key_source = 'OURS' AND status IN ('QUEUED', 'RUNNING'))
                         """)
                 .param("max", maxAttempts)
                 .query(BigDecimal.class)

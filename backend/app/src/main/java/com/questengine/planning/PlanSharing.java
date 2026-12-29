@@ -66,7 +66,8 @@ class PlanSharing {
         transaction.executeWithoutResult(status -> {
             // Read without a lock: a job that succeeded no longer changes.
             Job job = jobs.find(event.jobId()).orElse(null);
-            if (job == null || job.kind() != JobKind.GENERATE || job.status() != JobStatus.SUCCEEDED) {
+            if (job == null || job.kind() != JobKind.GENERATE || job.status() != JobStatus.SUCCEEDED
+                    || job.keySource() != KeySource.OURS) {
                 return;
             }
             if (consent.since(job.userId()).filter(since -> since.isBefore(job.createdAt())).isPresent()) {
