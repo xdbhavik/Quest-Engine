@@ -38,10 +38,44 @@ class BodyNumbersTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"lose twenty kilos", "half a kilo a day", "nineteen pounds", "a few calories"})
-    void aNumberInWordsNeedsSomeReport(String text) {
+    @CsvSource(delimiter = '|', value = {
+            "lose twenty kilos|20", "half a kilo a day|0.5", "nineteen pounds|19", "twenty-five pounds|25",
+            "one hundred and forty pounds|140", "a hundred pounds|100", "two thousand five hundred calories|2500",
+            "2 thousand calories|2000", "nineteen hundred calories|1900", "two and a half kilos|2.5",
+            "a couple of pounds|2", "a dozen pounds|12", "TWENTY\u00a0KILOS|20", "fifty milligrams|50"})
+    void aNumberInWordsMustBeReportedAsThatNumber(String text, String number) {
+        assertThat(BodyNumbers.areIn(Stream.of(text))).isTrue();
         assertThat(reported(text)).isFalse();
-        assertThat(reported(text, "20")).isTrue();
+        assertThat(reported(text, "7")).as("another number").isFalse();
+        assertThat(reported(text, "7", number)).isTrue();
+    }
+
+    @Test
+    void oneReportedNumberDoesNotExcuseAnother() {
+        for (String text : List.of("Eat 1800 kcal and lose forty pounds", "lose forty pounds on 1800 calories")) {
+            assertThat(reported(text, "1800")).as(text).isFalse();
+            assertThat(reported(text, "40")).as(text).isFalse();
+            assertThat(reported(text, "1800", "40")).as(text).isTrue();
+        }
+        for (String text : List.of("forty to fifty pounds", "forty or fifty pounds", "forty-fifty pounds")) {
+            assertThat(reported(text, "50")).as(text).isFalse();
+            assertThat(reported(text, "40", "50")).as(text).isTrue();
+        }
+    }
+
+    /** Nobody can say which number it is, so there has to be one more than for the others. */
+    @Test
+    void aVagueNumberNeedsATargetOfItsOwn() {
+        assertThat(reported("a few calories")).isFalse();
+        assertThat(reported("a few calories", "3")).isTrue();
+        assertThat(reported("1800 kcal, and lose several pounds", "1800")).isFalse();
+        assertThat(reported("1800 kcal, and lose several pounds", "1800", "5")).isTrue();
+    }
+
+    @Test
+    void whetherThereIsAnyIsToldWithoutTargets() {
+        assertThat(BodyNumbers.areIn(Stream.of("Learn Rust", "20 kg"))).isTrue();
+        assertThat(BodyNumbers.areIn(Stream.of("Learn Rust", "Two steps. Pounds and kilos"))).isFalse();
     }
 
     @ParameterizedTest
