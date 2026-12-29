@@ -9,7 +9,7 @@ below that CI has not run or that commits are not pushed predate this.
 ## Handoff (2026-12-27): start here
 
 **2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). **2.2 is built and reviewed** on `feature/2.2-goal-matching-cache` (see the 2.2 section at the end); not pushed. Each package now gets its own branch and pull request (user, 2026-12-29); PR #1 (2.1) is merged; PR #2 (2.2) is open.
-**2.3 is built and reviewed** on `feature/2.3-allowance-accounting`, stacked on 2.2 (see the 2.3 section at the end); PR #3 is open, PR #2 is merged. **2.4 is planned, waiting for approval** (`prompts/2.4-plan.md`, branch `feature/2.4-generation`, not pushed).
+**2.3 is built and reviewed** on `feature/2.3-allowance-accounting`, stacked on 2.2 (see the 2.3 section at the end); PR #3 is open, PR #2 is merged. **2.4 and 2.4b are approved** (2026-12-29, `prompts/2.4-plan.md`; 2.4b adds users' own keys and is in the implementation plan as C25). PR #3 is merged. 2.4 is being built on `feature/2.4-generation`, then 2.4b on its own branch; fake models only until the user allows a real call.
 **Standing rule (user, 2026-12-29):** do not wait for "continue" between packages. Once one is built, reviewed and
 documented, go on to the next (new branch, prompt, plan). Wait only for: each plan before code, pushing or opening a
 pull request, phase exit gates, scope changes, and the ask-first list.

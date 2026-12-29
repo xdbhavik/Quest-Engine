@@ -46,7 +46,7 @@ The v1 non-goals stay out of every phase: real-time collaboration on one roadmap
 
 ## Decisions where the project plan is open
 
-The project plan is silent or inconsistent on 24 points. Each is settled below, and every phase follows these decisions. They fill gaps only and do not edit the project plan.
+The project plan is silent or inconsistent on 25 points. Each is settled below, and every phase follows these decisions. They fill gaps only and do not edit the project plan.
 
 | ID | Gap or conflict | Decision | Needed for |
 | --- | --- | --- | --- |
@@ -74,6 +74,7 @@ The project plan is silent or inconsistent on 24 points. Each is settled below, 
 | C22 | One-click unsubscribe and category mutes have no endpoint or column (§9.3, §9.4) | Add an unsubscribe endpoint and `muted_types` on preferences | Phases 2, 3 |
 | C23 | Phase 4 features lack endpoints or columns: share-token rotation, moderation, data export, account deletion, profile sections, badge token | Add them as listed under API and data model by phase | Phase 4 |
 | C24 | Password reset and email verification are not mentioned | Treat reset as required before public launch and verification as required before the email channel | Phases 3, 4 |
+| C25 | Users cannot bring their own provider key, and every new job reserves allowance (§4.1, §7) | Support our keys and the user's own. Own-key jobs use no allowance or spend limit of ours, and never fall back to our key | Phase 2 |
 
 The risk table lists a Canvas fallback (§15), while §3 defers Canvas unless the 200-node limit changes. This plan follows §3: SVG plus list mode, with no Canvas work.
 
@@ -306,6 +307,16 @@ shared cache; design record 0031 overrides the project plan on this.
 - [ ] **2.4.7** Apply the URL allowlist to generated resources. The server never fetches them, so label them as unverified in the preview.
 - [ ] **2.4.8** Build contract tests from recorded outputs: valid, malformed, truncated, cyclic, oversized and adversarial (§13).
 
+### 2.4b Users' own provider keys
+
+Added at the user's request; a design record overrides §4.1 and §7 on allowance.
+
+- [ ] **2.4b.1** Store one key per user and provider, encrypted and bound to its owner, with a versioned secret kept outside the database. Test: a row copied to another user cannot be decrypted, and rotation loses no key.
+- [ ] **2.4b.2** Let a user add, replace and remove a key. Check it with the provider at a fixed address first, and never return it. Test: checks are rate limited, and a refused key is not saved.
+- [ ] **2.4b.3** Let a request choose our key or the user's own, with a supported model. Read the key by the job's owner at each provider call, and share no client between calls. Test: a job never uses another user's key or falls back to ours.
+- [ ] **2.4b.4** Keep own-key jobs out of our allowance and spend limit, but limit them per user and per key and record their usage. Do not share their plans. Test: simultaneous requests cannot pass the limits.
+- [ ] **2.4b.5** Prove isolation with many users' jobs at once, and that no key appears in logs, errors, metrics, job data or responses.
+
 ### 2.5 Safety review
 
 - [ ] **2.5.1** Write a versioned safety policy that defines health-adjacent goals, blocked content and bounded targets (§10).
@@ -367,6 +378,7 @@ shared cache; design record 0031 overrides the project plan on this.
 - [ ] **2.11.4** Show remaining allowance, and always offer the free manual path beside it.
 - [ ] **2.11.5** Add streak, freezes, Rest Mode controls and the notification bell. Use supportive wording for missed days (§15).
 - [ ] **2.11.6** Add the shared-cache screens: offer a matching ready-made roadmap, show the exact topic before anything is shared, opt in and out, report a cached plan, and accept a changed policy (2.2).
+- [ ] **2.11.7** Add the key screen (add, replace, remove, status, data notice) and the choice of key and model on the goal form. Never keep a key in the browser after saving.
 
 ### 2.12 Observability
 
@@ -529,6 +541,7 @@ Phase 4 opens the platform to the public, so permissions, moderation, privacy an
 - [ ] **4.7.5** Verify deletion in every store, including the shared cache, and define how a restored backup reapplies past deletions.
 - [ ] **4.7.6** Confirm the model provider’s retention and training terms for goal text.
 - [ ] **4.7.7** Have legal counsel confirm consent, retention, export and deletion duties for the chosen markets.
+- [ ] **4.7.8** Leave provider keys out of the export, delete them with the account, and delete them again after a backup restore.
 
 ### 4.8 Security hardening
 
@@ -585,8 +598,9 @@ Each table is created in the phase that first uses it. The last column lists onl
 | `placement_credits` | 1 | New: enrollment, node key, basis |
 | `xp_ledger` | 1 | Unique award key (C8) |
 | `daily_activity_log` | 1 | Qualifying-activity flag |
-| `generation_jobs` | 2 | Client request key, lease, deadline, preview expiry |
-| `ai_usage` | 2 | Model, attempt, cost, outcome (C17) |
+| `generation_jobs` | 2 | Client request key, lease, deadline, preview expiry, key source (C25) |
+| `ai_usage` | 2 | Model, attempt, cost, outcome (C17), key source (C25) |
+| `user_api_keys` | 2 | New (C25): encrypted key per user and provider, secret version, status |
 | `ai_allowances` | 2 | New: per user and model, with reservations |
 | `plan_cache` | 2 | New: shared key parts, policy versions, blueprint, expiry, state; no user link |
 | `cache_contributions` | 2 | New: private link from user to entry, for withdrawal |
@@ -640,6 +654,8 @@ All paths sit under `/api`. The first table is the project plan’s contract (§
 | `GET /u/{username}` | 4 | 4.4 |
 | `POST /me/policy-acceptances` | 2 | 2.2.8 |
 | `PUT /me/cache-sharing` | 2 | Opt in or out (2.2.6, 2.2.9) |
+| `GET /me/ai-keys`, `PUT`, `DELETE /me/ai-keys/{provider}` | 2 | Manage own keys (C25) |
+| `GET /ai-models` | 2 | Supported models for each key source (C25) |
 | `POST /roadmaps/{id}/cache-report` | 2 | 2.2.11 |
 | `POST /reports` | 4 | 4.5 |
 | `GET /roadmaps/{id}/export` | 4 | 4.6 |
