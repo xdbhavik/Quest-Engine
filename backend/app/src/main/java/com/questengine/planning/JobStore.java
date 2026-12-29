@@ -169,14 +169,16 @@ class JobStore {
                 .update());
     }
 
-    /** Writes down for good that the job is about health. It does nothing if the job is no longer this owner's. */
-    void noteHealth(UUID id, UUID owner) {
+    /**
+     * Writes down for good that the job is about health, unless it is over. Whoever finds it may have lost the job
+     * meanwhile, and then it holds for the attempts of others too.
+     */
+    void noteHealth(UUID id) {
         jdbc.sql("""
                         UPDATE generation_jobs SET health_related = true, updated_at = now()
-                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner
+                        WHERE id = :id AND status IN ('QUEUED', 'RUNNING')
                         """)
                 .param("id", id)
-                .param("owner", owner)
                 .update();
     }
 
@@ -207,18 +209,23 @@ class JobStore {
                 .param("limit", saveTimeout.toMillis() + "ms")
                 .query(String.class)
                 .single();
-        boolean held = jdbc.sql("""
-                        SELECT id FROM generation_jobs
+        Optional<Boolean> health = jdbc.sql("""
+                        SELECT health_related FROM generation_jobs
                         WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
                         FOR UPDATE
                         """)
                 .param("id", id)
                 .param("owner", owner)
-                .query(UUID.class)
-                .optional()
-                .isPresent();
-        if (!held) {
+                .query(Boolean.class)
+                .optional();
+        if (health.isEmpty()) {
             return false;
+        }
+        if (health.get() && outcome instanceof JobOutcome.Succeeded done && done.reviewed() != null
+                && done.reviewed().healthNotice() == null) {
+            // An attempt that had lost the job found it after this one began, so this plan lacks the disclaimer.
+            return end(id, owner, JobStatus.FAILED, null, null, "SAFETY_CHECK_FAILED", null, Duration.ZERO,
+                    maxAttempts);
         }
         return switch (outcome) {
             case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), done.reviewed(), null,

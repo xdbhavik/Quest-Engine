@@ -117,7 +117,7 @@ class GenerateHandler implements JobHandler {
         @Override
         public void make() {
             if (!made) {
-                store.noteHealth(job.id(), job.leaseOwner());
+                store.noteHealth(job.id());
                 made = true;
             }
         }

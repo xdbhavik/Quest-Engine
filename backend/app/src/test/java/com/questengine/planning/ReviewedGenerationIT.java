@@ -7,6 +7,7 @@ import com.questengine.planning.ModelAnswer.Finish;
 import com.questengine.planning.ModelAnswer.NotAnswered;
 import com.questengine.planning.ModelAnswer.Problem;
 import com.questengine.planning.ModelAnswer.Tokens;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -121,6 +122,48 @@ class ReviewedGenerationIT extends ReviewedJobs {
             assertThat(count("nodes")).isEqualTo(11);
             assertThat(count("plan_cache")).isZero();
         }
+    }
+
+    /** The first worker finds it too late to end the job itself, and the second has begun without knowing. */
+    @Test
+    void healthThatIsFoundAfterTheLeaseIsLostStillHolds() throws Exception {
+        UUID id = queue(RUST);
+        String valid = Drafts.valid().toString();
+        List<Job> second = new ArrayList<>();
+        model.will(call -> {
+            if (second.isEmpty()) {
+                jdbc.sql("UPDATE generation_jobs SET lease_expires_at = now() - interval '1 second'").update();
+                store.recover(3);
+                second.add(claim());
+            }
+            return Findings.replies(Findings.of("UNSURE", List.of()), valid, Findings.CLEAR).to(call);
+        });
+        Job lost = claim();
+        assertThat(store.finish(id, lost.leaseOwner(), handler.handle(lost), 3)).isFalse();
+        assertThat(job(id)).containsEntry("status", "RUNNING").containsEntry("health_related", true);
+
+        Job unaware = second.getFirst();
+        assertThat(unaware.healthRelated()).isFalse();
+        model.will(Findings.replies(Findings.CLEAR, valid, Findings.CLEAR));
+        assertThat(store.finish(id, unaware.leaseOwner(), handler.handle(unaware), 3)).isTrue();
+        assertThat(job(id)).containsEntry("status", "QUEUED");
+        assertThat(count("roadmaps")).isZero();
+
+        attempt();
+        assertThat(job(id)).containsEntry("status", "SUCCEEDED")
+                .containsEntry("health_notice", SafetyFixtures.PROFESSIONAL);
+        assertThat(count("nodes")).isEqualTo(11);
+    }
+
+    @Test
+    void aJobThatIsOverIsNotMarked() throws Exception {
+        model.will(Findings.replies(Findings.CLEAR, Drafts.valid().toString(), Findings.CLEAR));
+        UUID id = queue(RUST);
+        attempt();
+
+        store.noteHealth(id);
+
+        assertThat(job(id)).containsEntry("status", "SUCCEEDED").containsEntry("health_related", false);
     }
 
     @Test

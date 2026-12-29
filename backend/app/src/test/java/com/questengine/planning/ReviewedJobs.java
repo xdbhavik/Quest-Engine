@@ -142,8 +142,12 @@ abstract class ReviewedJobs {
     /** What the worker does with the oldest job. */
     void attempt() throws Exception {
         jdbc.sql("UPDATE generation_jobs SET not_before = NULL").update();
-        Job job = store.claim(Set.of(JobKind.GENERATE), UUID.randomUUID(), Duration.ofMinutes(1), 3).orElseThrow();
+        Job job = claim();
         assertThat(store.finish(job.id(), job.leaseOwner(), handler.handle(job), 3)).isTrue();
+    }
+
+    Job claim() {
+        return store.claim(Set.of(JobKind.GENERATE), UUID.randomUUID(), Duration.ofMinutes(1), 3).orElseThrow();
     }
 
     /** Which calls were made, in order. */
