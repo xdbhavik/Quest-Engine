@@ -90,6 +90,14 @@ class PlanChecksTest {
     }
 
     @Test
+    void jsonThatBreaksOffInsideIsNotTakenForAWrongType() {
+        for (String broken : List.of("{\"nodes\":[{\"key\":\"a\",,}],\"edges\":[]}", "{\"nodes\":[{\"key\":\"a\"")) {
+            assertThat(rejected(Stage.SCHEMA, check(broken)).get("problems"))
+                    .isEqualTo(list("{code:'NOT_JSON',at:['nodes[0]']}"));
+        }
+    }
+
+    @Test
     void missingPartsOfANodeAreNamed() {
         ObjectNode draft = Drafts.valid();
         Drafts.node(draft, 2).remove(List.of("key", "checklist"));

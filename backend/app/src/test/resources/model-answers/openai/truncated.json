@@ -1,0 +1,27 @@
+{
+  "id": "chatcmpl-example",
+  "object": "chat.completion",
+  "created": 1767000000,
+  "model": "example",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n \"nodes\": [\n  {\n   \"key\": \"setup\",\n   \"title\": \"Install Rust and write a first program\",\n   \"description\": \"Get started\",\n   \"tier\": 1,\n   \"estimatedMinutes\": 60,\n   \"requiredGoal\": false,\n   \"checklist\": [\n    {\n     \"label\": \"Read about it\",\n     \"estimatedMinutes\": 20\n    },\n    {\n     \"label\": \"Write an example of your own\",\n     \"estimatedMinutes\": 20\n    }\n   ],\n   \"resources\": [\n    {\n     \"kind\": \"DOC\",\n     \"url\": \"https://en.wikipedia.org/wiki/Rust_(programming_language)\",\n     \"title\": \"Rust\",\n     \"cost\": \"FREE\",\n     \"language\": \"en\",\n     \"level\": \"BEGINNER\"\n    }\n   ]\n  },\n  {\n   \"key\": \"basics\",\n   \"title\": \"Variables, functions and control flow\",\n   \"description\": \"Learn the parts every program is made of.\",\n   \"tier\": 1,\n   \"estimatedMinutes\": 180,\n   \"requiredGoal\": false,\n   \"checklist\": [\n    {\n     \"label\": \"Read about it\",\n     \"estimatedMinutes\": 60\n    },\n    {\n     \"label\": \"Write an example of your own\",\n     \"estimatedMinutes\": 60\n    }\n   ],\n   \"resources\": []\n  },\n  {\n   \"key\": \"ownership\",\n   \"title\": \"Ownership and borrowing\",\n   \"description\": \"Learn who owns a value and how others may use it.\",\n   \"tier\": 2,\n   \"estimatedMinutes\": 240,\n   \"requiredGoal\": false,\n   \"checklist\": [\n    {\n     \"label\": \"Read about it\",\n     \"estimatedMinutes\": 80\n    },\n    {\n     \"label\": \"Write an example of your own\",\n     \"estimatedMinutes\": 80\n    }\n   ],\n   \"resources\": []\n  },\n  {\n   \"key\": \"structs\",\n   \"title\": \"Structs, enums and matching\",\n   \"description\": \"Describe your own kinds of data.\",\n   \"tier\": 2,\n   \"estimatedMinutes\": 180,\n   \"requiredGoal\": false,\n   \"checklist\": [\n    {\n     \"label\": \"Read about it\",\n     \"estimatedMinutes\": 60\n    },\n    {\n     \"label\": \"Write an example of your own\",\n     \"estimatedMinutes\": 60\n    }\n   ],\n   \"resources\": []\n  },\n  {\n   \"key\": \"errors\",\n   \"title\": \"Handling errors\",\n   \"description\": \"Return errors instead of stopping the program.\",\n   \"tier\": 3,\n   \"estimatedMinutes\": 120,\n   \"requiredGoal\": false,\n   \"checklist\": [\n    {\n     \"label\": \"Read about it\",\n     \"estimatedMinutes\": 40\n    },\n    {\n     \"label\": \"Write an example of your own\",\n     \"estimatedMinutes\": 40\n    }\n   ],\n   \"resources\": []\n  },\n  {\n   \"key\": \"collections\",\n   \"title\": \"Vectors, strings and maps\",\n   \"description\": \"Keep many values together.\",\n   \"tier\": 3,\n   \"estimatedMinutes\": 150,\n   \"requiredGoal\": false",
+        "refusal": null
+      },
+      "logprobs": null,
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2100,
+    "completion_tokens": 8000,
+    "total_tokens": 10100,
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    }
+  },
+  "system_fingerprint": "fp_example"
+}

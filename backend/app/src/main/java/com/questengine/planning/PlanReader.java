@@ -1,6 +1,7 @@
 package com.questengine.planning;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.exc.StreamReadException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.MapperFeature;
@@ -55,7 +56,9 @@ final class PlanReader {
             return missing.isEmpty() ? new Read(plan, List.of()) : new Read(null, missing);
         } catch (JsonMappingException ex) {
             // The message repeats the text, so only the place is kept.
-            return refused(new PlanProblem("WRONG_TYPE", place(ex), null));
+            // Broken JSON inside a list or an object arrives here too, wrapped with its place.
+            return refused(new PlanProblem(ex.getCause() instanceof StreamReadException ? "NOT_JSON" : "WRONG_TYPE",
+                    place(ex), null));
         } catch (JsonProcessingException ex) {
             return refused(new PlanProblem("NOT_JSON", List.of(), null));
         }
