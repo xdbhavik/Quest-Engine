@@ -8,6 +8,13 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-27): start here
 
+**2026-12-29: the user added living islands and sakura trees**, backend first
+([addendum](project-plan-addendum.md), [design 0050](design/decisions/0050-living-islands.md), C26 to C37). Only
+documents changed; nothing is built. The backend is packages 2.9b to 2.9e, after Rest Mode. The real frontend is package
+4.12, **blocked** until the user sends their Blender models ([asset list](assets/asset-list.md)) and design details;
+public launch waits for gate 4.13. Built screens stay as the test frontend. The open 200-node drawing check of 1.12.6
+moves to 4.12.8.
+
 **2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). **2.2 is built and reviewed** on `feature/2.2-goal-matching-cache` (see the 2.2 section at the end); not pushed. Each package now gets its own branch and pull request (user, 2026-12-29); PR #1 (2.1) is merged; PR #2 (2.2) is open.
 **2.3 is built and reviewed** on `feature/2.3-allowance-accounting`, stacked on 2.2 (see the 2.3 section at the end); not pushed. CI passed on PR #2.
 **Standing rule (user, 2026-12-29):** do not wait for "continue" between packages. Once one is built, reviewed and
@@ -752,3 +759,20 @@ reviewed again. See record 0047.
 | 2.3.4 Caps and spend limit | Done locally | `864ba46` | 2.4 must enforce the caps per call |
 | 2.3.5 Rate limit | **Open** | `d214ed6`, `61c064e` | No caller until 2.6 |
 | 2.3.6 Settings | Done locally | `4861b25` | Model, prices, caps and amounts are placeholders |
+
+## Plan change: islands and sakura trees
+
+Approved by the user on 2026-12-29, on `docs/living-islands`. Documents only. Designed by `planner` and checked against
+the plan; no code or tests changed.
+
+**Why this design.** The land is one fixed sequence of cells for each seed, so a bigger island contains the smaller one
+and "growing only adds" cannot be broken. Integers only, so every machine agrees. Deadlines are decided from dates, so a
+late or repeated job cannot change a result. A skill and its island are one row, being one to one. The packages sit
+after 2.9 because tree death needs day rollover and Rest Mode; the plain Java island core (2.9b) depends on nothing and
+could be built earlier.
+
+**Open for the user** (the documents use each default): growth counts completed tasks, not checklist ticks; a
+replacement sapling has the size already earned; planting clears nearby grass, bushes and stones; a run at 500 trees must
+use another skill; an island grows one step (60 cells) per 2 completed hours; a run that placement fully credits keeps a
+sapling with no deadline; skills cannot be renamed or runs moved; only a new target date, not removing it, gives a new
+sapling.
