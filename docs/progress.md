@@ -8,7 +8,7 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-27): start here
 
-**2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). The user said to continue to 2.2: planning it (`prompts/2.2.md`), no code until approved.
+**2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). **2.2 is approved, building** (`prompts/2.2-plan.md`); see `git log`.
 Nothing after `d1459b5` is pushed, so CI has not run on it. The Phase 1 standing instruction has ended. **Commit messages carry no Claude
 `Co-Authored-By` or `Claude-Session` lines** (user, 2026-12-28). Text below about stopping at the gate predates this.
 

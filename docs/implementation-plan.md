@@ -366,6 +366,7 @@ shared cache; design record 0031 overrides the project plan on this.
 - [ ] **2.11.3** Build the preview with graph, list, estimates, disclaimers, accept and reject.
 - [ ] **2.11.4** Show remaining allowance, and always offer the free manual path beside it.
 - [ ] **2.11.5** Add streak, freezes, Rest Mode controls and the notification bell. Use supportive wording for missed days (§15).
+- [ ] **2.11.6** Add the shared-cache screens: offer a matching ready-made roadmap, show the exact topic before anything is shared, opt in and out, report a cached plan, and accept a changed policy (2.2).
 
 ### 2.12 Observability
 
