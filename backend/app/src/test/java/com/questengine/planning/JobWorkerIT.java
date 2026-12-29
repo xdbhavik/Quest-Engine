@@ -83,6 +83,25 @@ class JobWorkerIT {
     }
 
     @Test
+    void anErrorCountsAsAFailedAttemptAndItsMessageIsNotLogged(CapturedOutput output) throws Exception {
+        AtomicInteger runs = new AtomicInteger();
+        handler.will(job -> {
+            if (runs.incrementAndGet() == 1) {
+                throw new StackOverflowError("reading secret-9b2e");
+            }
+            return new JobOutcome.Succeeded(null);
+        });
+
+        UUID id = queue("k");
+
+        awaitStatus(id, "SUCCEEDED");
+        assertThat(row(id)).containsEntry("attempts", 2);
+        // Recorded by the worker, not found by the sweeper after the lease ran out.
+        assertThat(output.getAll()).contains("failed with java.lang.StackOverflowError at", "ended: Retry")
+                .doesNotContain("secret-9b2e");
+    }
+
+    @Test
     void theLeaseIsRenewedWhileTheWorkGoesOn() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
         handler.will(job -> {

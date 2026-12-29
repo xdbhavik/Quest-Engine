@@ -217,7 +217,8 @@ class JobWorker implements SmartLifecycle {
                     return outcome;
                 }
                 log.error("The handler for job {} returned nothing", job.id());
-            } catch (Exception ex) {
+            } catch (Throwable ex) {
+                // An Error too, or the job would wait for its lease to run out.
                 // Only the type and the place: a message can repeat the user's input.
                 log.warn("Attempt {} at job {} failed with {} at {}", job.attempts(), job.id(),
                         ex.getClass().getName(), place(ex));
