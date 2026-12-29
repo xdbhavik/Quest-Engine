@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.questengine.PostgresContainer;
-import com.questengine.planning.KeyCipher.Sealed;
 import com.questengine.planning.KeyCipher.UnreadableKeyException;
 import com.questengine.planning.OwnKeyStore.Stored;
 import java.util.List;

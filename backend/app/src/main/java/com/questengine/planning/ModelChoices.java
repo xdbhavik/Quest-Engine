@@ -1,6 +1,5 @@
 package com.questengine.planning;
 
-import com.questengine.planning.SupportedModels.SupportedModel;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.error.ApiException;
 import java.util.EnumSet;

@@ -81,8 +81,8 @@ final class ProviderErrors implements ResponseErrorHandler {
     }
 
     /**
-     * In seconds, or a date, which is taken from the provider's own date: clocks may differ. Null without one that can be
-     * read.
+     * In seconds, or a date, which is taken from the provider's own date: clocks may differ. Null without one that
+     * can be read.
      */
     private static Duration retryAfter(HttpHeaders headers) {
         String value = headers.getFirst(HttpHeaders.RETRY_AFTER);

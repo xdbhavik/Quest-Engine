@@ -7,7 +7,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * Our keys. They come from the environment, one for each provider in use, and none is needed to start. They are not settings of the application, whose values can appear in the message when one is not valid.
+ * Our keys. They come from the environment, one for each provider in use, and none is needed to start. They are not
+ * settings of the application, whose values can appear in the message when one is not valid.
  */
 @Component
 class ProviderKeys {
