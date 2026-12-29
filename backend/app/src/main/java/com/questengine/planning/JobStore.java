@@ -94,6 +94,23 @@ class JobStore {
     }
 
     /**
+     * The time until a job's deadline, by the database clock, which set it: this instance's clock may be wrong. Zero or
+     * less if it has passed, and zero if the job is gone.
+     */
+    @Transactional(readOnly = true)
+    Duration timeLeft(UUID id) {
+        return jdbc.sql("""
+                        SELECT floor(extract(epoch FROM deadline_at - clock_timestamp()) * 1000)::bigint
+                        FROM generation_jobs WHERE id = ?
+                        """)
+                .param(id)
+                .query(Long.class)
+                .optional()
+                .map(Duration::ofMillis)
+                .orElse(Duration.ZERO);
+    }
+
+    /**
      * Takes the oldest queued job of these kinds, counts the attempt, opens its usage row and gives the job to the lease
      * owner. Jobs that another worker is claiming are skipped rather than waited for.
      */
@@ -205,7 +222,8 @@ class JobStore {
 
     private boolean end(UUID id, UUID owner, JobStatus status, UUID result, String errorCode, JsonNode errorDetails,
             boolean retry, int maxAttempts) {
-        // A retry with attempts left goes back to the queue and keeps no error.
+        // A retry with attempts left goes back to the queue. What was wrong goes to the next attempt, not to the user, and
+        // stays for the one after it if that fails for a reason without details, such as a busy model.
         Optional<Moved> ended = jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = CASE WHEN :retry AND attempts < :max THEN 'QUEUED' ELSE :status END,
@@ -214,6 +232,8 @@ class JobStore {
                                               ELSE CAST(:code AS varchar) END,
                             error_details = CASE WHEN :retry AND attempts < :max THEN NULL
                                                  ELSE CAST(:details AS jsonb) END,
+                            retry_errors = CASE WHEN :retry AND attempts < :max
+                                                THEN coalesce(CAST(:details AS jsonb), retry_errors) END,
                             lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                         WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
                         RETURNING id, status, allowance_id
@@ -248,8 +268,8 @@ class JobStore {
                 .list();
         return sweep(late, AttemptOutcome.TIMED_OUT, id -> jdbc.sql("""
                         UPDATE generation_jobs
-                        SET status = 'FAILED', error_code = 'TIMED_OUT', lease_owner = NULL, lease_expires_at = NULL,
-                            updated_at = now()
+                        SET status = 'FAILED', error_code = 'TIMED_OUT', retry_errors = NULL, lease_owner = NULL,
+                            lease_expires_at = NULL, updated_at = now()
                         WHERE id = (
                             SELECT id FROM generation_jobs
                             WHERE id = :id AND status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
@@ -277,6 +297,7 @@ class JobStore {
                         UPDATE generation_jobs
                         SET status = CASE WHEN attempts < :max THEN 'QUEUED' ELSE 'FAILED' END,
                             error_code = CASE WHEN attempts < :max THEN NULL ELSE 'LEASE_EXPIRED' END,
+                            retry_errors = CASE WHEN attempts < :max THEN retry_errors END,
                             lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                         WHERE id = (
                             SELECT id FROM generation_jobs
@@ -328,6 +349,7 @@ class JobStore {
                         UPDATE generation_jobs
                         SET status = CASE WHEN attempts < :max THEN 'QUEUED' ELSE 'FAILED' END,
                             error_code = CASE WHEN attempts < :max THEN NULL ELSE 'INTERRUPTED' END,
+                            retry_errors = CASE WHEN attempts < :max THEN retry_errors END,
                             lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                         WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner
                         RETURNING id, status, allowance_id
@@ -388,13 +410,14 @@ class JobStore {
                     json.readTree(row.getString("input_json")),
                     row.getObject("result_version_id", UUID.class),
                     row.getString("error_code"),
+                    row.getString("retry_errors") == null ? null : json.readTree(row.getString("retry_errors")),
                     row.getObject("lease_owner", UUID.class),
                     row.getTimestamp("deadline_at").toInstant(),
                     row.getTimestamp("created_at").toInstant(),
                     row.getTimestamp("updated_at").toInstant());
         } catch (JsonProcessingException ex) {
-            // The column is jsonb, so this cannot happen. The message would repeat the input.
-            throw new IllegalStateException("A stored job input cannot be read");
+            // The columns are jsonb, so this cannot happen. The message would repeat the input.
+            throw new IllegalStateException("A stored job cannot be read");
         }
     }
 }

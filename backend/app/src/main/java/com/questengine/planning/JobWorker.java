@@ -48,6 +48,10 @@ class JobWorker implements SmartLifecycle {
         this.settings = properties.jobs();
         this.free = new Semaphore(settings.workers());
         for (JobHandler handler : available) {
+            if (!handler.enabled()) {
+                log.info("{} jobs are not worked on: their handler is switched off", handler.kind());
+                continue;
+            }
             if (handlers.put(handler.kind(), handler) != null) {
                 throw new IllegalStateException("Two job handlers for " + handler.kind());
             }

@@ -26,7 +26,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Reading one's allowance over HTTP. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"management.server.port=0",
-        "quest-engine.jobs.sweep=1h", "quest-engine.ai.models.[placeholder-model].plans-per-month=3"})
+        "quest-engine.jobs.sweep=1h", "quest-engine.ai.models.[anthropic/placeholder-model].plans-per-month=3"})
 @Import(PostgresContainer.class)
 class AllowanceApiIT {
 

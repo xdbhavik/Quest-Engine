@@ -88,13 +88,17 @@ class QuestEnginePropertiesTest {
             "rate-limits.auth-per-email.window, 0s, rateLimits.authPerEmail.window",
             "rate-limits.export.per-user.window, 0s, rateLimits.export.perUser.window",
             "rate-limits.cache-report.per-user.requests, 0, rateLimits.cacheReport.perUser.requests",
+            "generation.min-nodes, 31, generation.ordered",
+            "generation.max-node-minutes, 0, generation.maxNodeMinutes",
+            "generation.resource-hosts[0], '*', generation.resourceHosts[0]",
+            "generation.resource-hosts[0], 'https://example.org', generation.resourceHosts[0]",
             "ai.model, other, model must be one of models",
             "ai.daily-spend-limit, -1, ai.dailySpendLimit",
-            "ai.models.[placeholder-model].plans-per-month, 0, plansPerMonth",
-            "ai.models.[placeholder-model].job-input-tokens, 0, jobInputTokens",
-            "ai.models.[placeholder-model].job-output-tokens, 0, jobOutputTokens",
-            "ai.models.[placeholder-model].input-price, 0, inputPrice",
-            "ai.models.[placeholder-model].output-price, -1, outputPrice",
+            "ai.models.[anthropic/placeholder-model].plans-per-month, 0, plansPerMonth",
+            "ai.models.[anthropic/placeholder-model].job-input-tokens, 0, jobInputTokens",
+            "ai.models.[anthropic/placeholder-model].job-output-tokens, 0, jobOutputTokens",
+            "ai.models.[anthropic/placeholder-model].input-price, 0, inputPrice",
+            "ai.models.[anthropic/placeholder-model].output-price, -1, outputPrice",
     })
     void invalidValuesStopStartup(String key, String value, String field) {
         runner.withPropertyValues("quest-engine." + key + "=" + value).run(context -> {

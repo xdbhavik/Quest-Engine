@@ -64,4 +64,5 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0045](decisions/0045-generation-jobs.md) | Planning work runs as jobs held in PostgreSQL |
 | [0046](decisions/0046-plan-cache-and-policy.md) | How the shared cache is built |
 | [0047](decisions/0047-allowance-and-spend.md) | A monthly allowance, a row for every attempt and a daily spend limit |
+| [0048](decisions/0048-generation-worker.md) | One model call for each attempt, then checks, then a save |
 | [0050](decisions/0050-living-islands.md) | Islands that only grow, and a tree for each run (planned) |

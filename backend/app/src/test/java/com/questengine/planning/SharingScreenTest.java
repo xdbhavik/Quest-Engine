@@ -695,6 +695,19 @@ class SharingScreenTest {
         }
     }
 
+    @Test
+    void longGapsAroundADotAreCheckedQuicklyAndStillFound() {
+        for (String space : List.of(" ", "\n", "\t")) {
+            String gap = space.repeat(600);
+
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+                assertThat(SharingRules.checkPlanText("a" + gap + "dot" + gap + "co" + gap + "x")).isEmpty();
+                assertThat(SharingRules.checkPlanText("evil" + gap + "dot" + gap + "co" + gap + "uk"))
+                        .contains(PrivateReason.CONTACT);
+            });
+        }
+    }
+
     private static PlanRequest inLanguage(String language) {
         return new PlanRequest("Learn Rust", StartingLevel.BEGINNER, language, PlanCost.ANY, null);
     }

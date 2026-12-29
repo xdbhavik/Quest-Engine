@@ -4,6 +4,7 @@ import static com.questengine.planning.Jobs.input;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -23,6 +24,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -197,6 +200,71 @@ class JobClaimIT {
 
         assertThat(claim(UUID.randomUUID())).isEmpty();
         assertThat(row(id).get("error_details").toString()).contains("schema");
+    }
+
+    @Test
+    void theNextAttemptGetsTheErrorsOfTheLastDraftAndTheyGoWhenTheJobEnds() {
+        UUID id = queue("one");
+        retry(id, null);
+        assertThat(retry(id, "{\"gate\":\"schema\"}")).as("a first failure without details").isNull();
+        UUID owner = UUID.randomUUID();
+        assertThat(claim(owner).orElseThrow().retryErrors()).isEqualTo(input("{\"gate\":\"schema\"}"));
+
+        store.finish(id, owner, new JobOutcome.Succeeded(null), 3);
+
+        assertThat(row(id)).containsEntry("status", "SUCCEEDED").containsEntry("retry_errors", null);
+    }
+
+    @Test
+    void aFailureWithoutDetailsKeepsTheErrorsBeforeIt() {
+        UUID id = queue("one");
+        retry(id, "{\"gate\":\"graph\"}");
+
+        assertThat(retry(id, null)).isEqualTo(input("{\"gate\":\"graph\"}"));
+        assertThat(store.find(id).orElseThrow().retryErrors()).isEqualTo(input("{\"gate\":\"graph\"}"));
+        assertThat(retry(id, null)).isEqualTo(input("{\"gate\":\"graph\"}"));
+        assertThat(row(id)).containsEntry("status", "FAILED").containsEntry("retry_errors", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void theErrorsOutliveALostWorkerOnlyWhileTheJobIsOpen(int maxAttempts) {
+        for (String how : List.of("recover", "release")) {
+            Jobs.clearJobs(jdbc);
+            UUID id = queue(how);
+            UUID owner = UUID.randomUUID();
+            claim(owner);
+            jdbc.sql("UPDATE generation_jobs SET retry_errors = '{\"a\": 1}', lease_expires_at = now()").update();
+
+            if (how.equals("recover")) {
+                store.recover(maxAttempts);
+            } else {
+                store.release(id, owner, maxAttempts);
+            }
+
+            assertThat(row(id)).as(how).containsEntry("status", maxAttempts == 1 ? "FAILED" : "QUEUED");
+            assertThat(row(id).get("retry_errors") == null).as(how).isEqualTo(maxAttempts == 1);
+        }
+    }
+
+    @Test
+    void theErrorsGoWhenTheJobTimesOut() {
+        UUID id = queue("one");
+        retry(id, "{\"gate\":\"graph\"}");
+        expireDeadline(id);
+
+        store.timeOut();
+
+        assertThat(row(id)).containsEntry("error_code", "TIMED_OUT").containsEntry("retry_errors", null);
+    }
+
+    /** Runs one failing attempt and returns the errors it was given. */
+    private JsonNode retry(UUID id, String details) {
+        UUID owner = UUID.randomUUID();
+        Job job = claim(owner).orElseThrow();
+        assertThat(store.finish(id, owner, new JobOutcome.Retry("BAD", details == null ? null : input(details)), 3))
+                .isTrue();
+        return job.retryErrors();
     }
 
     @Test

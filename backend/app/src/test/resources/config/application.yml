@@ -14,5 +14,5 @@ quest-engine:
   ai:
     daily-spend-limit: 1000000
     models:
-      "[placeholder-model]":
+      "[anthropic/placeholder-model]":
         plans-per-month: 10000

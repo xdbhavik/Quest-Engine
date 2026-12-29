@@ -29,6 +29,12 @@ public class GeneratedPlans {
         this.graph = graph;
     }
 
+    /** Whether a roadmap can be called this. */
+    public static boolean isTitle(String text) {
+        String title = PlainText.line(text, CreateRoadmapRequest.MAX_TITLE);
+        return title != null && !title.isBlank() && title.length() <= CreateRoadmapRequest.MAX_TITLE;
+    }
+
     /** Whether the plan passes the field rules and graph gates of a user's own save. Its lists must hold no nulls. */
     public boolean isValid(PlanBlueprint plan) {
         return isValid(draft(plan));
@@ -47,6 +53,21 @@ public class GeneratedPlans {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Saved saveCached(UUID ownerId, String title, PlanBlueprint plan) {
+        return save(ownerId, title, plan, VersionOrigin.CACHE);
+    }
+
+    /**
+     * Saves a plan that a model has just written for this user, in the same way. Every key in it is ours, and so is the
+     * XP, which is worked out from the minutes (task 2.4.5).
+     *
+     * @throws IllegalArgumentException if the plan is not valid
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Saved saveGenerated(UUID ownerId, String title, PlanBlueprint plan) {
+        return save(ownerId, title, plan, null);
+    }
+
+    private Saved save(UUID ownerId, String title, PlanBlueprint plan, VersionOrigin origin) {
         DraftRequest draft = draft(plan);
         if (!isValid(draft)) {
             throw new IllegalArgumentException("The plan is not valid");
@@ -56,14 +77,14 @@ public class GeneratedPlans {
 
         Roadmap roadmap = roadmaps.saveAndFlush(
                 new Roadmap(ownerId, PlainText.line(title, CreateRoadmapRequest.MAX_TITLE), null));
-        UUID versionId = writer.insert(roadmap.id(), null, VersionAuthor.AI, VersionOrigin.CACHE, draft, keys);
+        UUID versionId = writer.insert(roadmap.id(), null, VersionAuthor.AI, origin, draft, keys);
         roadmap.advanceTo(versionId);
         roadmaps.flush();
         return new Saved(roadmap.id(), versionId);
     }
 
     /** Checklist items have no key here, so each gets a new one when it is written. */
-    private static DraftRequest draft(PlanBlueprint plan) {
+    static DraftRequest draft(PlanBlueprint plan) {
         return new DraftRequest(null,
                 plan.nodes().stream()
                         .map(node -> new DraftRequest.NodeInput(node.key(), node.title(), node.description(),

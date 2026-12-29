@@ -32,7 +32,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
 | `progress` | Enrollments, placement, resource selection, pacing, node and checklist progress, daily queue | |
 | `gamification` | The daily activity log, the XP ledger and its reconciliation | Streaks |
-| `planning` | Generation jobs (no handler yet); goal matching and the shared cache (off, no caller yet); allowance, usage and spend limit | Generation, safety |
+| `planning` | Generation jobs and the generation worker (off until 2.5); goal matching and the shared cache (off, no caller yet); allowance, usage and spend limit | Safety |
 | `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
 
@@ -183,8 +183,14 @@ It is worked out on each read in one read-only `REPEATABLE_READ` transaction, ta
 ## AI allowance and spend
 
 Creating a job reserves one unit of the user's monthly allowance and checks the day's spend limit; the job's end uses the unit
-or gives it back. Each attempt has a usage row. Nothing calls a model yet. See
+or gives it back. Each attempt has a usage row. See
 [0047](decisions/0047-allowance-and-spend.md).
+
+## Generation
+
+A worker calls the configured model once per attempt, through a client made for that call, checks the draft and saves it
+with the job's end. Anthropic, OpenAI, Gemini, OpenRouter and Groq are supported. It stays off until 2.5 supplies the
+safety review. See [0048](decisions/0048-generation-worker.md).
 
 ## Planned: islands and trees (not built)
 
@@ -206,7 +212,8 @@ will record growth inside the completion transaction. The API will return data, 
 
 ## Configuration
 
-`application.yml` under `quest-engine` holds graph limits, the default daily budget, rate limits, and the model, its token limits and prices and the daily spend limit. Secrets come from
+`application.yml` under `quest-engine` holds graph limits, the default daily budget, rate limits, the model, its token limits and prices, the daily spend limit, plan sizes and the sites a plan may link to.
+Model provider keys are environment variables. Secrets come from
 environment variables. Session lifetimes are under `server.servlet.session`. Several values are placeholders.
 
 ## Phase 1 gate tests

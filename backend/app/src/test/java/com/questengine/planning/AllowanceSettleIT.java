@@ -33,7 +33,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * test is the only worker. After each test the counters must be what the jobs say.
  */
 @SpringBootTest(properties = {"quest-engine.jobs.sweep=1h",
-        "quest-engine.ai.models.[placeholder-model].plans-per-month=60"})
+        "quest-engine.ai.models.[anthropic/placeholder-model].plans-per-month=60"})
 @Import(PostgresContainer.class)
 @ExtendWith(OutputCaptureExtension.class)
 class AllowanceSettleIT {

@@ -17,7 +17,7 @@ class AiModelsTest {
 
     @Test
     void aJobsLimitIsSharedOutBetweenItsAttemptsAndNeverExceeded() {
-        AiModels models = models(new Model(10, 100, 3002, new BigDecimal("3"), new BigDecimal("15")));
+        AiModels models = models(new Model(10, 100, 3002, new BigDecimal("3"), new BigDecimal("15"), null, false, null));
 
         assertThat(models.capsPerAttempt("m")).isEqualTo(new AiModels.TokenCaps(33, 1000));
         // 33 x 3 + 1000 x 15, for a million of each.
@@ -26,7 +26,7 @@ class AiModelsTest {
 
     @Test
     void aCostIsRoundedUpToAMillionthOfADollar() {
-        AiModels models = models(new Model(10, 100, 100, new BigDecimal("0.1"), new BigDecimal("0.4")));
+        AiModels models = models(new Model(10, 100, 100, new BigDecimal("0.1"), new BigDecimal("0.4"), null, false, null));
 
         assertThat(models.cost("m", 1, 0)).hasValueSatisfying(
                 cost -> assertThat(cost).isEqualByComparingTo("0.000001"));
@@ -37,7 +37,7 @@ class AiModelsTest {
 
     @Test
     void aModelNoLongerListedHasNoPriceAndNoLimits() {
-        AiModels models = models(new Model(10, 100, 100, BigDecimal.ONE, BigDecimal.ONE));
+        AiModels models = models(new Model(10, 100, 100, BigDecimal.ONE, BigDecimal.ONE, null, false, null));
 
         assertThat(models.cost("old", 1, 1)).isEmpty();
         assertThatThrownBy(() -> models.capsPerAttempt("old")).isInstanceOf(IllegalStateException.class);
@@ -45,7 +45,7 @@ class AiModelsTest {
 
     @Test
     void aLimitTooSmallForEveryAttemptStopsStartup() {
-        assertThatThrownBy(() -> models(new Model(10, 100, 2, BigDecimal.ONE, BigDecimal.ONE)))
+        assertThatThrownBy(() -> models(new Model(10, 100, 2, BigDecimal.ONE, BigDecimal.ONE, null, false, null)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("leave nothing");
     }
 
@@ -53,6 +53,6 @@ class AiModelsTest {
         Duration any = Duration.ofSeconds(1);
         return new AiModels(new QuestEngineProperties(null, null, null, null, null, null,
                 new Jobs(3, any, any, any, any, any, any, 1, any, 1, any, any), null,
-                new Ai("m", BigDecimal.TEN, Map.of("m", model))));
+                new Ai("m", BigDecimal.TEN, Map.of("m", model)), null));
     }
 }
