@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -58,6 +59,8 @@ class OwnKeyLeakIT {
     private static final String MARKER = "markerd41a";
     private static final String KEY = "made-up-" + MARKER + "-key";
     private static final String MODEL = "anthropic/test-model";
+    /** In what the user asks for, so in the prompt too. */
+    private static final String TOPIC = "markertopic7e2b";
 
     @LocalServerPort
     private int port;
@@ -97,7 +100,7 @@ class OwnKeyLeakIT {
 
     @Test
     void theKeyIsInNoLogAnswerMetricOrTable(CapturedOutput output) throws Exception {
-        logging.setLogLevel(LoggingSystem.ROOT_LOGGER_NAME, LogLevel.DEBUG);
+        logging.setLogLevel(LoggingSystem.ROOT_LOGGER_NAME, LogLevel.TRACE);
         logging.setLogLevel("org.springframework", LogLevel.TRACE);
         logging.setLogLevel("com.questengine", LogLevel.TRACE);
         try {
@@ -112,12 +115,17 @@ class OwnKeyLeakIT {
         assertThat(stub.received()).extracting(StubProvider.Received::key).contains(KEY);
         assertThat(output.getAll()).contains("\"DEBUG\"", "\"TRACE\"", "/api/me/ai-keys/anthropic");
         assertHidden("a log", output.getAll());
+        assertThat(stub.received()).as("prompts").anySatisfy(
+                sent -> assertThat(String.valueOf(sent.body())).containsIgnoringCase(TOPIC));
+        assertThat(output.getAll().toLowerCase(Locale.ROOT).contains(TOPIC)).as("a log holds a prompt")
+                .isFalse();
         assertThat(answers).hasSizeGreaterThan(15).allSatisfy(answer -> assertHidden("an answer", answer));
         String metrics = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
                 URI.create("http://localhost:" + managementPort + "/actuator/prometheus")).build(),
                 HttpResponse.BodyHandlers.ofString()).body();
         assertThat(metrics).contains("http_server_requests_seconds");
         assertHidden("a metric", metrics);
+        assertThat(metrics.toLowerCase(Locale.ROOT).contains(TOPIC)).as("a metric holds a prompt").isFalse();
         List<String> tables = jdbc.sql("SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = 'public'")
                 .query(String.class).list();
         assertThat(tables).contains("user_api_keys", "generation_jobs", "ai_usage", "rate_limit_counters");
@@ -171,8 +179,9 @@ class OwnKeyLeakIT {
 
     private void generate(ApiClient ann, UUID id, int status, String body, String end) throws Exception {
         stub.replies(status, body);
-        UUID job = jobs.submit(id, JobKind.GENERATE, OwnKeyJobs.input(), UUID.randomUUID().toString(), KeySource.OWN,
-                MODEL).job().id();
+        UUID job = jobs.submit(id, JobKind.GENERATE, GenerationInput.write(
+                new PlanRequest(TOPIC, StartingLevel.BEGINNER, "en", PlanCost.FREE_ONLY, null)),
+                UUID.randomUUID().toString(), KeySource.OWN, MODEL).job().id();
         Await.until("the job to end", () -> store.find(job).orElseThrow().status().isFinished());
         String seen = ann.get("/api/jobs/" + job).body();
         assertThat(seen).contains(end);
@@ -214,9 +223,13 @@ class OwnKeyLeakIT {
     }
 
     @Test
-    void theLogLevelOfTheServerIsHeldEvenIfAllOthersAreRaised() {
-        assertThat(logging.getLoggerConfiguration("org.apache.coyote").getEffectiveLevel()).isEqualTo(LogLevel.INFO);
-        assertThat(logging.getLoggerConfiguration("org.springframework.ai").getEffectiveLevel())
+    void theLogLevelsThatWouldShowRequestsAreHeldEvenIfAllOthersAreRaised() {
+        assertThat(logging.getLoggerConfiguration("org.apache.coyote").getConfiguredLevel()).isEqualTo(LogLevel.INFO);
+        assertThat(logging.getLoggerConfiguration("org.springframework.ai").getConfiguredLevel())
                 .isEqualTo(LogLevel.OFF);
+        for (String logger : List.of("org.springframework.web.client",
+                "org.springframework.jdbc.core.StatementCreatorUtils", "org.hibernate", "org.postgresql")) {
+            assertThat(logging.getLoggerConfiguration(logger).getConfiguredLevel()).as(logger).isEqualTo(LogLevel.INFO);
+        }
     }
 }
