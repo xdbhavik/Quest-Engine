@@ -50,7 +50,8 @@ class GenerationJobSchemaIT {
     void aJobStartsQueuedWithoutAttemptsOrALease() {
         Map<String, Object> row = jdbc.sql("SELECT * FROM generation_jobs").query().singleRow();
         assertThat(row).containsEntry("status", "QUEUED").containsEntry("attempts", 0)
-                .containsEntry("lease_owner", null).containsEntry("result_version_id", null);
+                .containsEntry("lease_owner", null).containsEntry("result_version_id", null)
+                .containsEntry("safety_version", null).containsEntry("health_related", false);
         assertThat(row.get("created_at")).isNotNull();
     }
 
@@ -119,6 +120,18 @@ class GenerationJobSchemaIT {
                 + "now())", user, allowance);
         refused("ai_usage_key_source_known", "INSERT INTO ai_usage (user_id, job_id, model, key_source, attempt, cost) "
                 + "SELECT user_id, id, model, 'THEIRS', 1, 0.5 FROM generation_jobs");
+    }
+
+    @Test
+    void onlyAReviewedResultHasASafetyVersionAndMayBeAboutHealth() {
+        refused("generation_jobs_safety_version_of_success", "UPDATE generation_jobs SET safety_version = 's'");
+        refused("generation_jobs_health_was_reviewed", "UPDATE generation_jobs SET health_related = true");
+        refused("generation_jobs_health_was_reviewed",
+                "UPDATE generation_jobs SET status = 'SUCCEEDED', health_related = true");
+        assertThat(jdbc.sql("UPDATE generation_jobs SET status = 'SUCCEEDED', safety_version = 's', "
+                + "health_related = true").update()).isOne();
+        refused("generation_jobs_safety_version_of_success",
+                "UPDATE generation_jobs SET status = 'FAILED', error_code = 'X'");
     }
 
     @Test

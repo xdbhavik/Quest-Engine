@@ -2,6 +2,7 @@ package com.questengine.planning;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.questengine.ApiClient;
 import com.questengine.PostgresContainer;
 import com.questengine.TestData;
 import com.questengine.blueprint.StartingLevel;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -44,6 +46,8 @@ import org.springframework.test.context.DynamicPropertySource;
 @Import({PostgresContainer.class, ReviewedJobs.Beans.class})
 abstract class ReviewedJobs {
 
+    @LocalServerPort
+    int port;
     @Autowired
     JobService jobs;
     @Autowired
@@ -104,6 +108,22 @@ abstract class ReviewedJobs {
     void annShares() {
         jdbc.sql("INSERT INTO policy_acceptances (user_id, version) VALUES (?, 2)").param(ann).update();
         jdbc.sql("UPDATE users SET cache_sharing_since = now() - interval '1 day' WHERE id = ?").param(ann).update();
+    }
+
+    /** A new account that has accepted the made-up privacy policy. */
+    ApiClient signIn(String username) throws Exception {
+        ApiClient client = new ApiClient(port);
+        String email = username + "@example.com";
+        String password = "correct horse battery";
+        assertThat(client.post("/api/auth/register", Map.of("email", email, "username", username, "password", password,
+                "acceptedPolicyVersion", 2)).statusCode()).isEqualTo(201);
+        assertThat(client.post("/api/auth/login", Map.of("email", email, "password", password)).statusCode())
+                .isEqualTo(200);
+        return client;
+    }
+
+    UUID id(String username) {
+        return jdbc.sql("SELECT id FROM users WHERE username = ?").param(username).query(UUID.class).single();
     }
 
     static PlanRequest request(String topic, String wishes) {

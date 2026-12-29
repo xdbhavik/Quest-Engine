@@ -210,11 +210,11 @@ class JobStore {
             return false;
         }
         return switch (outcome) {
-            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), null, null, null,
-                    maxAttempts);
-            case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, failed.errorCode(),
+            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), done.reviewed(), null,
+                    null, null, maxAttempts);
+            case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, null, failed.errorCode(),
                     failed.errorDetails(), null, maxAttempts);
-            case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, retry.errorCode(),
+            case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, null, retry.errorCode(),
                     retry.errorDetails(), retry.delay(), maxAttempts);
         };
     }
@@ -233,15 +233,19 @@ class JobStore {
         return version;
     }
 
-    /** @param wait how long the job waits for another attempt, or null if it is to have none */
-    private boolean end(UUID id, UUID owner, JobStatus status, UUID result, String errorCode, JsonNode errorDetails,
-            Duration wait, int maxAttempts) {
+    /**
+     * @param reviewed what the safety review of the result said, or null
+     * @param wait     how long the job waits for another attempt, or null if it is to have none
+     */
+    private boolean end(UUID id, UUID owner, JobStatus status, UUID result, JobOutcome.Reviewed reviewed,
+            String errorCode, JsonNode errorDetails, Duration wait, int maxAttempts) {
         // A retry with attempts left goes back to the queue. What was wrong goes to the next attempt, not to the user, and
         // stays for the one after it if that fails for a reason without details, such as a busy model.
         Optional<Moved> ended = jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = CASE WHEN :retry AND attempts < :max THEN 'QUEUED' ELSE :status END,
                             result_version_id = CAST(:result AS uuid),
+                            safety_version = CAST(:safety AS varchar), health_related = :health,
                             error_code = CASE WHEN :retry AND attempts < :max THEN NULL
                                               ELSE CAST(:code AS varchar) END,
                             error_details = CASE WHEN :retry AND attempts < :max THEN NULL
@@ -260,6 +264,8 @@ class JobStore {
                 .param("owner", owner)
                 .param("status", status.name())
                 .param("result", result)
+                .param("safety", reviewed == null ? null : reviewed.safetyVersion())
+                .param("health", reviewed != null && reviewed.healthRelated())
                 .param("code", errorCode)
                 .param("details", errorDetails == null ? null : write(errorDetails))
                 .param("retry", wait != null)
@@ -418,6 +424,10 @@ class JobStore {
         }
     }
 
+    private JsonNode details(String stored) throws JsonProcessingException {
+        return stored == null ? null : json.readTree(stored);
+    }
+
     private Job job(ResultSet row, int number) throws SQLException {
         try {
             return new Job(
@@ -431,7 +441,10 @@ class JobStore {
                     json.readTree(row.getString("input_json")),
                     row.getObject("result_version_id", UUID.class),
                     row.getString("error_code"),
-                    row.getString("retry_errors") == null ? null : json.readTree(row.getString("retry_errors")),
+                    details(row.getString("error_details")),
+                    details(row.getString("retry_errors")),
+                    row.getString("safety_version"),
+                    row.getBoolean("health_related"),
                     row.getObject("lease_owner", UUID.class),
                     row.getTimestamp("deadline_at").toInstant(),
                     row.getTimestamp("created_at").toInstant(),

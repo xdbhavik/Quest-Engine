@@ -87,7 +87,8 @@ class GenerateHandler implements JobHandler {
                     yield rejected.mayImprove() ? new JobOutcome.Retry(code, rejected.details())
                             : new JobOutcome.Failed(code, rejected.details());
                 }
-                case PlanChecks.Passed passed -> new JobOutcome.Succeeded(() -> save(job, request, passed));
+                case PlanChecks.Passed passed -> new JobOutcome.Succeeded(() -> save(job, request, passed),
+                        new JobOutcome.Reviewed(safety.version(), passed.isAboutHealth()));
             };
             case TRUNCATED -> new JobOutcome.Retry("OUTPUT_TRUNCATED", PlanChecks.truncated());
             case REFUSED -> new JobOutcome.Failed("MODEL_REFUSED", null);

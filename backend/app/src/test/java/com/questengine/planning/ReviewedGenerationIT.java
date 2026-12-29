@@ -36,7 +36,8 @@ class ReviewedGenerationIT extends ReviewedJobs {
         assertThat(handler.enabled()).isTrue();
         assertThat(steps()).containsExactly(ModelStep.REQUEST_CHECK, ModelStep.DRAFT, ModelStep.DRAFT_CHECK);
         assertThat(model.calls().getLast().user()).contains("Do step 3.", "Read page 3", "Page 3", "wiki/P3");
-        assertThat(job(job)).containsEntry("status", "SUCCEEDED");
+        assertThat(job(job)).containsEntry("status", "SUCCEEDED")
+                .containsEntry("safety_version", "safety-v1-check-v1").containsEntry("health_related", false);
         assertThat(count("roadmaps")).isOne();
         assertThat(usage()).containsExactly("SUCCEEDED 1200 520 0.006400 false");
         assertThat(versions.of("m").orElseThrow().safety()).isEqualTo("safety-v1-check-v1");
@@ -80,7 +81,8 @@ class ReviewedGenerationIT extends ReviewedJobs {
 
         attempt();
 
-        assertThat(job(job)).containsEntry("status", "SUCCEEDED");
+        assertThat(job(job)).containsEntry("status", "SUCCEEDED")
+                .containsEntry("safety_version", "safety-v1-check-v1").containsEntry("health_related", true);
         assertThat(model.calls().get(1).user()).contains("healthLimits", "WEIGHT_LOSS");
         assertThat(jdbc.sql("""
                         SELECT n.title FROM nodes n WHERE NOT EXISTS

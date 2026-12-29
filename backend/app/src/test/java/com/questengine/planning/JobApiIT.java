@@ -52,7 +52,9 @@ class JobApiIT {
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode job = body(response);
         assertThat(job.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "kind", "status", "attempts",
-                "resultVersionId", "errorCode", "deadlineAt", "createdAt", "updatedAt");
+                "resultVersionId", "errorCode", "deadlineAt", "createdAt", "updatedAt", "message", "healthNotice");
+        assertThat(job.get("message").isNull()).as("no policy, so no words").isTrue();
+        assertThat(job.get("healthNotice").isNull()).isTrue();
         assertThat(job.get("id").asText()).isEqualTo(id.toString());
         assertThat(job.get("status").asText()).isEqualTo("FAILED");
         assertThat(job.get("attempts").asInt()).isEqualTo(3);
