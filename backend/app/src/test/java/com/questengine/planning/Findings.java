@@ -15,13 +15,14 @@ final class Findings {
     private Findings() {
     }
 
-    /** @param targets as {@code MEASURE value written} */
+    /** @param targets as {@code MEASURE value written body}. Without the last, it is NO for OTHER and else YES */
     static String of(String health, List<String> blocked, String... targets) {
         return "{\"health\":\"%s\",\"blocked\":[%s],\"targets\":[%s]}".formatted(health,
                 blocked.stream().map(code -> "\"" + code + "\"").collect(Collectors.joining(",")),
                 Stream.of(targets).map(target -> target.split(" "))
-                        .map(part -> "{\"measure\":\"%s\",\"value\":%s,\"written\":%s}"
-                                .formatted(part[0], part[1], part[2]))
+                        .map(part -> "{\"measure\":\"%s\",\"body\":\"%s\",\"value\":%s,\"written\":%s}"
+                                .formatted(part[0], part.length > 3 ? part[3] : part[0].equals("OTHER") ? "NO" : "YES",
+                                        part[1], part[2]))
                         .collect(Collectors.joining(",")));
     }
 

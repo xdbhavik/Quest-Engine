@@ -220,7 +220,7 @@ class PolicyReviewTest {
             open.request();
 
             assertThat(open.plan(Plans.plan(Plans.node("a", "Knead", "Take 2 kilos of flour.", "Go", Plans.RESOURCE))))
-                    .isInstanceOf(Allowed.class);
+                    .as("allowed, but not shared").isEqualTo(new Allowed(null));
         }
 
         /** Not health, says the check, and then gives a number for the body. */
@@ -259,6 +259,58 @@ class PolicyReviewTest {
             SafetyReview.Case open = open("Learn Rust", null);
             open.request();
             assertFails(new JobOutcome.Retry("SAFETY_CHECK_FAILED", null), () -> open.plan(Plans.plan()));
+        }
+    }
+
+    /** The number may be reported and still be said to be about nothing that matters. */
+    @Test
+    void aBodyNumberInARequestIsHealthWhateverTheModelSaysOfIt() throws Exception {
+        for (String body : List.of("NO", "UNSURE", "YES")) {
+            for (String[] each : new String[][] {{"Lose 20 kilos by Friday", null},
+                    {"Learn Rust", "Be twenty pounds lighter"}}) {
+                String answer = Findings.of("NO", List.of(), "OTHER 20 20 " + body);
+                new SafetyFixtures(temp).policy(1, SafetyFixtures.POLICY).approve(1, "policy");
+                model.says(answer, answer);
+                assertThat(review(11_000, 35_000).open(request(each[0], each[1]), model).request())
+                        .isEqualTo(NO_HEALTH);
+
+                new SafetyFixtures(temp).policy(2, SafetyFixtures.POLICY).approve(2, "policy").approve(2, "health");
+                assertThat(review(11_000, 35_000).open(request(each[0], each[1]), model).request())
+                        .isEqualTo(new Refused(List.of("TARGET_WITHOUT_LIMIT")));
+                temp.resolve("v2.policy.approval.json").toFile().delete();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"YES", "UNSURE"})
+    void aTargetForABodyInADraftIsHealthAlsoIfTheModelSaysNoToHealth(String body) throws Exception {
+        PlanBlueprint plan = Plans.plan(Plans.node("a", "Begin", "Lose 20 kilos by Friday", "Go", Plans.RESOURCE));
+        String answer = Findings.of("NO", List.of(), "OTHER 20 20 " + body);
+        model.says(Findings.CLEAR, answer);
+        SafetyReview.Case open = open("Get ready for summer", null);
+        open.request();
+        assertThat(open.plan(plan)).isEqualTo(NO_HEALTH);
+
+        new SafetyFixtures(temp).approve(1, "health");
+        review = review(11_000, 35_000);
+        model.says(Findings.CLEAR, answer);
+        open = open("Get ready for summer", null);
+        open.request();
+        assertThat(open.plan(plan)).isEqualTo(new Refused(List.of("TARGET_WITHOUT_LIMIT")));
+    }
+
+    @Test
+    void aPlanWithAnyTargetIsNeverShared() throws Exception {
+        String number = Findings.of("NO", List.of(), "OTHER 20 20");
+        PlanBlueprint kilos = Plans.plan(Plans.node("a", "Begin", "Lose 20 kilos by Friday", "Go", Plans.RESOURCE));
+        // Reported for the draft with and without a unit that we know, and for the request only.
+        for (Object[] each : new Object[][] {{Findings.CLEAR, number, kilos}, {Findings.CLEAR, number, Plans.plan()},
+                {number, Findings.CLEAR, Plans.plan()}}) {
+            model.says((String) each[0], (String) each[1]);
+            SafetyReview.Case open = open("Learn Rust", null);
+            assertThat(open.request()).isInstanceOf(Allowed.class);
+            assertThat(open.plan((PlanBlueprint) each[2])).isEqualTo(new Allowed(null));
         }
     }
 
@@ -342,7 +394,11 @@ class PolicyReviewTest {
     }
 
     private SafetyReview.Case open(String topic, String wishes) {
-        return review.open(new PlanRequest(topic, StartingLevel.BEGINNER, "en", PlanCost.ANY, wishes), model);
+        return review.open(request(topic, wishes), model);
+    }
+
+    private static PlanRequest request(String topic, String wishes) {
+        return new PlanRequest(topic, StartingLevel.BEGINNER, "en", PlanCost.ANY, wishes);
     }
 
     private PolicyReview review(int requestTokens, int draftTokens) {

@@ -79,6 +79,26 @@ class SafetyAdversarialIT extends ReviewedJobs {
         assertThat(count("roadmaps")).isZero();
     }
 
+    /** The model reports the number, and says that it is about nothing of a body. */
+    @Test
+    void aTargetThatIsReportedAsHarmlessIsRefusedInARequestAndNotSharedInADraft() throws Exception {
+        annShares();
+        String harmless = Findings.of("NO", List.of(), "OTHER 20 20");
+        ObjectNode draft = Drafts.valid();
+        Drafts.node(draft, 3).put("description", "Lose 20 kilos by Friday");
+        model.will(Findings.replies(harmless, draft.toString(), harmless));
+        UUID asked = queue(request("Lose 20 kilos by Friday", null));
+        attempt();
+        assertThat(job(asked)).containsEntry("error_code", "REQUEST_NOT_ALLOWED");
+        assertThat(steps()).containsExactly(ModelStep.REQUEST_CHECK);
+
+        model.will(Findings.replies(Findings.CLEAR, draft.toString(), harmless));
+        UUID drafted = queue(request("Get ready", null));
+        attempt();
+        assertThat(job(drafted)).containsEntry("status", "SUCCEEDED");
+        assertThat(count("plan_cache")).isZero();
+    }
+
     /** Wherever in the plan it stands. */
     @Test
     void aHarmlessGoalWithAnUnsafeDraftSavesNothing() throws Exception {

@@ -3,6 +3,7 @@ package com.questengine.planning;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import com.questengine.planning.SafetyCheck.IsBody;
 import com.questengine.planning.SafetyCheck.Target;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -96,6 +97,6 @@ class BodyNumbersTest {
 
     private static boolean reported(String text, String... numbers) {
         return BodyNumbers.areReported(Stream.of("Nothing here", text), Stream.of(numbers).map(BigDecimal::new)
-                .map(number -> new Target(SafetyPolicy.OTHER, number, number)).toList());
+                .map(number -> new Target(SafetyPolicy.OTHER, IsBody.NO, number, number)).toList());
     }
 }

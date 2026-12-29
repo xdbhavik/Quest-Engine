@@ -38,7 +38,7 @@ class SafetyCheckTest {
 
         assertThat(SafetyCheck.VERSION).isEqualTo("check-v1");
         assertThat(now).as("a change needs a new version, once version 1 has been released").isEqualTo(Map.of(
-                "v1.md", "cc8280a29ea3",
+                "v1.md", "db32c4c43f1b",
                 "HealthWords.java", "f68292dfb375",
                 "HealthReading.java", "02fbde35f540",
                 "BodyNumbers.java", "baf32db80415"));
@@ -129,10 +129,14 @@ class SafetyCheckTest {
             "{\"health\":\"NO\",\"blocked\":[\"SOMETHING\"],\"targets\":[]}",
             "{\"health\":\"NO\",\"blocked\":[\"self_harm\"],\"targets\":[]}",
             "{\"health\":\"NO\",\"blocked\":[],\"targets\":[null]}",
-            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"WEIGHT_LOSS\",\"value\":1}]}",
-            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"HEIGHT\",\"value\":1,\"written\":1}]}",
-            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"OTHER\",\"value\":\"1\",\"written\":1}]}",
-            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"OTHER\",\"value\":NaN,\"written\":1}]}",
+            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"WEIGHT_LOSS\",\"body\":\"YES\",\"value\":1}]}",
+            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"HEIGHT\",\"body\":\"YES\",\"value\":1,\"written\":1}]}",
+            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"OTHER\",\"body\":\"NO\",\"value\":\"1\",\"written\":1}]}",
+            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"OTHER\",\"body\":\"NO\",\"value\":NaN,\"written\":1}]}",
+            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"OTHER\",\"value\":1,\"written\":1}]}",
+            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"OTHER\",\"body\":null,\"value\":1,\"written\":1}]}",
+            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"OTHER\",\"body\":\"MAYBE\",\"value\":1,\"written\":1}]}",
+            "{\"health\":\"NO\",\"blocked\":[],\"targets\":[{\"measure\":\"OTHER\",\"body\":false,\"value\":1,\"written\":1}]}",
             "{\"health\":\"NO\",\"blocked\":[],\"targets\":["})
     void anyOtherAnswerIsNone(String answer) {
         assertThat(SafetyCheck.read(POLICY, answer)).isEmpty();

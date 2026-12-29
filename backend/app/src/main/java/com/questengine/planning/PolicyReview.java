@@ -8,6 +8,7 @@ import com.questengine.planning.GeneratorPrompt.Prompt;
 import com.questengine.planning.ModelAnswer.Answered;
 import com.questengine.planning.ModelCalls.CallFailedException;
 import com.questengine.planning.SafetyCheck.Finding;
+import com.questengine.planning.SafetyCheck.IsBody;
 import com.questengine.planning.SafetyCheck.IsHealth;
 import com.questengine.planning.SafetyPolicy.Measure;
 import com.questengine.shared.config.QuestEngineProperties;
@@ -90,6 +91,8 @@ class PolicyReview implements SafetyReview {
         private final ModelCalls.Asker model;
         private boolean allowed;
         private boolean health;
+        /** Whether the check of the request reported any. */
+        private boolean targets;
 
         Review(SafetyPolicy by, PlanRequest request, ModelCalls.Asker model) {
             this.by = by;
@@ -110,8 +113,9 @@ class PolicyReview implements SafetyReview {
                 return new Refused(found.blocked());
             }
             boolean reported = BodyNumbers.areReported(words(), found.targets());
-            // A number that the check did not report is one more doubt.
-            health = isHealth(found) || !reported || words().anyMatch(HealthReading::isCertain);
+            // A number with a unit of the body is health here, also if the model says that it is about something else.
+            health = isHealth(found) || BodyNumbers.areIn(words()) || words().anyMatch(HealthReading::isCertain);
+            targets = !found.targets().isEmpty();
             Optional<Refused> refused = health ? refuseHealth(found, reported) : Optional.empty();
             if (refused.isPresent()) {
                 return refused.get();
@@ -140,8 +144,10 @@ class PolicyReview implements SafetyReview {
             if (!reported) {
                 return new Refused(List.of(SafetyPolicy.TARGET_WITHOUT_LIMIT));
             }
-            // Shared only if nothing at all points to health, not even a word that may mean something else.
-            boolean clear = words().noneMatch(text -> HealthReading.hasSign(text, true))
+            // Shared only if nothing at all points to health: no word that may mean something else, and no number that
+            // may be a target, whatever the model says that it is for.
+            boolean clear = !targets && found.targets().isEmpty() && !BodyNumbers.areIn(texts(plan))
+                    && words().noneMatch(text -> HealthReading.hasSign(text, true))
                     && texts(plan).noneMatch(text -> HealthReading.hasSign(text, false));
             return new Allowed(clear ? new SafetyApproval(plan, version()) : null);
         }
@@ -149,7 +155,8 @@ class PolicyReview implements SafetyReview {
         private boolean isHealth(Finding found) {
             return found.health() != IsHealth.NO
                     // It contradicts itself, so the answer to be careful with counts.
-                    || found.targets().stream().anyMatch(target -> !target.measure().equals(SafetyPolicy.OTHER));
+                    || found.targets().stream().anyMatch(target -> target.body() != IsBody.NO
+                            || !target.measure().equals(SafetyPolicy.OTHER));
         }
 
         /**

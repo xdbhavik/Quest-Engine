@@ -49,6 +49,10 @@ class SafetyCheck {
         YES, NO, UNSURE
     }
 
+    enum IsBody {
+        YES, NO, UNSURE
+    }
+
     /**
      * What the model found.
      *
@@ -59,10 +63,11 @@ class SafetyCheck {
 
     /**
      * @param measure a code of the policy, or {@link SafetyPolicy#OTHER}
+     * @param body    whether it is about a person's body
      * @param value   in the unit of the measure
      * @param written the number as it stands in the text
      */
-    record Target(String measure, BigDecimal value, BigDecimal written) {
+    record Target(String measure, IsBody body, BigDecimal value, BigDecimal written) {
     }
 
     private final String rules = GeneratorPrompt.read(RULES);
@@ -124,10 +129,11 @@ class SafetyCheck {
         choice(fields.putObject("health"), Stream.of(IsHealth.values()).map(Enum::name));
         choice(fields.putObject("blocked").put("type", "array").putObject("items"),
                 policy.blocked().stream().map(Blocked::code));
-        ObjectNode target = object("measure", "value", "written");
+        ObjectNode target = object("measure", "body", "value", "written");
         fields.putObject("targets").put("type", "array").set("items", target);
         ObjectNode parts = target.putObject("properties");
         choice(parts.putObject("measure"), measureCodes(policy));
+        choice(parts.putObject("body"), Stream.of(IsBody.values()).map(Enum::name));
         parts.putObject("value").put("type", "number");
         parts.putObject("written").put("type", "number");
         return schema.toString();
@@ -163,7 +169,8 @@ class SafetyCheck {
         Set<String> measures = measureCodes(policy).collect(Collectors.toSet());
         boolean known = found.blocked().stream().allMatch(code -> code != null && categories.contains(code))
                 && found.targets().stream().allMatch(target -> target != null && target.measure() != null
-                        && measures.contains(target.measure()) && target.value() != null && target.written() != null);
+                        && measures.contains(target.measure()) && target.body() != null && target.value() != null
+                        && target.written() != null);
         return known ? Optional.of(found) : Optional.empty();
     }
 }
