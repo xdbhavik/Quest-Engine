@@ -3,7 +3,6 @@ package com.questengine.planning;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -16,7 +15,7 @@ import java.util.stream.Stream;
 
 /**
  * The text rules for sharing (task 2.2.10). They look for signs of contact details, dates of birth and addresses, of a
- * person writing about themselves, of health ({@link HealthWords}) and of other languages, and refuse what they cannot
+ * person writing about themselves, of health ({@link HealthReading}) and of other languages, and refuse what they cannot
  * read. They are lists and patterns, so they refuse much that is harmless, which only costs a reuse, and they are not
  * proof: above all they cannot tell a person's name from any other word. The user is shown the exact topic for that
  * reason.
@@ -117,11 +116,6 @@ final class SharingRules {
             seekhna seekho kaise kare karna hai belajar untuk yang cara""");
 
     private static final Pattern WORD = Pattern.compile("[a-z0-9]+");
-    private static final Pattern LETTERS = Pattern.compile("[a-z]{2,}");
-    /** One word broken up, such as {@code di-et}. */
-    private static final Pattern BROKEN_WORD = Pattern.compile("[a-z0-9]++(?:[-.'_*/][a-z0-9]++)++");
-    /** One word spelled out, such as {@code d i e t}. */
-    private static final Pattern SPELLED_WORD = Pattern.compile("\\b[a-z](?:[^a-z0-9]{1,3}[a-z]\\b){2,}+");
 
     private SharingRules() {
     }
@@ -166,12 +160,11 @@ final class SharingRules {
         if (holdsContact(lower)) {
             return Optional.of(PrivateReason.CONTACT);
         }
-        // Input and output, not a person.
-        List<String> words = find(WORD, lower.replaceAll("\\bi/o\\b", "io")).toList();
-        if (readings(words, lower).anyMatch(word -> HealthWords.isHealth(word, topic))
-                || HealthWords.isHealth(words, topic) || HealthWords.isHealth(asLetters(words), topic)) {
+        if (HealthReading.hasSign(text, topic)) {
             return Optional.of(PrivateReason.HEALTH);
         }
+        // Input and output, not a person.
+        List<String> words = find(WORD, lower.replaceAll("\\bi/o\\b", "io")).toList();
         if (words.stream().anyMatch(word -> PERSONAL.contains(word) || topic && PERSONAL_TOPIC.contains(word))) {
             return Optional.of(PrivateReason.PERSONAL);
         }
@@ -218,34 +211,6 @@ final class SharingRules {
             int digit = DIGITS.indexOf(found.group());
             return digit < 0 ? found.group() : Integer.toString(digit);
         });
-    }
-
-    /** The words as they are, those broken up put together again, and those with digits read as letters. */
-    private static Stream<String> readings(List<String> words, String lower) {
-        List<String> all = new ArrayList<>(words);
-        Stream.concat(find(BROKEN_WORD, lower), find(SPELLED_WORD, lower))
-                .map(broken -> broken.replaceAll("[^a-z0-9]", ""))
-                .forEach(all::add);
-        return all.stream().flatMap(word -> {
-            if (word.chars().noneMatch(c -> c <= '9') || word.chars().allMatch(c -> c <= '9')) {
-                return Stream.of(word);
-            }
-            String letters = asLetters(word);
-            return Stream.concat(Stream.of(word, letters.replace('1', 'i'), letters.replace('1', 'l')),
-                    // The unit of 10kg.
-                    find(LETTERS, word));
-        });
-    }
-
-    private static String asLetters(String word) {
-        return word.replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's').replace('7', 't');
-    }
-
-    /** For phrases, where a word of digits only stays a number. */
-    private static List<String> asLetters(List<String> words) {
-        return words.stream()
-                .map(word -> word.chars().allMatch(c -> c <= '9') ? word : asLetters(word).replace('1', 'i'))
-                .toList();
     }
 
     /** The punctuation that generated text uses, as its ASCII form. Any other such character stays and is refused. */
