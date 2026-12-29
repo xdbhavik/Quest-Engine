@@ -21,13 +21,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class GenerationJobSchemaIT {
 
     private static final String INSERT = """
-            INSERT INTO generation_jobs (user_id, kind, input_json, client_request_key, deadline_at)
-            VALUES (?, 'GENERATE', '{}', ?, now() + interval '3 minutes')
+            INSERT INTO generation_jobs (user_id, model, allowance_id, kind, input_json, client_request_key,
+                deadline_at)
+            VALUES (?, 'made-up', ?, 'GENERATE', '{}', ?, now() + interval '3 minutes')
             """;
 
     @Autowired
     private JdbcClient jdbc;
     private UUID user;
+    private UUID allowance;
 
     @BeforeEach
     void account() {
@@ -35,13 +37,13 @@ class GenerationJobSchemaIT {
         user = jdbc.sql("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
                         + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60) RETURNING id")
                 .query(UUID.class).single();
-        jdbc.sql(INSERT).params(user, "one").update();
+        allowance = Jobs.allowance(jdbc, user, 1);
+        jdbc.sql(INSERT).params(user, allowance, "one").update();
     }
 
     @AfterEach
     void clear() {
-        jdbc.sql("DELETE FROM generation_jobs").update();
-        jdbc.sql("DELETE FROM users").update();
+        Jobs.clear(jdbc);
     }
 
     @Test
@@ -54,7 +56,7 @@ class GenerationJobSchemaIT {
 
     @Test
     void aRequestKeyIsUsedOncePerUser() {
-        refused("generation_jobs_request_key", INSERT, user, "one");
+        refused("generation_jobs_request_key", INSERT, user, allowance, "one");
     }
 
     @Test
@@ -85,9 +87,23 @@ class GenerationJobSchemaIT {
 
     @Test
     void aJobNeedsItsOwnerAndARealResult() {
-        refused("generation_jobs_user_fk", INSERT, UUID.randomUUID(), "two");
+        refused("generation_jobs_user_fk", INSERT, UUID.randomUUID(), allowance, "two");
+        refused("generation_jobs_allowance_fk", INSERT, user, UUID.randomUUID(), "two");
         refused("generation_jobs_result_fk",
                 "UPDATE generation_jobs SET status = 'SUCCEEDED', result_version_id = gen_random_uuid()");
+    }
+
+    @Test
+    void anAllowanceIsOnePerUserModelAndMonthAndNeverNegative() {
+        refused("ai_allowances_period_key", "INSERT INTO ai_allowances (user_id, model, period_start) "
+                + "SELECT user_id, model, period_start FROM ai_allowances");
+        refused("ai_allowances_period_is_a_month", "UPDATE ai_allowances SET period_start = '2026-03-02'");
+        refused("ai_allowances_reserved_not_negative", "UPDATE ai_allowances SET reserved = -1");
+        refused("ai_allowances_used_not_negative", "UPDATE ai_allowances SET used = -1");
+        refused("ai_allowances_user_fk", "UPDATE ai_allowances SET user_id = gen_random_uuid()");
+        jdbc.sql("DELETE FROM generation_jobs").update();
+        // Account deletion has to remove it, rather than forget it.
+        refused("ai_allowances_user_fk", "DELETE FROM users");
     }
 
     private void refused(String constraint, String sql, Object... params) {

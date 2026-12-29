@@ -108,10 +108,11 @@ abstract class SharedPlansTest {
 
     /** A generation that has succeeded. */
     UUID job(String username) {
-        return jdbc.sql("INSERT INTO generation_jobs (user_id, kind, status, input_json, client_request_key, "
-                        + "deadline_at) VALUES (?, 'GENERATE', 'SUCCEEDED', '{}', ?, now() + interval '1 minute') "
-                        + "RETURNING id")
-                .params(idOf(username), UUID.randomUUID().toString()).query(UUID.class).single();
+        UUID user = idOf(username);
+        return jdbc.sql("INSERT INTO generation_jobs (user_id, model, allowance_id, kind, status, input_json, "
+                        + "client_request_key, deadline_at) VALUES (?, 'made-up', ?, 'GENERATE', 'SUCCEEDED', '{}', ?, "
+                        + "now() + interval '1 minute') RETURNING id")
+                .params(user, Jobs.allowance(jdbc, user, 0), UUID.randomUUID().toString()).query(UUID.class).single();
     }
 
     ApiClient optedIn(String username) throws Exception {

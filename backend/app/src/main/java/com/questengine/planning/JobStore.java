@@ -33,15 +33,20 @@ class JobStore {
     }
 
     /** Empty if the user already has a job with this request key. */
-    Optional<Job> insert(UUID userId, JobKind kind, JsonNode input, String requestKey, Duration deadline) {
+    Optional<Job> insert(UUID userId, JobKind kind, String model, UUID allowance, JsonNode input, String requestKey,
+            Duration deadline) {
         return jdbc.sql("""
-                        INSERT INTO generation_jobs (user_id, kind, input_json, client_request_key, deadline_at)
-                        VALUES (:user, :kind, CAST(:input AS jsonb), :key, now() + make_interval(secs => :seconds))
+                        INSERT INTO generation_jobs (user_id, kind, model, allowance_id, input_json,
+                            client_request_key, deadline_at)
+                        VALUES (:user, :kind, :model, :allowance, CAST(:input AS jsonb), :key,
+                            now() + make_interval(secs => :seconds))
                         ON CONFLICT (user_id, client_request_key) DO NOTHING
                         RETURNING *
                         """)
                 .param("user", userId)
                 .param("kind", kind.name())
+                .param("model", model)
+                .param("allowance", allowance)
                 .param("input", write(input))
                 .param("key", requestKey)
                 .param("seconds", seconds(deadline))
@@ -279,6 +284,7 @@ class JobStore {
                     row.getObject("id", UUID.class),
                     row.getObject("user_id", UUID.class),
                     JobKind.valueOf(row.getString("kind")),
+                    row.getString("model"),
                     JobStatus.valueOf(row.getString("status")),
                     row.getInt("attempts"),
                     json.readTree(row.getString("input_json")),

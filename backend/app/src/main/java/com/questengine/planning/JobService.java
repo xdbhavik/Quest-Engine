@@ -21,26 +21,34 @@ public class JobService {
 
     private static final Logger log = LoggerFactory.getLogger(JobService.class);
 
-    /** The job for a request, and whether this call created it. Only the creating call may charge for it. */
+    /** The job for a request, and whether this call created it. Only the creating call reserved allowance. */
     public record Submission(Job job, boolean created) {
     }
 
     private final JobStore store;
+    private final Allowances allowances;
     private final QuestEngineProperties.Jobs settings;
+    private final QuestEngineProperties.Ai ai;
 
-    JobService(JobStore store, QuestEngineProperties properties) {
+    JobService(JobStore store, Allowances allowances, QuestEngineProperties properties) {
         this.store = store;
+        this.allowances = allowances;
         this.settings = properties.jobs();
+        this.ai = properties.ai();
     }
 
     /**
-     * Queues a job, or returns the one the user already has for this request key, whatever its state. It joins the
-     * caller's transaction, so a reservation made with it is committed or rolled back together with the job. The
-     * deadline runs from now.
+     * Queues a job for the configured model and reserves one unit of the user's allowance for it, or returns the job the
+     * user already has for this request key, whatever its state and at no charge. It joins the caller's transaction, so
+     * job and reservation are committed or rolled back together. The deadline runs from now.
+     *
+     * <p>In a larger transaction, make this the last step: it holds the user's allowance until the end. Check the rate
+     * limit before the transaction begins.
      *
      * @param requestKey chosen by the client and repeated when it retries one request
      * @throws ApiException a 409 if the key was used for another kind of job or other input, or a 400 if the key or the
-     *     input holds a NUL character, which cannot be stored
+     *     input holds a NUL character, which cannot be stored, or a 429 {@code ALLOWANCE_EXHAUSTED}. Each rolls the
+     *     transaction back
      */
     @Transactional
     public Submission submit(UUID userId, JobKind kind, JsonNode input, String requestKey) {
@@ -52,8 +60,11 @@ public class JobService {
         }
         requireStorable("requestKey", requestKey.indexOf('\0') >= 0);
         requireStorable("input", NulCharacters.in(input));
-        return store.insert(userId, kind, input, requestKey, settings.deadline())
+        String model = ai.model();
+        UUID allowance = allowances.current(userId, model);
+        return store.insert(userId, kind, model, allowance, input, requestKey, settings.deadline())
                 .map(job -> {
+                    allowances.reserve(allowance, ai.models().get(model).plansPerMonth());
                     try (JobLog ignored = JobLog.of(job.id())) {
                         log.info("Queued a {} job", kind);
                     }

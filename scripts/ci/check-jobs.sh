@@ -32,6 +32,7 @@ cleanup() {
   {
     echo "BEGIN;"
     echo "DELETE FROM generation_jobs WHERE user_id IN ($owner);"
+    echo "DELETE FROM ai_allowances WHERE user_id IN ($owner);"
     if [ -n "$user_id" ]; then echo "DELETE FROM spring_session WHERE principal_name = '$user_id';"; fi
     echo "DELETE FROM users WHERE username = '$username';"
     echo "DELETE FROM rate_limit_counters WHERE bucket = 'auth:user:$(sha256 "$email")';"
@@ -79,8 +80,11 @@ request POST /api/auth/login 200 "{\"email\":\"$email\",\"password\":\"$password
 user_id=$(sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$work/body")
 [ -n "$user_id" ] || fail "login returned no user ID"
 
-job=$(echo "INSERT INTO generation_jobs (user_id, kind, input_json, client_request_key, deadline_at)
-  VALUES ('$user_id', 'GENERATE', '{}', 'check', now() + interval '3 minutes') RETURNING id;" | psql_db | tr -d '\r')
+job=$(echo "WITH allowance AS (INSERT INTO ai_allowances (user_id, model, period_start, reserved)
+    VALUES ('$user_id', 'check', date_trunc('month', now() AT TIME ZONE 'UTC'), 1) RETURNING id)
+  INSERT INTO generation_jobs (user_id, model, allowance_id, kind, input_json, client_request_key, deadline_at)
+  SELECT '$user_id', 'check', id, 'GENERATE', '{}', 'check', now() + interval '3 minutes' FROM allowance
+  RETURNING id;" | psql_db | tr -d '\r')
 [ -n "$job" ] || fail "no job was written"
 
 request GET "/api/jobs/$job" 200

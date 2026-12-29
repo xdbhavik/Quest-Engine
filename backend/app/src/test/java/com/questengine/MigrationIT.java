@@ -1,6 +1,7 @@
 package com.questengine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -11,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.stream.Stream;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -198,9 +200,8 @@ class MigrationIT {
         execute("INSERT INTO generation_jobs (user_id, kind, input_json, client_request_key, deadline_at) "
                 + "SELECT id, 'GENERATE', '{}', 'one', now() FROM users");
 
-        Flyway current = flyway("classpath:db/migration");
-        assertThat(current.migrate().migrationsExecuted).isPositive();
-        assertThat(current.info().pending()).isEmpty();
+        // To the last migration that takes a database with jobs. The next test is about the one after it.
+        migrateTo("13");
 
         // The account shares nothing and has accepted nothing, and can now accept a policy.
         assertThat(execute("UPDATE users SET updated_at = now() WHERE cache_sharing_since IS NULL")).isEqualTo(1);
@@ -209,6 +210,38 @@ class MigrationIT {
         assertThat(execute("UPDATE roadmap_versions SET origin = 'CACHE' WHERE origin IS NULL")).isEqualTo(1);
         assertThat(execute("UPDATE enrollments SET plan_source = 'CACHED' WHERE plan_source = 'MANUAL'"))
                 .isEqualTo(1);
+    }
+
+    /** No release could create a job, so there is no right model or allowance to fill in for one. */
+    @Test
+    void aJobFromBeforeAllowancesStopsTheMigrationAndNothingIsChanged() throws SQLException {
+        migrateTo("13");
+        execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
+                + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60)");
+        execute("INSERT INTO generation_jobs (user_id, kind, input_json, client_request_key, deadline_at) "
+                + "SELECT id, 'GENERATE', '{}', 'one', now() FROM users");
+        Flyway current = flyway("classpath:db/migration");
+
+        assertThatThrownBy(current::migrate).isInstanceOf(FlywayException.class)
+                .hasMessageContaining("contains null values");
+
+        assertThat(current.info().current().getVersion().getVersion()).isEqualTo("13");
+        assertThat(execute("UPDATE generation_jobs SET updated_at = now()")).isEqualTo(1);
+        // Once an operator has dealt with the job, the migration goes through.
+        execute("DELETE FROM generation_jobs");
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        assertThat(current.info().pending()).isEmpty();
+        assertThat(execute("INSERT INTO ai_allowances (user_id, model, period_start) "
+                + "SELECT id, 'made-up', DATE '2026-03-01' FROM users")).isEqualTo(1);
+    }
+
+    private void migrateTo(String version) {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .target(version)
+                .load()
+                .migrate();
     }
 
     private int execute(String sql) throws SQLException {
