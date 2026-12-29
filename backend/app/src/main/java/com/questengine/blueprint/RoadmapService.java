@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
@@ -37,9 +38,11 @@ class RoadmapService {
     private final OwnerCheck owners;
     private final CurrentUser currentUser;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     RoadmapService(RoadmapRepository roadmaps, RoadmapVersionRepository versions, VersionReader reader,
-            CatalogRepository catalog, OwnerCheck owners, CurrentUser currentUser, Clock clock) {
+            CatalogRepository catalog, OwnerCheck owners, CurrentUser currentUser, Clock clock,
+            ApplicationEventPublisher events) {
         this.roadmaps = roadmaps;
         this.versions = versions;
         this.reader = reader;
@@ -47,6 +50,7 @@ class RoadmapService {
         this.owners = owners;
         this.currentUser = currentUser;
         this.clock = clock;
+        this.events = events;
     }
 
     /** No version is made. The first valid draft becomes version 1. */
@@ -81,7 +85,8 @@ class RoadmapService {
         VersionView latest = roadmap.latestVersionId() == null ? null : reader.read(roadmap.latestVersionId());
         List<PlacementQuestion> placement = latest == null ? List.of() : reader.placement(latest.id());
         return new RoadmapDetail(RoadmapSummary.of(roadmap, latest == null ? null : latest.versionNo()),
-                roadmap.ownerId().equals(currentUser.id()), latest, placement);
+                roadmap.ownerId().equals(currentUser.id()), versions.firstOrigin(id).orElse(null), latest,
+                placement);
     }
 
     @Transactional
@@ -102,11 +107,12 @@ class RoadmapService {
 
     /**
      * Hides the roadmap and keeps its versions, so that learners pinned to one can go on reading it (task 1.4.4).
-     * Enrolling must therefore lock the roadmap and refuse a deleted one.
+     * Enrolling must therefore lock the roadmap and refuse a deleted one. Other modules clean up in this transaction.
      */
     @Transactional
     void delete(UUID id) {
         owned(id).delete(clock.instant());
+        events.publishEvent(new RoadmapDeleted(id));
     }
 
     private Roadmap owned(UUID id) {

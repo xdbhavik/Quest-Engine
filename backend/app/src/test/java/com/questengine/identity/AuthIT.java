@@ -81,6 +81,20 @@ class AuthIT {
         assertThat(response.body()).doesNotContain("bcrypt", PASSWORD);
     }
 
+    /** PolicyIT covers registering while there is a policy. */
+    @Test
+    void withoutAnApprovedPolicyNoneIsShownOrAccepted() throws Exception {
+        HttpResponse<String> response = new ApiClient(port).get("/api/auth/policy");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("{\"policy\":null}");
+
+        // Whoever sends this was shown a policy that is no longer in force.
+        Map<String, Object> body = registration("ann@example.com", "ann");
+        body.put("acceptedPolicyVersion", 1);
+        assertError(new ApiClient(port).post("/api/auth/register", body), 409, "POLICY_CHANGED");
+        assertThat(userCount()).isZero();
+    }
+
     @Test
     void registerKeepsAChosenTimezone() throws Exception {
         Map<String, Object> body = registration("ann@example.com", "ann");
@@ -267,7 +281,7 @@ class AuthIT {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         JsonNode me = ApiClient.body(response);
         assertThat(me.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "username", "email", "role",
-                "timezone", "dailyBudgetMinutes", "streak", "xp");
+                "timezone", "dailyBudgetMinutes", "streak", "xp", "cacheSharing");
         assertThat(me.get("email").asText()).isEqualTo("ann@example.com");
         assertThat(me.get("role").asText()).isEqualTo("USER");
         assertThat(me.at("/streak/current").asInt()).isZero();

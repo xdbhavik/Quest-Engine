@@ -18,17 +18,21 @@ public class RoadmapVersions {
     /**
      * @param latestVersionId null if nothing has been saved
      * @param curated         whether the catalog lists the roadmap
+     * @param cached          whether that version is an unchanged copy from the shared plan cache
      */
-    public record Enrollable(UUID latestVersionId, boolean curated) {
+    public record Enrollable(UUID latestVersionId, boolean curated, boolean cached) {
     }
 
     private final RoadmapRepository roadmaps;
+    private final RoadmapVersionRepository versions;
     private final CatalogRepository catalog;
     private final VersionReader reader;
     private final OwnerCheck owners;
 
-    RoadmapVersions(RoadmapRepository roadmaps, CatalogRepository catalog, VersionReader reader, OwnerCheck owners) {
+    RoadmapVersions(RoadmapRepository roadmaps, RoadmapVersionRepository versions, CatalogRepository catalog,
+            VersionReader reader, OwnerCheck owners) {
         this.roadmaps = roadmaps;
+        this.versions = versions;
         this.catalog = catalog;
         this.reader = reader;
         this.owners = owners;
@@ -45,7 +49,21 @@ public class RoadmapVersions {
         Optional<Roadmap> found = roadmaps.shareLive(roadmapId);
         boolean curated = found.isPresent() && catalog.isListed(roadmapId);
         Roadmap roadmap = curated ? found.get() : owners.require(found, Roadmap::ownerId);
-        return new Enrollable(roadmap.latestVersionId(), curated);
+        UUID latest = roadmap.latestVersionId();
+        boolean cached = latest != null
+                && versions.findById(latest).orElseThrow().origin() == VersionOrigin.CACHE;
+        return new Enrollable(latest, curated, cached);
+    }
+
+    /**
+     * Keeps the caller's own roadmap from being changed or deleted until their transaction ends. Lock the user row
+     * before this.
+     *
+     * @throws com.questengine.shared.error.ApiException a 404 unless the roadmap is the caller's own
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockOwned(UUID roadmapId) {
+        owners.require(roadmaps.shareLive(roadmapId), Roadmap::ownerId);
     }
 
     /** The titles of roadmaps, deleted ones too. No permission check: the caller must already have one. */

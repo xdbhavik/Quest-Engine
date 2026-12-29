@@ -37,6 +37,9 @@ class User {
     @Enumerated(EnumType.STRING)
     @Column(length = 16)
     private Role role;
+    /** Only read here: {@link SharingConsent} changes it. */
+    @Column(insertable = false, updatable = false)
+    private Instant cacheSharingSince;
     @CreationTimestamp
     private Instant createdAt;
     @UpdateTimestamp
@@ -100,6 +103,10 @@ class User {
 
     Role role() {
         return role;
+    }
+
+    boolean sharesPlans() {
+        return cacheSharingSince != null;
     }
 
     void addXp(int xp) {

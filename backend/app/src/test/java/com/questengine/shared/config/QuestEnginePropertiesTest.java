@@ -29,10 +29,14 @@ class QuestEnginePropertiesTest {
             assertThat(properties.graph().maxEdges()).isEqualTo(1000);
             assertThat(properties.requestSize().defaultMax().toBytes()).isEqualTo(64 * 1024);
             assertThat(properties.requestSize().draftMax().toBytes()).isEqualTo(4 * 1024 * 1024);
+            assertThat(properties.planCache().enabled()).as("nothing is shared by default").isFalse();
+            assertThat(properties.planCache().expiry()).isEqualTo(Duration.ofDays(90));
             assertThat(properties.dailyBudget().defaultMinutes()).isPositive();
             assertThat(properties.rateLimits().auth().perIp().window()).isEqualTo(Duration.ofMinutes(1));
             assertThat(properties.rateLimits().authPerEmail().requests())
                     .isGreaterThan(properties.rateLimits().auth().perUser().requests());
+            assertThat(properties.rateLimits().cacheReport().perUser())
+                    .isEqualTo(new QuestEngineProperties.Limit(10, Duration.ofHours(1)));
         });
     }
 
@@ -45,6 +49,8 @@ class QuestEnginePropertiesTest {
     @ParameterizedTest
     @CsvSource({
             "catalog.location, ' ', catalog.location",
+            "policy.location, ' ', policy.location",
+            "plan-cache.expiry, 0s, planCache.expiry",
             "graph.max-nodes, 0, graph.maxNodes",
             "graph.max-edges, -1, graph.maxEdges",
             "request-size.default-max, 0B, requestSize.positive",
@@ -55,6 +61,7 @@ class QuestEnginePropertiesTest {
             "rate-limits.auth-per-email.requests, 0, rateLimits.authPerEmail.requests",
             "rate-limits.auth-per-email.window, 0s, rateLimits.authPerEmail.window",
             "rate-limits.export.per-user.window, 0s, rateLimits.export.perUser.window",
+            "rate-limits.cache-report.per-user.requests, 0, rateLimits.cacheReport.perUser.requests",
     })
     void invalidValuesStopStartup(String key, String value, String field) {
         runner.withPropertyValues("quest-engine." + key + "=" + value).run(context -> {

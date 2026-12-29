@@ -94,6 +94,7 @@ class CatalogIT extends RoadmapApiTest {
         assertThat(roadmap.at("/latestVersion/edges")).hasSize(1);
         assertThat(response.body()).doesNotContain("ownerId", "quest-engine", "approved", "sha256");
         assertThat(roadmap.get("editable").asBoolean()).isFalse();
+        assertThat(roadmap.get("origin").isNull()).isTrue();
     }
 
     @Test

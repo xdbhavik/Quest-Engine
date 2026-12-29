@@ -2,7 +2,10 @@ package com.questengine.blueprint;
 
 import java.sql.Array;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -23,6 +26,8 @@ class CatalogRepository {
             JOIN roadmap_versions v ON v.id = r.latest_version_id
             LEFT JOIN nodes n ON n.version_id = v.id
             WHERE e.active
+              AND (CAST(:key AS varchar) IS NULL
+                   OR EXISTS (SELECT 1 FROM catalog_names m WHERE m.entry_id = e.id AND m.name_key = :key))
             GROUP BY e.id, r.id, v.id
             ORDER BY lower(e.goal), e.template_key
             """;
@@ -34,7 +39,17 @@ class CatalogRepository {
     }
 
     List<CatalogEntry> active() {
+        return active(null);
+    }
+
+    /** The active entry with this name, which is one at most: names are unique over the whole catalog. */
+    Optional<CatalogEntry> activeNamed(String nameKey) {
+        return active(Objects.requireNonNull(nameKey)).stream().findFirst();
+    }
+
+    private List<CatalogEntry> active(String nameKey) {
         return jdbc.sql(ACTIVE)
+                .param("key", nameKey, Types.VARCHAR)
                 .query((row, n) -> new CatalogEntry(row.getString("goal"), names(row.getArray("aliases")),
                         row.getObject("roadmap_id", UUID.class), row.getString("title"), row.getString("goal_text"),
                         row.getInt("version_no"), row.getInt("node_count"), row.getLong("estimated_minutes")))

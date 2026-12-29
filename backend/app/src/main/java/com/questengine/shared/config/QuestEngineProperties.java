@@ -23,7 +23,9 @@ public record QuestEngineProperties(
         @NotNull @Valid RateLimits rateLimits,
         @NotNull @Valid RequestSize requestSize,
         @NotNull @Valid Catalog catalog,
-        @NotNull @Valid Jobs jobs) {
+        @NotNull @Valid PolicyLocation policy,
+        @NotNull @Valid Jobs jobs,
+        @NotNull @Valid PlanCache planCache) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -58,6 +60,17 @@ public record QuestEngineProperties(
     public record Catalog(@NotBlank String location) {
     }
 
+    /**
+     * The shared plan cache. While {@code enabled} is false nothing is shared or served from it. An entry may be served
+     * for {@code expiry} after it was shared; a change applies to entries shared from then on.
+     */
+    public record PlanCache(boolean enabled, @NotNull @DurationMin(minutes = 1) Duration expiry) {
+    }
+
+    /** Where the privacy policy and its approvals are. */
+    public record PolicyLocation(@NotBlank String location) {
+    }
+
     public record Graph(@Min(1) int maxNodes, @Min(1) int maxEdges) {
     }
 
@@ -75,7 +88,7 @@ public record QuestEngineProperties(
     }
 
     /**
-     * One policy for each endpoint group the project plan names in section 10. In the auth policy, the per-user limit of
+     * One policy for each endpoint group the project plan names in section 10, and for reports of shared plans. In the auth policy, the per-user limit of
      * sign-in and registration counts one email from one client address, and {@code authPerEmail} counts that email
      * from all addresses together.
      */
@@ -84,7 +97,8 @@ public record QuestEngineProperties(
             @NotNull @Valid Limit authPerEmail,
             @NotNull @Valid Policy generation,
             @NotNull @Valid Policy fork,
-            @NotNull @Valid Policy export) {
+            @NotNull @Valid Policy export,
+            @NotNull @Valid Policy cacheReport) {
     }
 
     public record Policy(@NotNull @Valid Limit perIp, @NotNull @Valid Limit perUser) {

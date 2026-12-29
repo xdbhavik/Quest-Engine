@@ -12,29 +12,45 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class AccountService {
 
     private final UserRepository users;
     private final PasswordEncoder passwords;
+    private final PolicyAcceptances policy;
+    private final TransactionTemplate transaction;
     private final int defaultDailyBudget;
     /** Checked when no account matches, so an unknown email takes as long as a wrong password. */
     private final String unknownUserHash;
 
-    AccountService(UserRepository users, PasswordEncoder passwords, QuestEngineProperties properties) {
+    AccountService(UserRepository users, PasswordEncoder passwords, PolicyAcceptances policy,
+            TransactionTemplate transaction, QuestEngineProperties properties) {
         this.users = users;
         this.passwords = passwords;
+        this.policy = policy;
+        this.transaction = transaction;
         this.defaultDailyBudget = properties.dailyBudget().defaultMinutes();
         this.unknownUserHash = passwords.encode(UUID.randomUUID().toString());
     }
 
-    /** The unique keys decide duplicates, so two registrations at once cannot both succeed. */
+    /**
+     * The unique keys decide duplicates, so two registrations at once cannot both succeed. While there is a policy in
+     * force, the account and its acceptance are stored together or not at all.
+     */
     void register(RegisterRequest request) {
+        policy.requireCurrent(request.acceptedPolicyVersion());
         User user = new User(request.email(), request.username(), passwords.encode(request.password()),
                 request.timezone() == null ? "UTC" : request.timezone(), defaultDailyBudget);
         try {
-            users.saveAndFlush(user);
+            // Opened after the slow hash, which needs no database connection.
+            transaction.executeWithoutResult(status -> {
+                users.saveAndFlush(user);
+                if (request.acceptedPolicyVersion() != null) {
+                    policy.record(user.id(), request.acceptedPolicyVersion());
+                }
+            });
         } catch (DataIntegrityViolationException ex) {
             throw duplicate(ex);
         }
@@ -66,6 +82,15 @@ class AccountService {
         if (changes.dailyBudgetMinutes() != null) {
             user.changeDailyBudget(changes.dailyBudgetMinutes());
         }
+        return user;
+    }
+
+    /** For a new version, and for an account made before there was a policy (task 2.2.8). */
+    @Transactional
+    User acceptPolicy(UUID id, int version) {
+        User user = users.lockById(id).orElseThrow(AccountService::accountGone);
+        policy.requireCurrent(version);
+        policy.record(id, version);
         return user;
     }
 

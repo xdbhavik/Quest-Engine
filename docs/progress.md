@@ -8,7 +8,7 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-27): start here
 
-**2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). Wait for the user's "continue" before 2.2.
+**2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). **2.2 is built and reviewed** on `feature/2.2-goal-matching-cache` (see the 2.2 section at the end); not pushed. Each package now gets its own branch and pull request (user, 2026-12-29); PR #1 (2.1) is merged.
 Nothing after `d1459b5` is pushed, so CI has not run on it. The Phase 1 standing instruction has ended. **Commit messages carry no Claude
 `Co-Authored-By` or `Claude-Session` lines** (user, 2026-12-28). Text below about stopping at the gate predates this.
 
@@ -703,3 +703,30 @@ reviewed again. Nothing is pushed.
 No handler exists until 2.4, so no job runs in the app. Open: no database socket timeout; `save-timeout` is not checked
 against the lease at startup (record 0045). Test containers were limited in `db451a0` (one test process, 4 cached
 contexts).
+
+## 2.2 Goal matching and shared cache
+
+Built 2026-12-29 from `prompts/2.2-plan.md`, on `feature/2.2-goal-matching-cache`. Full `verify` at `4ea4878`: graph-core
+87, unit 895, integration 838, 0 failures, 1 skipped (`MigrationIT`). Frontend at `04cf8a8` (unchanged since): 241
+passed, typecheck and build clean. At `1084272` the six CI stack scripts and `restore-test.sh` exited 0 and the browser
+run had 14 passed, 1 skipped; they were not rerun after the review fixes, and CI has not run on this branch.
+`reviewer` found no live defect; its findings were fixed in `0681447`, `3bbac9d` and `4ea4878`, which were not reviewed
+again. The one about 2.4 is in record 0046.
+
+| Task | Status | Commits | Open |
+| --- | --- | --- | --- |
+| 2.2.1 Goal matching | Done locally | `8b6f4e3` | |
+| 2.2.2 Cache key | Done locally | `1c9b7bc` | |
+| 2.2.3 Store only checked plans | Done locally | `a9de993` | No caller until 2.4 and 2.5 |
+| 2.2.4 Nothing personal | Done locally | `a9ac178` | |
+| 2.2.5 Private copy | Done locally | `afe64f2`, `982cb90` | No caller until 2.6 |
+| 2.2.6 Opt-in | Done locally | `a9de993` | |
+| 2.2.7 Expiry and off switch | Done locally | `1c9b7bc`, `d65606e` | |
+| 2.2.8 Policy acceptance | **Open** | `04cf8a8`, `0681447` | A person must write and approve the policy text |
+| 2.2.9 Opt-out and removal | Partly | `2494093`, `334a9a3` | Account deletion waits for 4.7.4 |
+| 2.2.10 Screening | Done locally, imperfect | `a9ac178`, `4ea4878` | Word lists miss some health topics and all names |
+| 2.2.11 Report and withdraw | Done locally | `d65606e`, `334a9a3` | No operator alert |
+| 2.2.12 Event log | Done locally | `1c9b7bc`, `1084272`, `3bbac9d` | |
+
+Release acceptance test 2 stays open until 2.6. Before sharing is switched on: the policy text, 2.5's health
+classification and the 2.11.6 screens. Once a policy is approved, CI scripts and browser tests must accept it.

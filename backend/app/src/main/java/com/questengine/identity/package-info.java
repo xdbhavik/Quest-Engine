@@ -1,4 +1,4 @@
 /**
- * Owns users, sessions, CSRF, roles and {@code /me}. First built in Phase 1.
+ * Owns users, sessions, CSRF, roles, {@code /me}, and the privacy policy and who accepted it. First built in Phase 1.
  */
 package com.questengine.identity;

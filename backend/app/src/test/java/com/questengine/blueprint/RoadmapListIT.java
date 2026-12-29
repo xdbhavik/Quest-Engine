@@ -94,6 +94,7 @@ class RoadmapListIT extends RoadmapApiTest {
         JsonNode roadmap = ApiClient.body(ann.get("/api/roadmaps/" + create(ann)));
 
         assertThat(roadmap.get("editable").asBoolean()).isTrue();
+        assertThat(roadmap.get("origin").isNull()).as("made here").isTrue();
     }
 
     private static List<String> ids(ApiClient client, String query) throws Exception {

@@ -1,8 +1,12 @@
 # Added to the application's own settings in tests. The catalog is empty unless a test names a folder of made-up
-# templates, so tests do not depend on what ships.
+# templates, so tests do not depend on what ships. In the same way there is no privacy policy.
 quest-engine:
   # No scheduled job runs during a test unless the test asks for it.
   xp-reconciliation:
     cron: "-"
+  plan-cache:
+    cleanup-cron: "-"
   catalog:
     location: classpath:no-catalog/
+  policy:
+    location: classpath:no-policy/

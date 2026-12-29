@@ -47,7 +47,7 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0028](decisions/0028-plain-text-and-urls.md) | Text is stored as cleaned plain text, and URLs must be web URLs |
 | [0029](decisions/0029-request-bounds.md) | Requests are bounded before they are parsed |
 | [0030](decisions/0030-hostile-input.md) | Invalid input must be cheap to refuse |
-| [0031](decisions/0031-shared-generation-cache.md) | Generated roadmaps are cached and shared between users (not built) |
+| [0031](decisions/0031-shared-generation-cache.md) | Generated roadmaps are cached and shared between users |
 | [0032](decisions/0032-curated-templates.md) | Curated roadmaps are approved template files loaded at startup |
 | [0033](decisions/0033-system-account-and-curated-reads.md) | A system account owns curated roadmaps, which signed-in users may read |
 | [0034](decisions/0034-manual-builder.md) | The builder edits a whole draft in the browser, with forms as the main route |
@@ -62,3 +62,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0043](decisions/0043-app-shell-and-quest-screens.md) | A small router, one query cache, and a graph that is placed in a worker |
 | [0044](decisions/0044-calls-name-their-account.md) | Every call names the account it is made for |
 | [0045](decisions/0045-generation-jobs.md) | Planning work runs as jobs held in PostgreSQL |
+| [0046](decisions/0046-plan-cache-and-policy.md) | How the shared cache is built |

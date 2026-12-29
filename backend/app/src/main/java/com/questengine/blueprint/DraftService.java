@@ -55,7 +55,7 @@ class DraftService {
         check(draft, latest);
 
         Map<String, UUID> keys = DraftKeys.assign(draft.nodes());
-        UUID versionId = writer.insert(roadmapId, latest, draft, keys);
+        UUID versionId = writer.insert(roadmapId, latest, VersionAuthor.USER, null, draft, keys);
         roadmap.advanceTo(versionId);
         // Written now, so that a failure here rolls back before anything is answered.
         roadmaps.flush();

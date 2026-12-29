@@ -32,7 +32,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
 | `progress` | Enrollments, placement, resource selection, pacing, node and checklist progress, daily queue | |
 | `gamification` | The daily activity log, the XP ledger and its reconciliation | Streaks |
-| `planning` | Generation jobs: submit, claim, lease, recovery, status (no handler yet) | Cache, allowance, generation, safety |
+| `planning` | Generation jobs (no handler yet); goal matching and the shared cache (off, no caller yet) | Allowance, generation, safety |
 | `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
 
@@ -66,6 +66,9 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `GET /api/me/daily` | Signed in |
 | `GET /api/enrollments/{id}/daily` | Signed in, owner only |
 | `GET /api/jobs/{id}`, `/api/jobs/{id}/events` | Signed in, owner only |
+| `GET /api/auth/policy` | Public |
+| `POST /api/goals/match`, `POST /api/me/policy-acceptances`, `PUT /api/me/cache-sharing` | Signed in |
+| `POST /api/roadmaps/{id}/cache-report` | Signed in, owner of a cached copy |
 | `GET /api/roadmaps/{id}` of a listed curated roadmap | Any signed-in user |
 | `/api/admin/**` | Admin role. No endpoints yet |
 | Anything else under `/api` | Signed in |
@@ -134,6 +137,8 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `xp_ledger` | `V9` | Every XP award; append-only, unique for an enrollment, reason and thing rewarded |
 | `shedlock` | `V10` | Which instance holds each scheduled job |
 | `generation_jobs` | `V11` | Planning work: owner, state, attempts, lease, deadline, input, result or error |
+| `policy_acceptances` | `V12` | Which policy version a user accepted, and when; `users` holds the sharing opt-in |
+| `plan_cache`, `cache_contributions`, `cache_events` | `V13` | Shared plans without a user, the private link to who shared each, and the cache log |
 
 `V1` only establishes Flyway history. `users.total_xp` is a cached sum of the ledger. Streak columns exist but nothing
 changes them until 2.8.

@@ -1,10 +1,8 @@
 package com.questengine.blueprint;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import com.questengine.shared.content.ContentHash;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.util.HexFormat;
 import java.util.regex.Pattern;
 
 /**
@@ -40,17 +38,7 @@ record TemplateApproval(String sha256, String approvedBy, LocalDate approvedOn, 
      * has the same hash. Inside a JSON string they can only be written escaped, so no value changes.
      */
     static String hash(byte[] file) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (byte each : file) {
-                if (each != '\r') {
-                    digest.update(each);
-                }
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
+        return ContentHash.of(file);
     }
 
     private static LocalDate date(String field, String value) {

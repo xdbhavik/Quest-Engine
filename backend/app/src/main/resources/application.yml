@@ -104,6 +104,9 @@ quest-engine:
   # One folder for each template, inside the app. A new folder needs no code change, only a rebuild.
   catalog:
     location: classpath:catalog/
+  # The privacy policy and terms: v<n>.md, in force once a person has approved it. Until then none is asked for.
+  policy:
+    location: classpath:policy/
   graph:
     max-nodes: 200
     max-edges: 1000
@@ -125,6 +128,12 @@ quest-engine:
     streams-per-user: 5
     stream-limit: 60s
     heartbeat: 15s
+  # Plans shared between users. Off until the policy that describes it is approved. The expiry is a PLACEHOLDER.
+  # Expired entries are removed daily at 04:15 UTC; "-" turns that off.
+  plan-cache:
+    enabled: false
+    expiry: 90d
+    cleanup-cron: "0 15 4 * * *"
   # PLACEHOLDERS: neither plan gives values for the settings below.
   daily-budget:
     default-minutes: 60
@@ -143,3 +152,6 @@ quest-engine:
     export:
       per-ip: { requests: 20, window: 1h }
       per-user: { requests: 20, window: 1h }
+    cache-report:
+      per-ip: { requests: 10, window: 1h }
+      per-user: { requests: 10, window: 1h }

@@ -14,7 +14,9 @@ record RegisterRequest(
         @NotNull @Size(min = Credentials.MIN_PASSWORD_LENGTH) @MaxUtf8Bytes(Credentials.MAX_PASSWORD_BYTES)
         String password,
         @RegionTimezone
-        String timezone) {
+        String timezone,
+        // Required while there is a policy in force, which AccountService checks.
+        Integer acceptedPolicyVersion) {
 
     RegisterRequest {
         email = Credentials.normalize(email);
