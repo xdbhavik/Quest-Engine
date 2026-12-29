@@ -15,7 +15,11 @@ import com.questengine.planning.ModelAnswer.NotAnswered;
 import com.questengine.planning.ModelAnswer.Problem;
 import com.questengine.planning.ModelAnswer.Tokens;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -80,6 +85,8 @@ class GenerateHandlerIT {
     @Autowired
     private Heard heard;
     @Autowired
+    private WrongClock clock;
+    @Autowired
     private JdbcClient jdbc;
     private UUID ann;
 
@@ -104,6 +111,27 @@ class GenerateHandlerIT {
         }
     }
 
+    /** This instance's clock, which need not agree with the database's. */
+    static class WrongClock extends Clock {
+
+        private volatile Duration wrongBy = Duration.ZERO;
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return Clock.offset(Clock.system(zone), wrongBy);
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.now().plus(wrongBy);
+        }
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class Beans {
 
@@ -122,6 +150,12 @@ class GenerateHandlerIT {
         Heard heard() {
             return new Heard();
         }
+
+        @Bean
+        @Primary
+        WrongClock wrongClock() {
+            return new WrongClock();
+        }
     }
 
     @BeforeEach
@@ -132,6 +166,7 @@ class GenerateHandlerIT {
         heard.committed.clear();
         heard.published = 0;
         heard.broken = false;
+        clock.wrongBy = Duration.ZERO;
         ann = Jobs.user(jdbc, "ann");
     }
 
@@ -332,9 +367,54 @@ class GenerateHandlerIT {
         assertFailedWithoutCall("INVALID_INPUT", queue(Jobs.input("{\"goal\": \"chess\"}")));
         assertFailedWithoutCall("INPUT_TOO_LARGE", queue(request("Learn Rust", "\u5b57".repeat(5000))));
         UUID late = queue(RUST);
-        jdbc.sql("UPDATE generation_jobs SET deadline_at = now() + interval '15 seconds' WHERE id = ?").param(late)
-                .update();
+        secondsLeft(late, 15);
         assertFailedWithoutCall("TIMED_OUT", late);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-3600, 0, 3600})
+    void theTimeForACallIsTheDatabasesWhateverThisClockSays(int wrongBySeconds) throws Exception {
+        clock.wrongBy = Duration.ofSeconds(wrongBySeconds);
+        queue(RUST);
+        attempt();
+        secondsLeft(queue(RUST), 45);
+        attempt();
+        UUID late = queue(RUST);
+        secondsLeft(late, 15);
+        attempt();
+
+        assertThat(model.calls()).hasSize(2);
+        assertThat(model.calls().get(0).limit()).isEqualTo(Duration.ofSeconds(60));
+        assertThat(model.calls().get(1).limit()).isBetween(Duration.ofSeconds(25), Duration.ofSeconds(35));
+        assertThat(job(late)).containsEntry("status", "FAILED").containsEntry("error_code", "TIMED_OUT");
+    }
+
+    @Test
+    void aSafetyReviewThatBreaksDownBeforeTheCallCostsNothing() throws Exception {
+        safety.onRequest = null;
+        queue(RUST);
+        UUID owner = UUID.randomUUID();
+        Job job = store.claim(Set.of(JobKind.GENERATE), owner, Duration.ofMinutes(1), 3).orElseThrow();
+
+        assertThatThrownBy(() -> handler.handle(job)).hasMessageContaining("broke down");
+        // What the worker makes of an exception.
+        store.finish(job.id(), owner, new JobOutcome.Retry("INTERNAL_ERROR", null), 3);
+
+        assertThat(model.calls()).isEmpty();
+        assertThat(usage()).containsExactly("1 FAILED 0 0 0.000000 false");
+        assertThat(job(job.id())).containsEntry("status", "QUEUED");
+    }
+
+    @Test
+    void aCallThatBreaksDownKeepsTheEstimate() throws Exception {
+        model.will(call -> {
+            throw new IllegalStateException("After the request was sent");
+        });
+        queue(RUST);
+
+        assertThatThrownBy(this::attempt).hasMessageContaining("After the request");
+
+        assertThat(usage()).as("the estimate stays").containsExactly("1 RUNNING null null 0.095000 true");
     }
 
     /** As after a switch to another provider whose predecessor's key was removed. */
@@ -424,6 +504,11 @@ class GenerateHandlerIT {
         UUID owner = UUID.randomUUID();
         Job job = store.claim(Set.of(JobKind.GENERATE), owner, Duration.ofMinutes(1), 3).orElseThrow();
         return store.finish(job.id(), owner, handler.handle(job), 3);
+    }
+
+    private void secondsLeft(UUID job, int seconds) {
+        jdbc.sql("UPDATE generation_jobs SET deadline_at = now() + make_interval(secs => ?) WHERE id = ?")
+                .params(seconds, job).update();
     }
 
     private UUID queue(PlanRequest request) {

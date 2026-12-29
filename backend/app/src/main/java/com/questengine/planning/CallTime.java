@@ -1,7 +1,6 @@
 package com.questengine.planning;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -18,9 +17,12 @@ final class CallTime {
     private CallTime() {
     }
 
-    /** Empty if no call should be made any more. */
-    static Optional<Duration> before(Instant deadline, Instant now) {
-        Duration left = Duration.between(now, deadline);
+    /**
+     * Empty if no call should be made any more.
+     *
+     * @param left the time until the job's deadline, which only the database can tell
+     */
+    static Optional<Duration> within(Duration left) {
         if (left.compareTo(WORTHWHILE) < 0) {
             return Optional.empty();
         }

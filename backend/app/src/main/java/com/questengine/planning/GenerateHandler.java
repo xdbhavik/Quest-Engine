@@ -1,5 +1,6 @@
 package com.questengine.planning;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.questengine.blueprint.GeneratedPlans;
 import com.questengine.identity.Learners;
 import com.questengine.planning.AiModels.TokenCaps;
@@ -8,9 +9,7 @@ import com.questengine.planning.ModelAnswer.Answered;
 import com.questengine.planning.ModelAnswer.NotAnswered;
 import com.questengine.planning.ModelClient.ModelCall;
 import com.questengine.planning.SupportedModels.SupportedModel;
-import java.time.Clock;
 import java.time.Duration;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
@@ -37,11 +36,11 @@ class GenerateHandler implements JobHandler {
     private final GeneratedPlans plans;
     private final Learners learners;
     private final ApplicationEventPublisher events;
-    private final Clock clock;
+    private final JobStore store;
 
     GenerateHandler(AiModels models, SupportedModels supported, ProviderKeys keys, ModelClient client, AiUsage usage,
             GeneratorPrompt prompts, PlanChecks checks, ObjectProvider<SafetyReview> safety, GeneratedPlans plans,
-            Learners learners, ApplicationEventPublisher events, Clock clock) {
+            Learners learners, ApplicationEventPublisher events, JobStore store) {
         this.models = models;
         this.supported = supported;
         this.keys = keys;
@@ -53,7 +52,7 @@ class GenerateHandler implements JobHandler {
         this.plans = plans;
         this.learners = learners;
         this.events = events;
-        this.clock = clock;
+        this.store = store;
     }
 
     @Override
@@ -67,35 +66,29 @@ class GenerateHandler implements JobHandler {
         return safety != null && !model.isPlaceholder() && keys.haveOurs(model.provider());
     }
 
+    /** What to ask, or if nothing is to be asked, why the job fails. Exactly one of {@code call} and {@code failed}. */
+    private record Prepared(PlanRequest request, ModelCall call, ProviderKey key, JobOutcome.Failed failed) {
+
+        static Prepared failed(String code, JsonNode details) {
+            return new Prepared(null, null, null, new JobOutcome.Failed(code, details));
+        }
+    }
+
     @Override
     public JobOutcome handle(Job job) throws InterruptedException {
-        PlanRequest request = GenerationInput.read(job.input()).orElse(null);
-        if (request == null) {
-            return withoutCall(job, new JobOutcome.Failed("INVALID_INPUT", null));
+        Prepared prepared;
+        try {
+            prepared = prepare(job);
+        } catch (RuntimeException | Error ex) {
+            // Such as a safety review that broke down. No call was made, so the attempt cost nothing.
+            usage.report(job, 0, 0);
+            throw ex;
         }
-        // The job keeps the model it was made with, which the settings may have dropped since.
-        SupportedModel model = supported.find(job.model()).orElse(null);
-        if (model == null) {
-            return withoutCall(job, new JobOutcome.Failed("MODEL_NOT_SUPPORTED", null));
+        if (prepared.failed() != null) {
+            usage.report(job, 0, 0);
+            return prepared.failed();
         }
-        if (safety.request(request) instanceof SafetyReview.Refused refused) {
-            return withoutCall(job, new JobOutcome.Failed("REQUEST_NOT_ALLOWED", PlanChecks.details(refused)));
-        }
-        TokenCaps caps = models.capsPerAttempt(job.model());
-        Optional<Prompt> prompt = prompts.of(request, job.retryErrors(), caps.input());
-        if (prompt.isEmpty()) {
-            return withoutCall(job, new JobOutcome.Failed("INPUT_TOO_LARGE", null));
-        }
-        ProviderKey key = keys.forJob(job, model.provider()).orElse(null);
-        if (key == null) {
-            return withoutCall(job, new JobOutcome.Failed("MODEL_KEY_MISSING", null));
-        }
-        Optional<Duration> limit = CallTime.before(job.deadlineAt(), clock.instant());
-        if (limit.isEmpty()) {
-            return withoutCall(job, new JobOutcome.Failed("TIMED_OUT", null));
-        }
-        ModelAnswer answer = client.call(new ModelCall(job.model(), prompt.get().system(), prompt.get().user(),
-                prompt.get().schema(), caps.output(), limit.get()), key);
+        ModelAnswer answer = client.call(prepared.call(), prepared.key());
         return switch (answer) {
             // It may have cost something all the same, so the attempt stays at the most it may cost.
             case NotAnswered none when none.problem().mayPass() ->
@@ -106,9 +99,41 @@ class GenerateHandler implements JobHandler {
                 if (answered.tokens() != null) {
                     usage.report(job, answered.tokens().input(), answered.tokens().output());
                 }
-                yield judge(job, request, answered);
+                yield judge(job, prepared.request(), answered);
             }
         };
+    }
+
+    /** Everything before the call. */
+    private Prepared prepare(Job job) {
+        PlanRequest request = GenerationInput.read(job.input()).orElse(null);
+        if (request == null) {
+            return Prepared.failed("INVALID_INPUT", null);
+        }
+        // The job keeps the model it was made with, which the settings may have dropped since.
+        SupportedModel model = supported.find(job.model()).orElse(null);
+        if (model == null) {
+            return Prepared.failed("MODEL_NOT_SUPPORTED", null);
+        }
+        if (safety.request(request) instanceof SafetyReview.Refused refused) {
+            return Prepared.failed("REQUEST_NOT_ALLOWED", PlanChecks.details(refused));
+        }
+        TokenCaps caps = models.capsPerAttempt(job.model());
+        Prompt prompt = prompts.of(request, job.retryErrors(), caps.input()).orElse(null);
+        if (prompt == null) {
+            return Prepared.failed("INPUT_TOO_LARGE", null);
+        }
+        ProviderKey key = keys.forJob(job, model.provider()).orElse(null);
+        if (key == null) {
+            return Prepared.failed("MODEL_KEY_MISSING", null);
+        }
+        // Last, so that nothing else uses up the time.
+        Duration limit = CallTime.within(store.timeLeft(job.id())).orElse(null);
+        if (limit == null) {
+            return Prepared.failed("TIMED_OUT", null);
+        }
+        return new Prepared(request, new ModelCall(job.model(), prompt.system(), prompt.user(), prompt.schema(),
+                caps.output(), limit), key, null);
     }
 
     private JobOutcome judge(Job job, PlanRequest request, Answered answer) {
@@ -138,10 +163,5 @@ class GenerateHandler implements JobHandler {
     /** What a plan of this model is found by in the shared cache. */
     private PlanVersions versions(String model) {
         return new PlanVersions(model, GeneratorPrompt.VERSION, checks.version(), safety.version());
-    }
-
-    private JobOutcome withoutCall(Job job, JobOutcome outcome) {
-        usage.report(job, 0, 0);
-        return outcome;
     }
 }

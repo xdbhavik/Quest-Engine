@@ -94,6 +94,23 @@ class JobStore {
     }
 
     /**
+     * The time until a job's deadline, by the database clock, which set it: this instance's clock may be wrong. Zero or
+     * less if it has passed, and zero if the job is gone.
+     */
+    @Transactional(readOnly = true)
+    Duration timeLeft(UUID id) {
+        return jdbc.sql("""
+                        SELECT floor(extract(epoch FROM deadline_at - clock_timestamp()) * 1000)::bigint
+                        FROM generation_jobs WHERE id = ?
+                        """)
+                .param(id)
+                .query(Long.class)
+                .optional()
+                .map(Duration::ofMillis)
+                .orElse(Duration.ZERO);
+    }
+
+    /**
      * Takes the oldest queued job of these kinds, counts the attempt, opens its usage row and gives the job to the lease
      * owner. Jobs that another worker is claiming are skipped rather than waited for.
      */

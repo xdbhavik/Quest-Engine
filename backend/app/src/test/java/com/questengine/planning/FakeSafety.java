@@ -5,6 +5,7 @@ import com.questengine.blueprint.PlanBlueprint;
 /** Approves everything unless the test says otherwise. The real review comes with package 2.5. */
 class FakeSafety implements SafetyReview {
 
+    /** Null to break down. */
     volatile Verdict onRequest;
     /** Null to approve. */
     volatile Verdict onPlan;
@@ -25,6 +26,9 @@ class FakeSafety implements SafetyReview {
 
     @Override
     public Verdict request(PlanRequest request) {
+        if (onRequest == null) {
+            throw new IllegalStateException("The review broke down");
+        }
         return onRequest;
     }
 
