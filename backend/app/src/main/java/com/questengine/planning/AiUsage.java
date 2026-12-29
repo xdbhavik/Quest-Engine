@@ -1,8 +1,6 @@
 package com.questengine.planning;
 
 import java.math.BigDecimal;
-import java.util.Collection;
-import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,18 +44,15 @@ class AiUsage {
         jdbc.sql("DELETE FROM ai_usage WHERE job_id = ? AND outcome = 'RUNNING'").param(job).update();
     }
 
-    /** Closes the open row of each of these jobs, if it has one. A job that was only queued has none. */
+    /** Closes the open row of a job, if it has one. A job that was only queued has none. */
     @Transactional(propagation = Propagation.MANDATORY)
-    void end(Collection<UUID> jobs, AttemptOutcome outcome) {
-        if (jobs.isEmpty()) {
-            return;
-        }
+    void end(UUID job, AttemptOutcome outcome) {
         jdbc.sql("""
                         UPDATE ai_usage SET outcome = :outcome, ended_at = now(), updated_at = now()
-                        WHERE job_id IN (:jobs) AND outcome = 'RUNNING'
+                        WHERE job_id = :job AND outcome = 'RUNNING'
                         """)
                 .param("outcome", outcome.name())
-                .param("jobs", List.copyOf(jobs))
+                .param("job", job)
                 .update();
     }
 

@@ -2,12 +2,8 @@ package com.questengine.planning;
 
 import com.questengine.shared.error.ApiException;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
-import java.util.SortedMap;
-import java.util.TreeMap;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -79,23 +75,23 @@ class Allowances {
     }
 
     /**
-     * Settles jobs that have just become final, in the transaction that made them so. A job becomes final once, so its
-     * unit is settled once. Jobs that are queued again keep theirs and are passed over.
+     * Settles a job that has just become final, in the transaction that made it so. A job becomes final once, so its
+     * unit is settled once. A job that is queued again keeps its unit. A transaction settles one job at most, so that
+     * two of them never each hold an allowance the other wants.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    void settle(List<JobStore.Moved> moved) {
-        // Always in the order of the IDs, so that two settlements cannot each wait for the other.
-        SortedMap<UUID, List<JobStore.Moved>> ended = moved.stream().filter(job -> job.status().isFinished())
-                .collect(Collectors.groupingBy(JobStore.Moved::allowance, TreeMap::new, Collectors.toList()));
-        ended.forEach((allowance, jobs) -> jdbc.sql("""
+    void settle(JobStore.Moved job) {
+        if (!job.status().isFinished()) {
+            return;
+        }
+        jdbc.sql("""
                         UPDATE ai_allowances
-                        SET reserved = reserved - :ended, used = used + :succeeded, updated_at = now()
+                        SET reserved = reserved - 1, used = used + :used, updated_at = now()
                         WHERE id = :id
                         """)
-                .param("ended", jobs.size())
-                .param("succeeded", jobs.stream().filter(job -> job.status() == JobStatus.SUCCEEDED).count())
-                .param("id", allowance)
-                .update());
+                .param("used", job.status() == JobStatus.SUCCEEDED ? 1 : 0)
+                .param("id", job.allowance())
+                .update();
     }
 
     /** Reads only: a user who has asked for nothing this month has no row, and none is made. */

@@ -20,8 +20,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -32,6 +35,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @SpringBootTest(properties = {"quest-engine.jobs.sweep=1h",
         "quest-engine.ai.models.[placeholder-model].plans-per-month=60"})
 @Import(PostgresContainer.class)
+@ExtendWith(OutputCaptureExtension.class)
 class AllowanceSettleIT {
 
     private static final JobOutcome DONE = new JobOutcome.Succeeded(null);
@@ -40,6 +44,8 @@ class AllowanceSettleIT {
     private JobService jobs;
     @Autowired
     private JobStore store;
+    @Autowired
+    private JobSweeper sweeper;
     @Autowired
     private JdbcClient jdbc;
     private UUID ann;
@@ -205,24 +211,71 @@ class AllowanceSettleIT {
         }
     }
 
+    /** The two sweeps meet the users' jobs in opposite orders, so holding two allowances at once would deadlock. */
     @Test
-    void twoSweepersAndASubmitSettleEachJobOnceWithoutADeadlock() throws Exception {
+    void twoSweepsOverTheSameUsersInOppositeOrdersNeitherDeadlockNorSettleTwice(CapturedOutput output)
+            throws Exception {
         UUID bob = Jobs.user(jdbc, "bob");
-        for (int round = 0; round < 10; round++) {
-            String key = "round " + round;
-            queue(key);
-            jobs.submit(bob, JobKind.GENERATE, input("{}"), key);
-            claim();
-            expireLeases();
-            jdbc.sql("UPDATE generation_jobs SET attempts = 3 WHERE status = 'RUNNING'").update();
-            jdbc.sql("UPDATE generation_jobs SET deadline_at = now() WHERE status = 'QUEUED'").update();
+        for (int round = 0; round < 5; round++) {
+            List<UUID> lost = queueTen(bob, ann, "lost " + round);
+            jdbc.sql("UPDATE generation_jobs SET status = 'RUNNING', attempts = 3, lease_owner = gen_random_uuid(), "
+                    + "lease_expires_at = now() WHERE id IN (:ids)").param("ids", lost).update();
+            List<UUID> late = queueTen(ann, bob, "late " + round);
+            jdbc.sql("UPDATE generation_jobs SET deadline_at = now() WHERE id IN (:ids)").param("ids", late).update();
 
-            together(() -> store.recover(3), () -> store.timeOut(), () -> queue(key + " more"));
+            List<List<JobStore.Moved>> moved = together(() -> store.recover(3), () -> store.timeOut());
 
-            store.recover(3);
-            store.timeOut();
+            assertThat(moved.get(0)).extracting(JobStore.Moved::id).containsExactlyElementsOf(lost);
+            assertThat(moved.get(1)).extracting(JobStore.Moved::id).containsExactlyElementsOf(late);
             Jobs.assertCountersMatchJobs(jdbc);
         }
+        assertThat(output.getAll()).doesNotContain("Could not sweep");
+    }
+
+    /** Five jobs of one user and then five of the other, in the order a sweep takes them. */
+    private List<UUID> queueTen(UUID first, UUID second, String key) {
+        List<UUID> made = new java.util.ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            made.add(jobs.submit(i < 5 ? first : second, JobKind.GENERATE, input("{}"), key + " " + i).job().id());
+        }
+        return made;
+    }
+
+    @Test
+    void aWrongCounterHoldsUpOnlyItsOwnJobsUntilItIsRepaired(CapturedOutput output) {
+        UUID bob = Jobs.user(jdbc, "bob");
+        for (String step : List.of("late", "lost")) {
+            UUID broken = queue(step);
+            UUID fine = jobs.submit(bob, JobKind.GENERATE, input("{}"), step).job().id();
+            jdbc.sql("UPDATE generation_jobs SET " + (step.equals("late") ? "deadline_at = now()"
+                    : "status = 'RUNNING', attempts = 3, lease_owner = gen_random_uuid(), lease_expires_at = now()")
+                    + " WHERE id IN (:ids)").param("ids", List.of(broken, fine)).update();
+            // Giving the unit back would now make it less than zero.
+            jdbc.sql("UPDATE ai_allowances SET reserved = 0 WHERE user_id = ?").param(ann).update();
+            Map<String, Object> before = row(broken);
+
+            sweeper.sweep();
+            assertThat(row(fine)).containsEntry("status", "FAILED");
+            assertThat(row(broken)).isEqualTo(before);
+            assertThat(reserved(bob)).isZero();
+
+            jdbc.sql("UPDATE ai_allowances SET reserved = 1 WHERE user_id = ?").param(ann).update();
+            store.timeOut();
+            store.recover(3);
+            assertThat(row(broken)).containsEntry("status", "FAILED");
+            assertThat(reserved(ann)).isZero();
+            assertThat(output.getAll()).contains("Could not sweep job " + broken);
+        }
+        assertThat(output.getAll()).doesNotContain("Failing row", ann.toString());
+    }
+
+    private Map<String, Object> row(UUID id) {
+        return jdbc.sql("SELECT * FROM generation_jobs WHERE id = ?").param(id).query().singleRow();
+    }
+
+    private int reserved(UUID user) {
+        return jdbc.sql("SELECT reserved FROM ai_allowances WHERE user_id = ?").param(user).query(Integer.class)
+                .single();
     }
 
     @SafeVarargs

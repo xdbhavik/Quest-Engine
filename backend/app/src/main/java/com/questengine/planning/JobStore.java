@@ -9,32 +9,43 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Every statement on the job table. All times are the database's. */
 @Repository
 class JobStore {
+
+    private static final Logger log = LoggerFactory.getLogger(JobStore.class);
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final EntityManager entities;
     private final AiUsage usage;
     private final Allowances allowances;
+    private final TransactionTemplate transaction;
     private final Duration saveTimeout;
 
     JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, AiUsage usage, Allowances allowances,
-            QuestEngineProperties properties) {
+            PlatformTransactionManager transactions, QuestEngineProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.entities = entities;
         this.usage = usage;
         this.allowances = allowances;
+        this.transaction = new TransactionTemplate(transactions);
         this.saveTimeout = properties.jobs().saveTimeout();
     }
 
@@ -198,9 +209,8 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .optional();
-        ended.ifPresent(job -> usage.end(List.of(job.id()),
+        ended.ifPresent(job -> close(job,
                 status == JobStatus.SUCCEEDED ? AttemptOutcome.SUCCEEDED : AttemptOutcome.FAILED));
-        allowances.settle(ended.stream().toList());
         return ended.isPresent();
     }
 
@@ -209,23 +219,27 @@ class JobStore {
     }
 
     /** Fails every unfinished job whose deadline has passed. A locked job is left for the next sweep. */
-    @Transactional
     List<Moved> timeOut() {
-        List<Moved> moved = jdbc.sql("""
+        List<UUID> late = jdbc.sql("""
+                        SELECT id FROM generation_jobs
+                        WHERE status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
+                        ORDER BY created_at, id
+                        """)
+                .query(UUID.class)
+                .list();
+        return sweep(late, AttemptOutcome.TIMED_OUT, id -> jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = 'FAILED', error_code = 'TIMED_OUT', lease_owner = NULL, lease_expires_at = NULL,
                             updated_at = now()
-                        WHERE id IN (
+                        WHERE id = (
                             SELECT id FROM generation_jobs
-                            WHERE status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
+                            WHERE id = :id AND status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
                             FOR UPDATE SKIP LOCKED)
                         RETURNING id, status, allowance_id
                         """)
+                .param("id", id)
                 .query(JobStore::moved)
-                .list();
-        usage.end(ids(moved), AttemptOutcome.TIMED_OUT);
-        allowances.settle(moved);
-        return moved;
+                .optional());
     }
 
     /**
@@ -233,25 +247,59 @@ class JobStore {
      * Running it twice, also at the same moment, moves each job once. A locked job is left for the
      * next sweep.
      */
-    @Transactional
     List<Moved> recover(int maxAttempts) {
-        List<Moved> moved = jdbc.sql("""
+        List<UUID> lost = jdbc.sql("""
+                        SELECT id FROM generation_jobs WHERE status = 'RUNNING' AND lease_expires_at <= now()
+                        ORDER BY created_at, id
+                        """)
+                .query(UUID.class)
+                .list();
+        return sweep(lost, AttemptOutcome.LEASE_EXPIRED, id -> jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = CASE WHEN attempts < :max THEN 'QUEUED' ELSE 'FAILED' END,
                             error_code = CASE WHEN attempts < :max THEN NULL ELSE 'LEASE_EXPIRED' END,
                             lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
-                        WHERE id IN (
+                        WHERE id = (
                             SELECT id FROM generation_jobs
-                            WHERE status = 'RUNNING' AND lease_expires_at <= now()
+                            WHERE id = :id AND status = 'RUNNING' AND lease_expires_at <= now()
                             FOR UPDATE SKIP LOCKED)
                         RETURNING id, status, allowance_id
                         """)
+                .param("id", id)
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
-                .list();
-        usage.end(ids(moved), AttemptOutcome.LEASE_EXPIRED);
-        allowances.settle(moved);
-        return moved;
+                .optional());
+    }
+
+    /**
+     * Moves each job in a transaction of its own, which checks again that the job is due. So a job that cannot be moved
+     * or settled holds up no other, and no two sweeps can each hold an allowance the other wants. Such a job stays as it
+     * is, unsettled, and is tried again by every sweep until its cause is repaired.
+     */
+    private List<Moved> sweep(List<UUID> due, AttemptOutcome outcome, Function<UUID, Optional<Moved>> move) {
+        List<Moved> done = new ArrayList<>();
+        for (UUID id : due) {
+            try (JobLog ignored = JobLog.of(id)) {
+                transaction.execute(status -> {
+                    Optional<Moved> moved = move.apply(id);
+                    moved.ifPresent(job -> close(job, outcome));
+                    return moved;
+                }).ifPresent(done::add);
+            } catch (CannotCreateTransactionException ex) {
+                // No database. Each of the other jobs would wait for it in vain.
+                throw ex;
+            } catch (RuntimeException ex) {
+                // Only the type: a database message can repeat the row.
+                log.error("Could not sweep job {}: {}", id, ex.getClass().getName());
+            }
+        }
+        return done;
+    }
+
+    /** What follows from moving a job, in the same transaction: its usage row first, then its allowance. */
+    private void close(Moved job, AttemptOutcome outcome) {
+        usage.end(job.id(), outcome);
+        allowances.settle(job);
     }
 
     /** Gives back a job that this owner will not finish. The attempt counts. */
@@ -270,8 +318,7 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .optional();
-        moved.ifPresent(job -> usage.end(List.of(job.id()), AttemptOutcome.INTERRUPTED));
-        allowances.settle(moved.stream().toList());
+        moved.ifPresent(job -> close(job, AttemptOutcome.INTERRUPTED));
         return moved;
     }
 
@@ -291,10 +338,6 @@ class JobStore {
                 .optional();
         moved.ifPresent(job -> usage.cancel(job.id()));
         return moved;
-    }
-
-    private static List<UUID> ids(List<Moved> moved) {
-        return moved.stream().map(Moved::id).toList();
     }
 
     private static Moved moved(ResultSet row, int number) throws SQLException {
