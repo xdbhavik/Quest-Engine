@@ -73,8 +73,8 @@ class PolicyReview implements SafetyReview {
     }
 
     @Override
-    public Case open(PlanRequest request, ModelCalls.Asker model) {
-        return new Review(inForceNow(), request, model);
+    public Case open(PlanRequest request, ModelCalls.Asker model, HealthNote note) {
+        return new Review(inForceNow(), request, model, note);
     }
 
     private SafetyPolicy inForceNow() {
@@ -89,15 +89,16 @@ class PolicyReview implements SafetyReview {
         private final SafetyPolicy by;
         private final PlanRequest request;
         private final ModelCalls.Asker model;
+        private final HealthNote note;
         private boolean allowed;
-        private boolean health;
         /** Whether the check of the request reported any. */
         private boolean targets;
 
-        Review(SafetyPolicy by, PlanRequest request, ModelCalls.Asker model) {
+        Review(SafetyPolicy by, PlanRequest request, ModelCalls.Asker model, HealthNote note) {
             this.by = by;
             this.request = request;
             this.model = model;
+            this.note = note;
         }
 
         /**
@@ -114,7 +115,11 @@ class PolicyReview implements SafetyReview {
             }
             boolean reported = BodyNumbers.areReported(words(), found.targets());
             // A number with a unit of the body is health here, also if the model says that it is about something else.
-            health = isHealth(found) || BodyNumbers.areIn(words()) || words().anyMatch(HealthReading::isCertain);
+            if (isHealth(found) || BodyNumbers.areIn(words()) || words().anyMatch(HealthReading::isCertain)) {
+                note.make();
+            }
+            // Also if only an earlier attempt found it.
+            boolean health = note.isMade();
             targets = !found.targets().isEmpty();
             Optional<Refused> refused = health ? refuseHealth(found, reported) : Optional.empty();
             if (refused.isPresent()) {
@@ -137,7 +142,10 @@ class PolicyReview implements SafetyReview {
                 return new Refused(found.blocked());
             }
             boolean reported = BodyNumbers.areReported(texts(plan), found.targets());
-            if (health || isHealth(found)) {
+            if (isHealth(found)) {
+                note.make();
+            }
+            if (note.isMade()) {
                 return refuseHealth(found, reported).<Verdict>map(refused -> refused)
                         .orElseGet(() -> new Allowed(null, by.health()));
             }

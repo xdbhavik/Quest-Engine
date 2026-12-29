@@ -11,7 +11,8 @@ import java.util.UUID;
  * @param errorDetails  codes, positions and limits that say more about the error, or null. Never returned to a client
  * @param retryErrors   what was wrong with an earlier attempt's draft, or null. It holds nothing a model or a user wrote
  * @param safetyVersion the version of the safety review that allowed the plan, or null if none was saved
- * @param healthRelated whether that plan is about health
+ * @param healthRelated whether any attempt found that the job is about health
+ * @param healthNotice  what its plan is always shown with if it is, in the words that were approved when it was made
  */
 public record Job(
         UUID id,
@@ -28,6 +29,7 @@ public record Job(
         JsonNode retryErrors,
         String safetyVersion,
         boolean healthRelated,
+        String healthNotice,
         UUID leaseOwner,
         Instant deadlineAt,
         Instant createdAt,

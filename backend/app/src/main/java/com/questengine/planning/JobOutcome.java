@@ -26,8 +26,12 @@ public sealed interface JobOutcome {
         UUID save();
     }
 
-    /** What the safety review that allowed a plan is recorded as. */
-    record Reviewed(String safetyVersion, boolean healthRelated) {
+    /**
+     * What the safety review that allowed a plan is recorded as.
+     *
+     * @param healthNotice the approved words that the plan is always shown with if it is about health, or else null
+     */
+    record Reviewed(String safetyVersion, String healthNotice) {
         public Reviewed {
             Objects.requireNonNull(safetyVersion);
         }

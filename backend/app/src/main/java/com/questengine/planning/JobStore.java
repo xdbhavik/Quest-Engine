@@ -169,6 +169,17 @@ class JobStore {
                 .update());
     }
 
+    /** Writes down for good that the job is about health. It does nothing if the job is no longer this owner's. */
+    void noteHealth(UUID id, UUID owner) {
+        jdbc.sql("""
+                        UPDATE generation_jobs SET health_related = true, updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .update();
+    }
+
     /** False if the job is no longer this owner's or its deadline has passed. */
     boolean renew(UUID id, UUID owner, Duration lease) {
         return jdbc.sql("""
@@ -245,7 +256,7 @@ class JobStore {
                         UPDATE generation_jobs
                         SET status = CASE WHEN :retry AND attempts < :max THEN 'QUEUED' ELSE :status END,
                             result_version_id = CAST(:result AS uuid),
-                            safety_version = CAST(:safety AS varchar), health_related = :health,
+                            safety_version = CAST(:safety AS varchar), health_notice = CAST(:notice AS varchar),
                             error_code = CASE WHEN :retry AND attempts < :max THEN NULL
                                               ELSE CAST(:code AS varchar) END,
                             error_details = CASE WHEN :retry AND attempts < :max THEN NULL
@@ -265,7 +276,7 @@ class JobStore {
                 .param("status", status.name())
                 .param("result", result)
                 .param("safety", reviewed == null ? null : reviewed.safetyVersion())
-                .param("health", reviewed != null && reviewed.healthRelated())
+                .param("notice", reviewed == null ? null : reviewed.healthNotice())
                 .param("code", errorCode)
                 .param("details", errorDetails == null ? null : write(errorDetails))
                 .param("retry", wait != null)
@@ -445,6 +456,7 @@ class JobStore {
                     details(row.getString("retry_errors")),
                     row.getString("safety_version"),
                     row.getBoolean("health_related"),
+                    row.getString("health_notice"),
                     row.getObject("lease_owner", UUID.class),
                     row.getTimestamp("deadline_at").toInstant(),
                     row.getTimestamp("created_at").toInstant(),

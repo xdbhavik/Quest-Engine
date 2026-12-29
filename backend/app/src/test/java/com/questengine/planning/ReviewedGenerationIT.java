@@ -82,7 +82,8 @@ class ReviewedGenerationIT extends ReviewedJobs {
         attempt();
 
         assertThat(job(job)).containsEntry("status", "SUCCEEDED")
-                .containsEntry("safety_version", SafetyFixtures.version(1, true)).containsEntry("health_related", true);
+                .containsEntry("safety_version", SafetyFixtures.version(1, true)).containsEntry("health_related", true)
+                .containsEntry("health_notice", SafetyFixtures.PROFESSIONAL);
         assertThat(model.calls().get(1).user()).contains("healthLimits", "WEIGHT_LOSS");
         assertThat(jdbc.sql("""
                         SELECT n.title FROM nodes n WHERE NOT EXISTS
@@ -90,6 +91,36 @@ class ReviewedGenerationIT extends ReviewedJobs {
                         """).query(String.class).list()).containsExactly(SafetyFixtures.DISCLAIMER);
         assertThat(count("nodes")).isEqualTo(11);
         assertThat(count("plan_cache")).isZero();
+    }
+
+    /** Every way in which an attempt that found it can end before a plan is saved. */
+    @Test
+    void healthThatOneAttemptFoundIsNotForgottenByTheNext() throws Exception {
+        String unsure = Findings.of("UNSURE", List.of());
+        String valid = Drafts.valid().toString();
+        List<FakeModel.Reply> first = List.of(
+                Findings.replies(unsure, "not a plan", Findings.CLEAR),
+                Findings.replies(unsure, valid, "It is safe."),
+                call -> Findings.step(call) == ModelStep.DRAFT ? new NotAnswered(Problem.MODEL_BUSY)
+                        : Findings.replies(unsure, valid, Findings.CLEAR).to(call),
+                // Found only in the draft.
+                Findings.replies(Findings.CLEAR, valid, Findings.of("UNSURE", List.of(), "WEIGHT_LOSS 20 20")));
+        for (FakeModel.Reply failing : first) {
+            account();
+            annShares();
+            model.will(failing);
+            UUID job = queue(RUST);
+            attempt();
+            assertThat(job(job)).containsEntry("status", "QUEUED").containsEntry("health_related", true);
+
+            model.will(Findings.replies(Findings.CLEAR, valid, Findings.CLEAR));
+            attempt();
+
+            assertThat(job(job)).containsEntry("status", "SUCCEEDED").containsEntry("health_related", true)
+                    .containsEntry("health_notice", SafetyFixtures.PROFESSIONAL);
+            assertThat(count("nodes")).isEqualTo(11);
+            assertThat(count("plan_cache")).isZero();
+        }
     }
 
     @Test

@@ -324,18 +324,19 @@ class PlanChecksTest {
     @Test
     void noHealthPlanWithoutItsDisclaimerCanEvenBeMade() throws Exception {
         PlanBlueprint plan = ((Passed) check(Drafts.valid())).plan();
-        SafetyPolicy.Disclaimer disclaimer = SafetyFixtures.policy().health().disclaimer();
+        SafetyPolicy.Health health = SafetyFixtures.policy().health();
+        SafetyPolicy.Disclaimer disclaimer = health.disclaimer();
         PlanBlueprint right = DisclaimerStep.before(plan, disclaimer);
         List<PlanBlueprint> wrong = List.of(plan,
                 new PlanBlueprint(right.nodes(), right.edges().subList(1, right.edges().size())),
                 DisclaimerStep.before(plan, new SafetyPolicy.Disclaimer("Other", disclaimer.text(), "x")),
                 DisclaimerStep.before(right, new SafetyPolicy.Disclaimer("Before", "x", "x")));
 
-        assertThat(new Passed(right, null, disclaimer).isAboutHealth()).isTrue();
+        assertThat(new Passed(right, null, health).isAboutHealth()).isTrue();
         for (PlanBlueprint each : wrong) {
-            assertThatThrownBy(() -> new Passed(each, null, disclaimer)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new Passed(each, null, health)).isInstanceOf(IllegalArgumentException.class);
         }
-        assertThatThrownBy(() -> new Passed(right, new SafetyApproval(right, "s"), disclaimer))
+        assertThatThrownBy(() -> new Passed(right, new SafetyApproval(right, "s"), health))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new SafetyReview.Allowed(new SafetyApproval(plan, "s"),
                 SafetyFixtures.policy().health())).isInstanceOf(IllegalArgumentException.class);

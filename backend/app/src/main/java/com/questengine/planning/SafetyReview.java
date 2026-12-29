@@ -24,8 +24,17 @@ interface SafetyReview {
      * Opens the review of one attempt at a request.
      *
      * @param model what its model calls are made and paid for with
+     * @param note  what earlier attempts found, and where to write down at once what this one finds
      */
-    Case open(PlanRequest request, ModelCalls.Asker model);
+    Case open(PlanRequest request, ModelCalls.Asker model, HealthNote note);
+
+    /** That a job is about health. Once made it stands for all its attempts, whatever a model says later. */
+    interface HealthNote {
+
+        boolean isMade();
+
+        void make();
+    }
 
     /** One request and the plan that was made for it, in this order. */
     interface Case {

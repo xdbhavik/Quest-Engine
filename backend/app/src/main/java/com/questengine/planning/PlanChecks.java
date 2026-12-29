@@ -12,7 +12,7 @@ import com.questengine.blueprint.PlanProblem;
 import com.questengine.blueprint.PlanRules;
 import com.questengine.blueprint.ResourceCost;
 import com.questengine.planning.ModelCalls.CallFailedException;
-import com.questengine.planning.SafetyPolicy.Disclaimer;
+import com.questengine.planning.SafetyPolicy.Health;
 import com.questengine.planning.SafetyPolicy.Measure;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.content.ContentHash;
@@ -54,19 +54,24 @@ class PlanChecks {
     /**
      * @param plan       what is saved
      * @param approval   null if the plan may not be shared
-     * @param disclaimer what the plan begins with if it is about health, or else null
+     * @param health     what applies to the plan if it is about health, or else null. It begins with the disclaimer
      */
-    record Passed(PlanBlueprint plan, SafetyApproval approval, Disclaimer disclaimer) implements Result {
+    record Passed(PlanBlueprint plan, SafetyApproval approval, Health health) implements Result {
 
         /** Nothing else is ever saved, so no health plan is without its disclaimer. */
         Passed {
-            if (disclaimer != null && (approval != null || !DisclaimerStep.comesFirst(plan, disclaimer))) {
+            if (health != null && (approval != null || !DisclaimerStep.comesFirst(plan, health.disclaimer()))) {
                 throw new IllegalArgumentException("A plan about health begins with the disclaimer and is not shared");
             }
         }
 
         boolean isAboutHealth() {
-            return disclaimer != null;
+            return health != null;
+        }
+
+        /** What it must always be shown with, or null. */
+        String healthNotice() {
+            return health == null ? null : health.professional();
         }
 
         @Override
@@ -130,14 +135,13 @@ class PlanChecks {
         if (allowed.health() == null) {
             return new Passed(plan, allowed.approval(), null);
         }
-        Disclaimer disclaimer = allowed.health().disclaimer();
-        PlanBlueprint whole = DisclaimerStep.before(plan, disclaimer);
+        PlanBlueprint whole = DisclaimerStep.before(plan, allowed.health().disclaimer());
         // The step is ours, so the model cannot put anything right that is wrong now.
         if (!rules.clean(whole).equals(whole) || !rules.fieldProblems(whole).isEmpty()
                 || !rules.graphProblems(whole).isEmpty()) {
             throw new IllegalStateException("The plan is not valid with the disclaimer");
         }
-        return new Passed(whole, null, disclaimer);
+        return new Passed(whole, null, allowed.health());
     }
 
     private List<PlanProblem> feasibility(PlanBlueprint plan) {

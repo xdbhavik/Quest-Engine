@@ -9,6 +9,7 @@ import com.questengine.shared.config.QuestEngineProperties.Safety;
 import com.questengine.shared.config.QuestEngineProperties.Tokens;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,7 @@ class JobMessagesTest {
             // Nothing that the user could put right.
             "SAFETY_CHECK_FAILED, -, -", "INVALID_OUTPUT, SELF_HARM, -", "TIMED_OUT, -, -"})
     void eachReasonHasItsWords(String error, String reason, String message) throws Exception {
-        JobResponse told = messages.describe(job(JobStatus.FAILED, error, reason, false));
+        JobResponse told = messages.describe(job(JobStatus.FAILED, error, reason, null));
 
         assertThat(told.message()).isEqualTo(message);
         assertThat(told.healthNotice()).isNull();
@@ -59,11 +60,19 @@ class JobMessagesTest {
     }
 
     @Test
+    void aPlanAboutHealthKeepsTheNoticeItWasMadeWithWhateverPolicyIsInForce() throws Exception {
+        String made = "TEST ONLY: approved when the plan was made.";
+        temp.resolve("v1.health.approval.json").toFile().delete();
+        for (JobMessages later : List.of(messages, messages(new SafetyFixtures(temp).location()),
+                messages("classpath:no-safety/"))) {
+            assertThat(later.describe(job(JobStatus.SUCCEEDED, null, null, made)).healthNotice()).isEqualTo(made);
+        }
+    }
+
+    @Test
     void onlyAPlanAboutHealthComesWithTheNotice() throws Exception {
-        assertThat(messages.describe(job(JobStatus.SUCCEEDED, null, null, true)).healthNotice())
-                .isEqualTo(SafetyFixtures.PROFESSIONAL);
-        assertThat(messages.describe(job(JobStatus.SUCCEEDED, null, null, false)).healthNotice()).isNull();
-        assertThat(messages.describe(job(JobStatus.SUCCEEDED, null, null, true)).message()).isNull();
+        assertThat(messages.describe(job(JobStatus.SUCCEEDED, null, null, null)).healthNotice()).isNull();
+        assertThat(messages.describe(job(JobStatus.SUCCEEDED, null, null, "x")).message()).isNull();
     }
 
     @ParameterizedTest
@@ -72,15 +81,15 @@ class JobMessagesTest {
     void withoutAPolicyThereAreNoWordsAndNoError(String reason) throws Exception {
         JobMessages none = messages("classpath:no-safety/");
 
-        assertThat(none.describe(job(JobStatus.FAILED, "REQUEST_NOT_ALLOWED", reason, false)).message()).isNull();
-        assertThat(none.describe(job(JobStatus.SUCCEEDED, null, null, true)).healthNotice()).isNull();
+        assertThat(none.describe(job(JobStatus.FAILED, "REQUEST_NOT_ALLOWED", reason, null)).message()).isNull();
     }
 
-    private static Job job(JobStatus status, String error, String reason, boolean health) throws Exception {
+    private static Job job(JobStatus status, String error, String reason, String notice) throws Exception {
         JsonNode details = reason == null ? null : new ObjectMapper()
                 .readTree("{\"stage\":\"SAFETY\",\"problems\":[{\"code\":\"" + reason + "\"},{\"code\":\"OTHER\"}]}");
         return new Job(UUID.randomUUID(), UUID.randomUUID(), JobKind.GENERATE, "m", KeySource.OURS, status, 1, null,
-                null, error, details, null, null, health, null, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH);
+                null, error, details, null, null, notice != null, notice, null,
+                Instant.EPOCH, Instant.EPOCH, Instant.EPOCH);
     }
 
     private static JobMessages messages(String location) {

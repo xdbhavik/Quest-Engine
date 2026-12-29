@@ -53,6 +53,6 @@ class GenerateHandlerTest {
         ModelChoices choices = new ModelChoices(models, supported,
                 new ProviderKeys(new MockEnvironment().withProperty(key, "made-up")),
                 OwnKeySecrets.cipher(1, OwnKeySecrets.ONE), properties);
-        return new GenerateHandler(choices, null, null, null, safety, null, null, null, null);
+        return new GenerateHandler(choices, null, null, null, safety, null, null, null, null, null);
     }
 }

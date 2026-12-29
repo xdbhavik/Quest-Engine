@@ -8,7 +8,7 @@ import java.util.UUID;
  * details stay on the server.
  *
  * @param message      why the request or the plan was not allowed, in the words of the safety policy. Null if it was
- * @param healthNotice what a plan about health must be shown with, in the same words. Null for any other
+ * @param healthNotice what a plan about health must be shown with, in the words approved for it. Null for any other
  */
 record JobResponse(
         UUID id,

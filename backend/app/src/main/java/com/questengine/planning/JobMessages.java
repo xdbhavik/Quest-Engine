@@ -7,8 +7,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Tells a job's owner in the words of the safety policy why nothing was planned, and what a health plan is shown with
- * (tasks 2.5.3 and 2.5.4). The words are those of the policy in force when the job is read. Only codes are looked at,
- * so nothing that a user or a model wrote can come back.
+ * (tasks 2.5.3 and 2.5.4). A refusal is told in the words of the policy in force when the job is read. The notice is the
+ * one that was approved when the plan was made, and stays whatever becomes of the policy. Only codes are looked at, so
+ * nothing that a user or a model wrote can come back.
  */
 @Component
 class JobMessages {
@@ -22,7 +23,7 @@ class JobMessages {
     JobResponse describe(Job job) {
         Optional<SafetyPolicy> policy = review.policy();
         return JobResponse.of(job, policy.map(words -> message(job, words)).orElse(null),
-                policy.map(words -> healthNotice(job, words)).orElse(null));
+                job.healthNotice());
     }
 
     /** Null if safety had nothing to do with how the job ended. */
@@ -56,9 +57,5 @@ class JobMessages {
                     .findFirst()
                     .orElse(general);
         };
-    }
-
-    private static String healthNotice(Job job, SafetyPolicy policy) {
-        return job.healthRelated() && policy.health() != null ? policy.health().professional() : null;
     }
 }

@@ -256,7 +256,7 @@ class MigrationIT {
         assertThat(execute("UPDATE ai_usage SET updated_at = now() WHERE key_source = 'OURS'")).isEqualTo(1);
         // Nothing reviewed its plan, for it has none.
         assertThat(execute("UPDATE generation_jobs SET updated_at = now() WHERE safety_version IS NULL "
-                + "AND NOT health_related")).isEqualTo(1);
+                + "AND NOT health_related AND health_notice IS NULL")).isEqualTo(1);
         // The account can now save a key.
         assertThat(execute("INSERT INTO user_api_keys (user_id, provider, ciphertext, nonce, secret_version) "
                 + "SELECT id, 'GROQ', decode(repeat('00', 17), 'hex'), decode(repeat('00', 12), 'hex'), 1 "

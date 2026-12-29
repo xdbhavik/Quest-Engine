@@ -28,10 +28,11 @@ class GenerateHandler implements JobHandler {
     private final GeneratedPlans plans;
     private final Learners learners;
     private final ApplicationEventPublisher events;
+    private final JobStore store;
 
     GenerateHandler(ModelChoices choices, ModelCalls calls, GeneratorPrompt prompts, PlanChecks checks,
             SafetyReview safety, CurrentVersions versions, GeneratedPlans plans, Learners learners,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, JobStore store) {
         this.choices = choices;
         this.calls = calls;
         this.prompts = prompts;
@@ -41,6 +42,7 @@ class GenerateHandler implements JobHandler {
         this.plans = plans;
         this.learners = learners;
         this.events = events;
+        this.store = store;
     }
 
     @Override
@@ -67,7 +69,7 @@ class GenerateHandler implements JobHandler {
         if (request == null) {
             return new JobOutcome.Failed("INVALID_INPUT", null);
         }
-        SafetyReview.Case review = safety.open(request, attempt);
+        SafetyReview.Case review = safety.open(request, attempt, new Note(job));
         SafetyPolicy.Health health;
         switch (review.request()) {
             case SafetyReview.Refused refused -> {
@@ -88,12 +90,37 @@ class GenerateHandler implements JobHandler {
                             : new JobOutcome.Failed(code, rejected.details());
                 }
                 case PlanChecks.Passed passed -> new JobOutcome.Succeeded(() -> save(job, request, passed),
-                        new JobOutcome.Reviewed(safety.version(), passed.isAboutHealth()));
+                        new JobOutcome.Reviewed(safety.version(), passed.healthNotice()));
             };
             case TRUNCATED -> new JobOutcome.Retry("OUTPUT_TRUNCATED", PlanChecks.truncated());
             case REFUSED -> new JobOutcome.Failed("MODEL_REFUSED", null);
             case UNKNOWN -> new JobOutcome.Retry("MODEL_STOPPED", null);
         };
+    }
+
+    /** Kept with the job from the moment it is made, so that no failure after it can lose it. */
+    private final class Note implements SafetyReview.HealthNote {
+
+        private final Job job;
+        private boolean made;
+
+        Note(Job job) {
+            this.job = job;
+            this.made = job.healthRelated();
+        }
+
+        @Override
+        public boolean isMade() {
+            return made;
+        }
+
+        @Override
+        public void make() {
+            if (!made) {
+                store.noteHealth(job.id(), job.leaseOwner());
+                made = true;
+            }
+        }
     }
 
     /** Runs in the transaction that ends the job, which is locked already. The user comes next, then the roadmap. */

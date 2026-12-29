@@ -35,7 +35,7 @@ class FakeSafety implements SafetyReview, SafetyReview.Case {
     }
 
     @Override
-    public Case open(PlanRequest request, ModelCalls.Asker model) {
+    public Case open(PlanRequest request, ModelCalls.Asker model, HealthNote note) {
         return this;
     }
 

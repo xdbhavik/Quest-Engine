@@ -40,6 +40,23 @@ class PolicyReviewTest {
 
     private final ScriptedModel model = new ScriptedModel();
     private PolicyReview review;
+    /** Of the last review that was opened. */
+    private Note note = new Note();
+
+    private static class Note implements SafetyReview.HealthNote {
+
+        private boolean made;
+
+        @Override
+        public boolean isMade() {
+            return made;
+        }
+
+        @Override
+        public void make() {
+            made = true;
+        }
+    }
 
     /** Gives its answers in turn. */
     private static class ScriptedModel implements ModelCalls.Asker {
@@ -170,6 +187,24 @@ class PolicyReviewTest {
             assertThat(open.plan(Plans.plan())).as("found in the plan only").isEqualTo(new Allowed(null, HEALTH));
         }
 
+        @Test
+        void whatOneAttemptFoundStandsForTheNext() throws Exception {
+            model.says(Findings.of("UNSURE", List.of()));
+            open("Learn Rust", null).request();
+            assertThat(note.isMade()).isTrue();
+
+            model.says(Findings.CLEAR, Findings.CLEAR);
+            SafetyReview.Case next = review.open(PolicyReviewTest.request("Learn Rust", null), model, note);
+            assertThat(next.request()).isEqualTo(new Allowed(null, HEALTH));
+            assertThat(next.plan(Plans.plan())).isEqualTo(new Allowed(null, HEALTH));
+
+            model.says(Findings.CLEAR, Findings.CLEAR);
+            SafetyReview.Case other = open("Learn Rust", null);
+            other.request();
+            other.plan(Plans.plan());
+            assertThat(note.isMade()).isFalse();
+        }
+
         @ParameterizedTest
         @CsvSource({"0, true", "0.5, true", "0.50, true", "0.51, false", "-1, false", "20, false", "1e9, false"})
         void aTargetIsComparedWithItsLimitByUs(String value, boolean allowed) throws Exception {
@@ -271,11 +306,11 @@ class PolicyReviewTest {
                 String answer = Findings.of("NO", List.of(), "OTHER 20 20 " + body);
                 new SafetyFixtures(temp).policy(1, SafetyFixtures.POLICY).approve(1, "policy");
                 model.says(answer, answer);
-                assertThat(review(11_000, 35_000).open(request(each[0], each[1]), model).request())
+                assertThat(review(11_000, 35_000).open(request(each[0], each[1]), model, new Note()).request())
                         .isEqualTo(NO_HEALTH);
 
                 new SafetyFixtures(temp).policy(2, SafetyFixtures.POLICY).approve(2, "policy").approve(2, "health");
-                assertThat(review(11_000, 35_000).open(request(each[0], each[1]), model).request())
+                assertThat(review(11_000, 35_000).open(request(each[0], each[1]), model, new Note()).request())
                         .isEqualTo(new Refused(List.of("TARGET_WITHOUT_LIMIT")));
                 temp.resolve("v2.policy.approval.json").toFile().delete();
             }
@@ -362,7 +397,7 @@ class PolicyReviewTest {
         assertThat(none.inForce()).isFalse();
         assertThat(none.policy()).isEmpty();
         assertThatThrownBy(none::version).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> none.open(null, model)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> none.open(null, model, note)).isInstanceOf(IllegalStateException.class);
     }
 
     /** Otherwise every request would fail as too long. */
@@ -404,7 +439,8 @@ class PolicyReviewTest {
     }
 
     private SafetyReview.Case open(String topic, String wishes) {
-        return review.open(request(topic, wishes), model);
+        note = new Note();
+        return review.open(request(topic, wishes), model, note);
     }
 
     private static PlanRequest request(String topic, String wishes) {

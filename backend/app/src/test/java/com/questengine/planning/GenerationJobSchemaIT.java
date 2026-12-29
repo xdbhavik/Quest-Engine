@@ -51,7 +51,8 @@ class GenerationJobSchemaIT {
         Map<String, Object> row = jdbc.sql("SELECT * FROM generation_jobs").query().singleRow();
         assertThat(row).containsEntry("status", "QUEUED").containsEntry("attempts", 0)
                 .containsEntry("lease_owner", null).containsEntry("result_version_id", null)
-                .containsEntry("safety_version", null).containsEntry("health_related", false);
+                .containsEntry("safety_version", null).containsEntry("health_related", false)
+                .containsEntry("health_notice", null);
         assertThat(row.get("created_at")).isNotNull();
     }
 
@@ -125,13 +126,16 @@ class GenerationJobSchemaIT {
     @Test
     void onlyAReviewedResultHasASafetyVersionAndMayBeAboutHealth() {
         refused("generation_jobs_safety_version_of_success", "UPDATE generation_jobs SET safety_version = 's'");
-        refused("generation_jobs_health_was_reviewed", "UPDATE generation_jobs SET health_related = true");
-        refused("generation_jobs_health_was_reviewed",
+        refused("generation_jobs_health_plan_has_notice", "UPDATE generation_jobs SET health_notice = 'n'");
+        refused("generation_jobs_health_plan_has_notice",
                 "UPDATE generation_jobs SET status = 'SUCCEEDED', health_related = true");
+        refused("generation_jobs_health_plan_has_notice",
+                "UPDATE generation_jobs SET status = 'SUCCEEDED', health_notice = 'n'");
+        assertThat(jdbc.sql("UPDATE generation_jobs SET health_related = true").update()).as("found").isOne();
         assertThat(jdbc.sql("UPDATE generation_jobs SET status = 'SUCCEEDED', safety_version = 's', "
-                + "health_related = true").update()).isOne();
+                + "health_notice = 'n'").update()).isOne();
         refused("generation_jobs_safety_version_of_success",
-                "UPDATE generation_jobs SET status = 'FAILED', error_code = 'X'");
+                "UPDATE generation_jobs SET status = 'FAILED', error_code = 'X', health_notice = NULL");
     }
 
     @Test
