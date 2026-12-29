@@ -44,6 +44,9 @@ class OwnKeyLimitsIT extends OwnKeyJobs {
         }
     }
 
+    @Autowired
+    private OwnKeyStore stored;
+
     @TestConfiguration(proxyBeanMethods = false)
     static class Announced {
 
@@ -241,8 +244,9 @@ class OwnKeyLimitsIT extends OwnKeyJobs {
         saveKey(ann, AiProvider.ANTHROPIC, "old-key");
         stub.replies(exchange -> {
             KeyCipher cipher = OwnKeySecrets.cipher(1, OwnKeySecrets.ONE);
-            new OwnKeyStore(jdbc).save(ann, AiProvider.ANTHROPIC,
-                    cipher.seal(ann, AiProvider.ANTHROPIC, ProviderKey.of("new-key")));
+            stored.save(ann, AiProvider.ANTHROPIC,
+                    cipher.seal(ann, AiProvider.ANTHROPIC, ProviderKey.of("new-key")),
+                    stored.changes(ann, AiProvider.ANTHROPIC)).orElseThrow();
             StubProvider.json(401, "{}").send(exchange);
         });
         UUID job = queueOwn(ann, CLAUDE);

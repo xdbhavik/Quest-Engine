@@ -183,7 +183,8 @@ class OwnKeyLeakIT {
 
     /** The user's key again, as another instance with this secret would save it. */
     private void store(UUID id, KeyCipher cipher) {
-        keys.save(id, AiProvider.ANTHROPIC, cipher.seal(id, AiProvider.ANTHROPIC, ProviderKey.of(KEY)));
+        keys.save(id, AiProvider.ANTHROPIC, cipher.seal(id, AiProvider.ANTHROPIC, ProviderKey.of(KEY)),
+                keys.changes(id, AiProvider.ANTHROPIC)).orElseThrow();
     }
 
     private void generate(ApiClient ann, UUID id, int status, String body, String end) throws Exception {

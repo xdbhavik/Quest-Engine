@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.questengine.PostgresContainer;
+import com.questengine.planning.KeyCipher.Sealed;
 import com.questengine.planning.KeyCipher.UnreadableKeyException;
 import com.questengine.planning.OwnKeyStore.Stored;
 import java.util.List;
@@ -86,6 +87,27 @@ class OwnKeyStoreIT {
         // Deleting the account deletes its keys.
         jdbc.sql("DELETE FROM users WHERE id = ?").param(ann).update();
         assertThat(store.list(ann)).isEmpty();
+        assertThat(store.changes(ann, AiProvider.GROQ)).isZero();
+        assertThat(store.changes(bob, AiProvider.GROQ)).isOne();
+    }
+
+    @Test
+    void aKeyIsSavedOnlyIfNothingChangedSinceItWasLookedAt() {
+        KeyCipher cipher = cipher(1, ONE);
+        Sealed key = cipher.seal(ann, AiProvider.GROQ, ProviderKey.of("key"));
+        assertThat(store.save(ann, AiProvider.GROQ, key, 0)).isPresent();
+        assertThat(store.save(ann, AiProvider.GROQ, key, 0)).isEmpty();
+        store.remove(ann, AiProvider.GROQ);
+        // As there is no key now, only the count can tell.
+        assertThat(store.save(ann, AiProvider.GROQ, key, 0)).isEmpty();
+        assertThat(store.save(ann, AiProvider.GROQ, key, 1)).isEmpty();
+        assertThat(store.list(ann)).isEmpty();
+        assertThat(store.save(ann, AiProvider.GROQ, key, 2)).isPresent();
+
+        // A change of secret is no change by the user.
+        KeyCipher during = cipher(2, ONE, TWO);
+        new OwnKeyRotation(during, store).rotate();
+        assertThat(store.changes(ann, AiProvider.GROQ)).isEqualTo(3);
     }
 
     @Test
@@ -190,7 +212,8 @@ class OwnKeyStoreIT {
     }
 
     private void save(KeyCipher cipher, UUID user, AiProvider provider, String key) {
-        store.save(user, provider, cipher.seal(user, provider, ProviderKey.of(key)));
+        store.save(user, provider, cipher.seal(user, provider, ProviderKey.of(key)), store.changes(user, provider))
+                .orElseThrow();
     }
 
     private String read(KeyCipher cipher, UUID user, AiProvider provider) {

@@ -43,15 +43,20 @@ class OwnKeys {
 
     /**
      * Saves a key once its provider has accepted it, in place of an earlier one. Otherwise nothing changes. Call it
-     * outside a transaction, as the provider can take its time.
+     * outside a transaction, as the provider can take its time. If the user saves or removes a key for this provider in
+     * that time, that stands.
      *
-     * @throws ApiException a 400 {@code AI_KEY_REFUSED}, or a 503 {@code AI_KEY_NOT_CHECKED} or
+     * @throws ApiException a 400 {@code AI_KEY_REFUSED}, a 409 {@code AI_KEY_CHANGED}, or a 503 {@code AI_KEY_NOT_CHECKED} or
      *     {@code OWN_KEYS_UNAVAILABLE}
      */
     Entry save(UUID user, AiProvider provider, ProviderKey key) {
         requireAvailable(provider);
+        long seen = store.changes(user, provider);
         return switch (check.check(provider, key)) {
-            case ACCEPTED -> store.save(user, provider, cipher.seal(user, provider, key));
+            case ACCEPTED -> store.save(user, provider, cipher.seal(user, provider, key), seen)
+                    .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "AI_KEY_CHANGED",
+                            "Your key for this provider was changed or removed meanwhile. This one was not saved.",
+                            Map.of()));
             case REFUSED -> throw new ApiException(HttpStatus.BAD_REQUEST, "AI_KEY_REFUSED",
                     "The provider did not accept this key. It was not saved.", Map.of());
             case UNKNOWN -> throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_KEY_NOT_CHECKED",

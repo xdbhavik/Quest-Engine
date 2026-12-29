@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Every statement on the table of users' provider keys. What goes in and comes out is encrypted. */
 @Repository
@@ -36,9 +37,37 @@ class OwnKeyStore {
         this.jdbc = jdbc;
     }
 
-    /** Saves a key that its provider has just accepted, in place of any that the user had for the provider. */
-    Entry save(UUID owner, AiProvider provider, Sealed sealed) {
-        return jdbc.sql("""
+    /** How often the user has saved or removed a key for the provider. */
+    long changes(UUID owner, AiProvider provider) {
+        return jdbc.sql("SELECT changes FROM user_key_changes WHERE user_id = ? AND provider = ?")
+                .params(owner, provider.name())
+                .query(Long.class)
+                .optional()
+                .orElse(0L);
+    }
+
+    /**
+     * Saves a key that its provider has just accepted, in place of any that the user had for the provider. Empty, and
+     * nothing is saved, if the user has saved or removed one since.
+     *
+     * @param seen what {@link #changes} said before the provider was asked
+     */
+    @Transactional
+    Optional<Entry> save(UUID owner, AiProvider provider, Sealed sealed, long seen) {
+        lockOwner(owner);
+        // Of two at once the second waits here for the first, and then sees its change.
+        int counted = jdbc.sql("""
+                        INSERT INTO user_key_changes AS c (user_id, provider) VALUES (:user, :provider)
+                        ON CONFLICT (user_id, provider) DO UPDATE SET changes = c.changes + 1 WHERE c.changes = :seen
+                        """)
+                .param("user", owner)
+                .param("provider", provider.name())
+                .param("seen", seen)
+                .update();
+        if (counted == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(jdbc.sql("""
                         INSERT INTO user_api_keys (user_id, provider, ciphertext, nonce, secret_version)
                         VALUES (:user, :provider, :ciphertext, :nonce, :version)
                         ON CONFLICT (user_id, provider) DO UPDATE
@@ -53,7 +82,7 @@ class OwnKeyStore {
                 .param("nonce", sealed.nonce())
                 .param("version", sealed.secretVersion())
                 .query(OwnKeyStore::entry)
-                .single();
+                .single());
     }
 
     List<Entry> list(UUID owner) {
@@ -100,10 +129,24 @@ class OwnKeyStore {
                 .update();
     }
 
+    /** Also stops a key that is being checked at this moment from being saved. */
+    @Transactional
     void remove(UUID owner, AiProvider provider) {
+        lockOwner(owner);
+        jdbc.sql("""
+                        INSERT INTO user_key_changes AS c (user_id, provider) VALUES (?, ?)
+                        ON CONFLICT (user_id, provider) DO UPDATE SET changes = c.changes + 1
+                        """)
+                .params(owner, provider.name())
+                .update();
         jdbc.sql("DELETE FROM user_api_keys WHERE user_id = ? AND provider = ?")
                 .params(owner, provider.name())
                 .update();
+    }
+
+    /** The user's row comes first, as when the account is deleted, or the two could wait for each other. */
+    private void lockOwner(UUID owner) {
+        jdbc.sql("SELECT id FROM users WHERE id = ? FOR KEY SHARE").param(owner).query(UUID.class).optional();
     }
 
     /** Up to {@code limit} keys, in order of ID and after this one, that a secret before this version encrypted. */
