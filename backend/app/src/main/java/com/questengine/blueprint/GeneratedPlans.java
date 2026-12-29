@@ -69,7 +69,7 @@ public class GeneratedPlans {
     }
 
     /** Checklist items have no key here, so each gets a new one when it is written. */
-    private static DraftRequest draft(PlanBlueprint plan) {
+    static DraftRequest draft(PlanBlueprint plan) {
         return new DraftRequest(null,
                 plan.nodes().stream()
                         .map(node -> new DraftRequest.NodeInput(node.key(), node.title(), node.description(),
