@@ -2,6 +2,7 @@ package com.questengine.planning;
 
 import static com.questengine.planning.Jobs.input;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.questengine.PostgresContainer;
 import java.time.Duration;
@@ -25,12 +26,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Deadlines and dead workers. There is no handler, so the test is the only worker: one that claims a job and is never
  * heard from again is a killed worker.
  */
-@SpringBootTest(properties = "quest-engine.jobs.sweep=1h")
+@SpringBootTest(properties = {"quest-engine.jobs.sweep=1h", "quest-engine.jobs.save-timeout=2s"})
 @Import(PostgresContainer.class)
 @DirtiesContext
 class JobSweeperIT {
@@ -47,6 +49,8 @@ class JobSweeperIT {
     private JdbcClient jdbc;
     @Autowired
     private TaskScheduler scheduler;
+    @Autowired
+    private TransactionTemplate transaction;
     private UUID ann;
 
     @BeforeEach
@@ -165,6 +169,75 @@ class JobSweeperIT {
             assertThat(won).containsExactlyInAnyOrder(true, false);
             assertThat(row(id)).containsEntry("status", won.getFirst() ? "SUCCEEDED" : "QUEUED");
             jdbc.sql("DELETE FROM generation_jobs").update();
+        }
+    }
+
+    @Test
+    void aLockedJobHoldsUpTheSweepOfNoOther() {
+        List<UUID> lost = List.of(queue("lost, locked"), queue("lost, free"));
+        claim(UUID.randomUUID());
+        claim(UUID.randomUUID());
+        expireLease();
+        List<UUID> late = List.of(queue("late, locked"), queue("late, free"));
+        jdbc.sql("UPDATE generation_jobs SET deadline_at = now() - interval '1 second' WHERE id IN (:ids)")
+                .param("ids", late).update();
+
+        transaction.executeWithoutResult(status -> {
+            jdbc.sql("SELECT id FROM generation_jobs WHERE id IN (:ids) FOR UPDATE")
+                    .param("ids", List.of(lost.getFirst(), late.getFirst())).query(UUID.class).list();
+            ExecutorService other = Executors.newSingleThreadExecutor();
+            try {
+                other.submit(sweeper::sweep).get(10, TimeUnit.SECONDS);
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            } finally {
+                other.shutdown();
+            }
+        });
+
+        assertThat(row(lost.getLast())).containsEntry("status", "QUEUED");
+        assertThat(row(late.getLast())).containsEntry("status", "FAILED").containsEntry("error_code", "TIMED_OUT");
+        assertThat(row(lost.getFirst())).containsEntry("status", "RUNNING");
+        assertThat(row(late.getFirst())).containsEntry("status", "QUEUED");
+        // The next sweep takes the ones that were locked.
+        assertThat(store.timeOut()).extracting(JobStore.Moved::id).containsExactly(late.getFirst());
+        assertThat(store.recover(3)).extracting(JobStore.Moved::id).containsExactly(lost.getFirst());
+    }
+
+    @Test
+    void aSaveThatHangsLosesTheJobAndWritesNothingWhenItWakes() throws Exception {
+        UUID id = queue("one");
+        UUID owner = UUID.randomUUID();
+        claim(owner);
+        expireLease();
+        CountDownLatch saving = new CountDownLatch(1);
+        CountDownLatch wake = new CountDownLatch(1);
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> finish = worker.submit(() -> store.finish(id, owner, new JobOutcome.Succeeded(() -> {
+                jdbc.sql("UPDATE users SET username = 'half-way'").update();
+                saving.countDown();
+                try {
+                    wake.await(60, TimeUnit.SECONDS);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+                return null;
+            }), 3));
+            assertThat(saving.await(10, TimeUnit.SECONDS)).isTrue();
+
+            Await.until("the job to be taken back", () -> !store.recover(3).isEmpty());
+            wake.countDown();
+
+            // Worth trying again, which then finds that the job is no longer this worker's.
+            assertThatThrownBy(() -> finish.get(10, TimeUnit.SECONDS))
+                    .satisfies(ex -> assertThat(DatabaseFailures.isTransient(ex)).isTrue());
+            assertThat(store.finish(id, owner, new JobOutcome.Succeeded(null), 3)).isFalse();
+            assertThat(row(id)).containsEntry("status", "QUEUED").containsEntry("attempts", 1);
+            assertThat(jdbc.sql("SELECT username FROM users").query(String.class).single()).isEqualTo("ann");
+        } finally {
+            wake.countDown();
+            worker.shutdownNow();
         }
     }
 

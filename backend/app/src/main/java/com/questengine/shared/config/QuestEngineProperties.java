@@ -28,15 +28,18 @@ public record QuestEngineProperties(
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
      * for {@code lease} and renews it every {@code renewEvery}, looks for work every {@code poll} and runs at most
-     * {@code workers} jobs at once. Expired leases and deadlines are swept every {@code sweep}. On shutdown, running
-     * jobs have {@code shutdownWait} to finish. A job's event stream sends a heartbeat every {@code heartbeat}, ends
-     * after {@code streamLimit}, and one user may hold {@code streamsPerUser} of them on one instance.
+     * {@code workers} jobs at once. Recording a result may take {@code saveTimeout}, which should be at most
+     * {@code lease} less {@code renewEvery}, as the lease cannot be renewed meanwhile. Expired leases and deadlines are
+     * swept every {@code sweep}. On shutdown, running jobs have {@code shutdownWait} to finish. A job's event
+     * stream sends a heartbeat every {@code heartbeat}, ends after {@code streamLimit}, and one user may hold
+     * {@code streamsPerUser} of them on one instance.
      */
     public record Jobs(
             @Min(1) int maxAttempts,
             @NotNull @DurationMin(seconds = 1) Duration deadline,
             @NotNull @DurationMin(millis = 100) Duration lease,
             @NotNull @DurationMin(millis = 10) Duration renewEvery,
+            @NotNull @DurationMin(millis = 100) Duration saveTimeout,
             @NotNull @DurationMin(millis = 10) Duration poll,
             @NotNull @DurationMin(millis = 10) Duration sweep,
             @Min(1) int workers,

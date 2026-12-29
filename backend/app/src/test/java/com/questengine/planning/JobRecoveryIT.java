@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** The running worker and sweeper: recovery from a dead worker, and what stopping an instance does to its jobs. */
 @SpringBootTest(properties = {"quest-engine.jobs.poll=50ms", "quest-engine.jobs.sweep=100ms",
-        "quest-engine.jobs.shutdown-wait=1s"})
+        "quest-engine.jobs.shutdown-wait=1s", "quest-engine.jobs.save-timeout=2s"})
 @Import({PostgresContainer.class, FakeHandler.Beans.class})
 @DirtiesContext
 class JobRecoveryIT {
@@ -71,6 +72,24 @@ class JobRecoveryIT {
 
         awaitStatus(id, "SUCCEEDED");
         assertThat(row(id)).containsEntry("attempts", 2);
+    }
+
+    @Test
+    void aWorkerStartedTwiceStillStopsClaiming() throws Exception {
+        worker.stop();
+        // Those of other test classes' workers.
+        Set<Thread> others = pollers();
+        worker.start();
+        worker.start();
+
+        worker.stop();
+
+        Await.until("the pollers to end", () -> others.containsAll(pollers()));
+    }
+
+    private static Set<Thread> pollers() {
+        return Thread.getAllStackTraces().keySet().stream().filter(thread -> thread.getName().equals("job-poll"))
+                .collect(Collectors.toSet());
     }
 
     @Test
@@ -175,6 +194,49 @@ class JobRecoveryIT {
     }
 
     @Test
+    void aSaveThatHangsDoesNotKeepTheJobFromBeingQueuedAgainOnShutdown() throws Exception {
+        CountDownLatch saving = new CountDownLatch(1);
+        handler.will(job -> new JobOutcome.Succeeded(() -> {
+            saving.countDown();
+            try {
+                Thread.sleep(15_000);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        UUID id = queue();
+        assertThat(saving.await(10, TimeUnit.SECONDS)).isTrue();
+
+        worker.stop();
+
+        assertThat(row(id)).containsEntry("status", "QUEUED").containsEntry("attempts", 1)
+                .containsEntry("lease_owner", null);
+    }
+
+    @Test
+    void aSaveStatementThatHangsIsCutOffAndSavedAgainWithoutRepeatingTheWork() throws Exception {
+        AtomicInteger runs = new AtomicInteger();
+        AtomicInteger saves = new AtomicInteger();
+        handler.will(job -> {
+            runs.incrementAndGet();
+            return new JobOutcome.Succeeded(() -> {
+                if (saves.incrementAndGet() == 1) {
+                    jdbc.sql("SELECT 1 FROM pg_sleep(15)").query(Integer.class).single();
+                }
+                return null;
+            });
+        });
+
+        UUID id = queue();
+
+        awaitStatus(id, "SUCCEEDED");
+        assertThat(saves).hasValue(2);
+        assertThat(runs).hasValue(1);
+        assertThat(row(id)).containsEntry("attempts", 1);
+    }
+
+    @Test
     void aJobClaimedJustAsShutdownBeginsIsPutBackAndKeepsItsAttempt() throws Exception {
         AtomicInteger runs = new AtomicInteger();
 
@@ -226,7 +288,7 @@ class JobRecoveryIT {
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
             worker.start();
             Await.until("the claim to wait", () -> jdbc.sql("SELECT count(*) FROM pg_stat_activity "
-                    + "WHERE wait_event_type = 'Lock' AND query LIKE '%SKIP LOCKED%'")
+                    + "WHERE wait_event_type = 'Lock' AND query LIKE '%attempts = attempts + 1%'")
                     .query(Integer.class).single() == 1);
             Future<?> stop = others.submit(() -> worker.stop());
             Await.until("the stop to begin", () -> !worker.isRunning());
@@ -240,9 +302,11 @@ class JobRecoveryIT {
             unlock.countDown();
             others.shutdownNow();
         }
-        // Claimed, which changes the time, and queued again.
-        Await.until("the job to be put back", () -> "QUEUED".equals(row(id).get("status"))
-                && !before.equals(row(id).get("updated_at")));
+        // Claimed, which changes the time, and queued again. One read, as the claim may commit between two.
+        Await.until("the job to be put back", () -> {
+            Map<String, Object> now = row(id);
+            return "QUEUED".equals(now.get("status")) && !before.equals(now.get("updated_at"));
+        });
         return id;
     }
 

@@ -3,6 +3,7 @@ package com.questengine.planning;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.questengine.shared.config.QuestEngineProperties;
 import jakarta.persistence.EntityManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,11 +23,13 @@ class JobStore {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final EntityManager entities;
+    private final Duration saveTimeout;
 
-    JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities) {
+    JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, QuestEngineProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.entities = entities;
+        this.saveTimeout = properties.jobs().saveTimeout();
     }
 
     /** Empty if the user already has a job with this request key. */
@@ -108,9 +111,16 @@ class JobStore {
      * Records how an attempt ended. It is the only way to record a result. In one transaction it locks the job, checks
      * that it is still this owner's and in time, saves the result and sets the status. It writes nothing, returning
      * false, if the job is no longer this owner's or its deadline has passed, and nothing if the save step throws.
+     * The database ends the transaction, and the connection with it, once it is {@code saveTimeout} old, so a save that
+     * hangs cannot keep the job locked.
      */
     @Transactional
     boolean finish(UUID id, UUID owner, JobOutcome outcome, int maxAttempts) {
+        // The database keeps this limit, so it holds even when the save hangs between statements.
+        jdbc.sql("SELECT set_config('transaction_timeout', :limit, true)")
+                .param("limit", saveTimeout.toMillis() + "ms")
+                .query(String.class)
+                .single();
         boolean held = jdbc.sql("""
                         SELECT id FROM generation_jobs
                         WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
@@ -134,6 +144,10 @@ class JobStore {
         };
     }
 
+    /**
+     * The job's row is already locked here. So no other code may lock a user or a roadmap and then an existing job: with
+     * a save that locks them after the job, the two would deadlock.
+     */
     private UUID save(JobOutcome.Succeeded done) {
         if (done.result() == null) {
             return null;
@@ -173,13 +187,16 @@ class JobStore {
     record Moved(UUID id, JobStatus status) {
     }
 
-    /** Fails every unfinished job whose deadline has passed. */
+    /** Fails every unfinished job whose deadline has passed. A locked job is left for the next sweep. */
     List<Moved> timeOut() {
         return jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = 'FAILED', error_code = 'TIMED_OUT', lease_owner = NULL, lease_expires_at = NULL,
                             updated_at = now()
-                        WHERE status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
+                        WHERE id IN (
+                            SELECT id FROM generation_jobs
+                            WHERE status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
+                            FOR UPDATE SKIP LOCKED)
                         RETURNING id, status
                         """)
                 .query(JobStore::moved)
@@ -188,7 +205,8 @@ class JobStore {
 
     /**
      * Takes back the jobs whose worker stopped renewing. The attempt counts, so a job that has had them all fails.
-     * Running it twice, also at the same moment, moves each job once.
+     * Running it twice, also at the same moment, moves each job once. A locked job is left for the
+     * next sweep.
      */
     List<Moved> recover(int maxAttempts) {
         return jdbc.sql("""
@@ -196,7 +214,10 @@ class JobStore {
                         SET status = CASE WHEN attempts < :max THEN 'QUEUED' ELSE 'FAILED' END,
                             error_code = CASE WHEN attempts < :max THEN NULL ELSE 'LEASE_EXPIRED' END,
                             lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
-                        WHERE status = 'RUNNING' AND lease_expires_at <= now()
+                        WHERE id IN (
+                            SELECT id FROM generation_jobs
+                            WHERE status = 'RUNNING' AND lease_expires_at <= now()
+                            FOR UPDATE SKIP LOCKED)
                         RETURNING id, status
                         """)
                 .param("max", maxAttempts)

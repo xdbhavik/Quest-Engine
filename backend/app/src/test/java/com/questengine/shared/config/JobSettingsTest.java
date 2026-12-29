@@ -39,7 +39,8 @@ class JobSettingsTest {
     }
 
     private static Jobs jobs(int attempts, Duration lease, Duration renewEvery) {
-        return new Jobs(attempts, Duration.ofMinutes(3), lease, renewEvery, Duration.ofSeconds(1),
-                Duration.ofSeconds(5), 2, Duration.ofSeconds(5), 5, Duration.ofSeconds(60), Duration.ofSeconds(15));
+        return new Jobs(attempts, Duration.ofMinutes(3), lease, renewEvery, Duration.ofSeconds(10),
+                Duration.ofSeconds(1), Duration.ofSeconds(5), 2, Duration.ofSeconds(5), 5, Duration.ofSeconds(60),
+                Duration.ofSeconds(15));
     }
 }

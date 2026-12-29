@@ -117,6 +117,7 @@ quest-engine:
     deadline: 3m
     lease: 30s
     renew-every: 10s
+    save-timeout: 10s
     poll: 1s
     sweep: 5s
     workers: 2

@@ -56,6 +56,10 @@ class JobWorker implements SmartLifecycle {
 
     @Override
     public void start() {
+        if (running) {
+            // A second poller would never be stopped.
+            return;
+        }
         running = true;
         if (handlers.isEmpty()) {
             return;
