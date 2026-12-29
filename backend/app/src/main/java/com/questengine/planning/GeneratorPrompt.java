@@ -110,7 +110,7 @@ class GeneratorPrompt {
     }
 
     /** With the same line endings wherever it was checked out. */
-    private static String read(String file) {
+    static String read(String file) {
         try {
             return new ClassPathResource(file).getContentAsString(StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException ex) {

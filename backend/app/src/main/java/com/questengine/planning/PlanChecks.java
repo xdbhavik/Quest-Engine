@@ -11,6 +11,7 @@ import com.questengine.blueprint.PlanBlueprint.PlanResource;
 import com.questengine.blueprint.PlanProblem;
 import com.questengine.blueprint.PlanRules;
 import com.questengine.blueprint.ResourceCost;
+import com.questengine.planning.ModelCalls.CallFailedException;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.content.ContentHash;
 import java.nio.charset.StandardCharsets;
@@ -57,8 +58,11 @@ class PlanChecks {
         }
     }
 
-    /** @param details the stage, and codes, positions and limits, but nothing that the model or the user wrote */
-    record Rejected(Stage stage, JsonNode details) implements Result {
+    /**
+     * @param details    the stage, and codes, positions and limits, but nothing that the model or the user wrote
+     * @param mayImprove whether another draft may do better
+     */
+    record Rejected(Stage stage, JsonNode details, boolean mayImprove) implements Result {
     }
 
     private final QuestEngineProperties.Generation limits;
@@ -76,7 +80,8 @@ class PlanChecks {
         return VERSION + "-" + ContentHash.of(limits.toString().getBytes(StandardCharsets.UTF_8)).substring(0, 12);
     }
 
-    Result check(String draft, PlanRequest request, SafetyReview safety) {
+    Result check(String draft, PlanRequest request, SafetyReview.Case safety)
+            throws CallFailedException, InterruptedException {
         PlanReader.Read read = PlanReader.read(draft);
         if (read.plan() == null) {
             return rejected(Stage.SCHEMA, read.problems());
@@ -98,9 +103,9 @@ class PlanChecks {
         if (!problems.isEmpty()) {
             return rejected(Stage.RESOURCES, problems);
         }
-        return switch (safety.plan(request, plan)) {
+        return switch (safety.plan(plan)) {
             case SafetyReview.Allowed allowed -> new Passed(plan, allowed.approval());
-            case SafetyReview.Refused refused -> new Rejected(Stage.SAFETY, details(refused));
+            case SafetyReview.Refused refused -> new Rejected(Stage.SAFETY, details(refused), refused.isRepairable());
         };
     }
 
@@ -168,7 +173,7 @@ class PlanChecks {
     }
 
     private static Rejected rejected(Stage stage, List<PlanProblem> problems) {
-        return new Rejected(stage, details(stage, problems));
+        return new Rejected(stage, details(stage, problems), true);
     }
 
     private static JsonNode details(Stage stage, List<PlanProblem> problems) {
@@ -191,6 +196,11 @@ class PlanChecks {
     static JsonNode details(SafetyReview.Refused refused) {
         return details(Stage.SAFETY, refused.reasons().stream()
                 .map(reason -> new PlanProblem(reason, List.of(), null)).toList());
+    }
+
+    /** For a draft that leaves no room for the safety review. */
+    static JsonNode tooLongToReview() {
+        return details(Stage.SAFETY, List.of(new PlanProblem("TOO_LONG", List.of(), null)));
     }
 
     /** For a draft that was cut off, so that the next one is shorter. */

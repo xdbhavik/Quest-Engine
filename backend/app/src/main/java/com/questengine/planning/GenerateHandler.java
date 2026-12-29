@@ -6,7 +6,6 @@ import com.questengine.planning.GeneratorPrompt.Prompt;
 import com.questengine.planning.ModelAnswer.Answered;
 import com.questengine.planning.ModelCalls.CallFailedException;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -14,8 +13,8 @@ import org.springframework.stereotype.Component;
  * Generates a plan (project plan, section 7, steps 2 to 5). One run is one attempt: it has the request reviewed, asks the
  * model for a draft once at most, checks the draft, and leaves saving it to the step that ends the job.
  *
- * <p>It is switched off, so that jobs stay in the queue, unless there are a safety review and a real model that our key
- * or a user's own can pay for. Nothing runs without the review, whatever the settings say.
+ * <p>It is switched off, so that jobs stay in the queue, unless there are an approved safety policy and a real model
+ * that our key or a user's own can pay for. Nothing runs without the policy, whatever the settings say.
  */
 @Component
 class GenerateHandler implements JobHandler {
@@ -25,18 +24,20 @@ class GenerateHandler implements JobHandler {
     private final GeneratorPrompt prompts;
     private final PlanChecks checks;
     private final SafetyReview safety;
+    private final CurrentVersions versions;
     private final GeneratedPlans plans;
     private final Learners learners;
     private final ApplicationEventPublisher events;
 
     GenerateHandler(ModelChoices choices, ModelCalls calls, GeneratorPrompt prompts, PlanChecks checks,
-            ObjectProvider<SafetyReview> safety, GeneratedPlans plans, Learners learners,
+            SafetyReview safety, CurrentVersions versions, GeneratedPlans plans, Learners learners,
             ApplicationEventPublisher events) {
         this.choices = choices;
         this.calls = calls;
         this.prompts = prompts;
         this.checks = checks;
-        this.safety = safety.getIfAvailable();
+        this.safety = safety;
+        this.versions = versions;
         this.plans = plans;
         this.learners = learners;
         this.events = events;
@@ -49,7 +50,7 @@ class GenerateHandler implements JobHandler {
 
     @Override
     public boolean enabled() {
-        return safety != null && (choices.ours().isPresent() || !choices.own().isEmpty());
+        return safety.inForce() && (choices.ours().isPresent() || !choices.own().isEmpty());
     }
 
     @Override
@@ -66,20 +67,22 @@ class GenerateHandler implements JobHandler {
         if (request == null) {
             return new JobOutcome.Failed("INVALID_INPUT", null);
         }
-        int room = attempt.room(ModelStep.DRAFT);
-        if (safety.request(request) instanceof SafetyReview.Refused refused) {
+        SafetyReview.Case review = safety.open(request, attempt);
+        if (review.request() instanceof SafetyReview.Refused refused) {
             return new JobOutcome.Failed("REQUEST_NOT_ALLOWED", PlanChecks.details(refused));
         }
-        Prompt prompt = prompts.of(request, job.retryErrors(), room).orElse(null);
+        Prompt prompt = prompts.of(request, job.retryErrors(), attempt.room(ModelStep.DRAFT)).orElse(null);
         if (prompt == null) {
             return new JobOutcome.Failed("INPUT_TOO_LARGE", null);
         }
         Answered draft = attempt.ask(ModelStep.DRAFT, prompt);
         return switch (draft.finish()) {
-            case COMPLETE -> switch (checks.check(draft.text(), request, safety)) {
-                case PlanChecks.Rejected rejected -> new JobOutcome.Retry(
-                        rejected.stage() == PlanChecks.Stage.SAFETY ? "PLAN_NOT_ALLOWED" : "INVALID_OUTPUT",
-                        rejected.details());
+            case COMPLETE -> switch (checks.check(draft.text(), request, review)) {
+                case PlanChecks.Rejected rejected -> {
+                    String code = rejected.stage() == PlanChecks.Stage.SAFETY ? "PLAN_NOT_ALLOWED" : "INVALID_OUTPUT";
+                    yield rejected.mayImprove() ? new JobOutcome.Retry(code, rejected.details())
+                            : new JobOutcome.Failed(code, rejected.details());
+                }
                 case PlanChecks.Passed passed -> new JobOutcome.Succeeded(() -> save(job, request, passed));
             };
             case TRUNCATED -> new JobOutcome.Retry("OUTPUT_TRUNCATED", PlanChecks.truncated());
@@ -98,12 +101,7 @@ class GenerateHandler implements JobHandler {
         }
         // Only then did the model see nothing but what others would look the plan up by.
         ShareableRequest.screen(request).shareable().ifPresent(shareable -> events.publishEvent(
-                new PlanGenerated(job.id(), shareable, versions(job.model()), passed.plan(), passed.approval())));
+                new PlanGenerated(job.id(), shareable, versions.of(job.model()).orElseThrow(), passed.plan(), passed.approval())));
         return version;
-    }
-
-    /** What a plan of this model is found by in the shared cache. */
-    private PlanVersions versions(String model) {
-        return new PlanVersions(model, GeneratorPrompt.VERSION, checks.version(), safety.version());
     }
 }

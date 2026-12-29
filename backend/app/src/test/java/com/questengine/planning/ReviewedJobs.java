@@ -1,0 +1,143 @@
+package com.questengine.planning;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.questengine.PostgresContainer;
+import com.questengine.TestData;
+import com.questengine.blueprint.StartingLevel;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/**
+ * Jobs that are generated under the real review, with a made-up policy and model. Both parts of the policy are approved,
+ * in a folder that only the test has. The worker sleeps: a test claims, works and finishes itself.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"management.server.port=0",
+        "quest-engine.jobs.poll=1h", "quest-engine.jobs.sweep=1h", "quest-engine.plan-cache.enabled=true",
+        "ANTHROPIC_API_KEY=key-of-ours",
+        "quest-engine.own-keys.providers=anthropic", OwnKeySecrets.ONE_IS_SET,
+        "quest-engine.ai.model=anthropic/test-model",
+        "quest-engine.ai.models[anthropic/test-model].plans-per-month=1000",
+        "quest-engine.ai.models[anthropic/test-model].job-input-tokens=45000",
+        "quest-engine.ai.models[anthropic/test-model].job-output-tokens=24000",
+        "quest-engine.ai.models[anthropic/test-model].input-price=1",
+        "quest-engine.ai.models[anthropic/test-model].output-price=10"})
+@Import({PostgresContainer.class, ReviewedJobs.Beans.class})
+abstract class ReviewedJobs {
+
+    @Autowired
+    JobService jobs;
+    @Autowired
+    JobStore store;
+    @Autowired
+    GenerateHandler handler;
+    @Autowired
+    FakeModel model;
+    @Autowired
+    JdbcClient jdbc;
+    UUID ann;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Beans {
+
+        @Bean
+        @Primary
+        FakeModel fakeModel() {
+            return new FakeModel();
+        }
+    }
+
+    @DynamicPropertySource
+    static void policy(DynamicPropertyRegistry settings) {
+        try {
+            Path folder = Files.createTempDirectory("test-only-safety-policy");
+            SafetyFixtures files = new SafetyFixtures(folder).policy(1, SafetyFixtures.POLICY).approve(1, "policy")
+                    .approve(1, "health");
+            settings.add("quest-engine.safety.location", files::location);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    @BeforeEach
+    void account() {
+        clear();
+        model.reset();
+        ann = Jobs.user(jdbc, "ann");
+    }
+
+    @AfterEach
+    void clear() {
+        jdbc.sql("DELETE FROM cache_events").update();
+        jdbc.sql("DELETE FROM cache_contributions").update();
+        jdbc.sql("DELETE FROM plan_cache").update();
+        jdbc.sql("DELETE FROM rate_limit_counters").update();
+        jdbc.sql("DELETE FROM spring_session").update();
+        Jobs.clearJobs(jdbc);
+        TestData.truncateRoadmaps(jdbc);
+        Jobs.clear(jdbc);
+    }
+
+    static PlanRequest request(String topic, String wishes) {
+        return new PlanRequest(topic, StartingLevel.BEGINNER, "en", PlanCost.FREE_ONLY, wishes);
+    }
+
+    UUID queue(PlanRequest request) {
+        return queue(ann, request);
+    }
+
+    UUID queue(UUID user, PlanRequest request) {
+        return jobs.submit(user, JobKind.GENERATE, GenerationInput.write(request), UUID.randomUUID().toString()).job()
+                .id();
+    }
+
+    /** What the worker does with the oldest job. */
+    void attempt() throws Exception {
+        jdbc.sql("UPDATE generation_jobs SET not_before = NULL").update();
+        Job job = store.claim(Set.of(JobKind.GENERATE), UUID.randomUUID(), Duration.ofMinutes(1), 3).orElseThrow();
+        assertThat(store.finish(job.id(), job.leaseOwner(), handler.handle(job), 3)).isTrue();
+    }
+
+    /** Which calls were made, in order. */
+    List<ModelStep> steps() {
+        return model.calls().stream().map(Findings::step).toList();
+    }
+
+    Map<String, Object> job(UUID id) {
+        return jdbc.sql("SELECT * FROM generation_jobs WHERE id = ?").param(id).query().singleRow();
+    }
+
+    int count(String table) {
+        return jdbc.sql("SELECT count(*) FROM " + table).query(Integer.class).single();
+    }
+
+    int reserved() {
+        return jdbc.sql("SELECT coalesce(sum(reserved), 0) FROM ai_allowances").query(Integer.class).single();
+    }
+
+    /** Each attempt: outcome, tokens in and out, cost, and whether the cost is estimated. */
+    List<String> usage() {
+        return jdbc.sql("SELECT outcome, tokens_in, tokens_out, cost, estimated FROM ai_usage ORDER BY attempt")
+                .query((row, n) -> row.getString(1) + " " + row.getString(2) + " " + row.getString(3) + " "
+                        + row.getBigDecimal(4) + " " + row.getBoolean(5))
+                .list();
+    }
+}

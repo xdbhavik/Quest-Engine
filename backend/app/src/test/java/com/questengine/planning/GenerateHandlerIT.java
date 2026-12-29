@@ -142,6 +142,7 @@ class GenerateHandlerIT {
         }
 
         @Bean
+        @Primary
         FakeSafety fakeSafety() {
             return new FakeSafety();
         }

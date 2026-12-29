@@ -12,17 +12,16 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.mock.env.MockEnvironment;
 
-/** Generation is off until a model, its key and a safety review are all there (task 2.4.5). */
+/** Generation is off until a model, its key and an approved safety policy are all there (task 2.4.5). */
 class GenerateHandlerTest {
 
     @Test
-    void itIsOnOnlyWithAModelItsKeyAndASafetyReview() {
+    void itIsOnOnlyWithAModelItsKeyAndASafetyPolicy() {
         assertThat(handler("groq/some-model", "GROQ_API_KEY", true).enabled()).isTrue();
 
-        assertThat(handler("groq/some-model", "GROQ_API_KEY", false).enabled()).as("no safety review").isFalse();
+        assertThat(handler("groq/some-model", "GROQ_API_KEY", false).enabled()).as("no safety policy").isFalse();
         assertThat(handler("groq/some-model", "OPENAI_API_KEY", true).enabled()).as("another's key").isFalse();
         assertThat(handler("groq/placeholder-model", "GROQ_API_KEY", true).enabled()).as("no model").isFalse();
     }
@@ -31,7 +30,7 @@ class GenerateHandlerTest {
     void itAlsoRunsForUsersKeysAloneIfTheyAreSwitchedOn() {
         assertThat(handler("groq/a", "NO_KEY", true, List.of("groq")).enabled()).isTrue();
 
-        assertThat(handler("groq/a", "NO_KEY", false, List.of("groq")).enabled()).as("no review").isFalse();
+        assertThat(handler("groq/a", "NO_KEY", false, List.of("groq")).enabled()).as("no policy").isFalse();
         assertThat(handler("groq/a", "NO_KEY", true, List.of("openai")).enabled()).as("no model").isFalse();
         assertThat(handler("groq/placeholder-model", "NO_KEY", true, List.of("groq")).enabled()).isFalse();
     }
@@ -47,16 +46,13 @@ class GenerateHandlerTest {
                 new Ai(name, BigDecimal.TEN, Map.of(name,
                         new Model(1, 300, 300, BigDecimal.ONE, BigDecimal.ONE, null, false, null))), null,
                 new OwnKeys(ownProviders, 1, any, 1, 10), null);
-        StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        if (reviewed) {
-            beans.addBean("safety", new FakeSafety());
-        }
+        FakeSafety safety = new FakeSafety();
+        safety.inForce = reviewed;
         AiModels models = new AiModels(properties);
         SupportedModels supported = new SupportedModels(properties);
         ModelChoices choices = new ModelChoices(models, supported,
                 new ProviderKeys(new MockEnvironment().withProperty(key, "made-up")),
                 OwnKeySecrets.cipher(1, OwnKeySecrets.ONE), properties);
-        return new GenerateHandler(choices, null, null, null, beans.getBeanProvider(SafetyReview.class), null, null,
-                null);
+        return new GenerateHandler(choices, null, null, null, safety, null, null, null, null);
     }
 }

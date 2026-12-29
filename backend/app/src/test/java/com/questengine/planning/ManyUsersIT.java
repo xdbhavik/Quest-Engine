@@ -84,6 +84,7 @@ class ManyUsersIT {
         }
 
         @Bean
+        @Primary
         FakeSafety fakeSafety() {
             return new FakeSafety();
         }

@@ -38,7 +38,7 @@ class ModelCalls {
         this.delays = delays;
     }
 
-    /** A call was not made or not answered. It says how the attempt ends. */
+    /** A call was not made, not answered or answered with nothing of use. It says how the attempt ends. */
     static final class CallFailedException extends Exception {
 
         private final transient JobOutcome outcome;
@@ -53,6 +53,21 @@ class ModelCalls {
         }
     }
 
+    /** What asks the job's model. Tests of what is asked have one of their own. */
+    interface Asker {
+
+        /** The most tokens that the prompt of this call may have. */
+        int room(ModelStep step) throws CallFailedException;
+
+        /**
+         * Makes one call.
+         *
+         * @throws CallFailedException  if there is no key or no time for it, or no answer
+         * @throws InterruptedException if the job was taken away meanwhile
+         */
+        Answered ask(ModelStep step, Prompt prompt) throws CallFailedException, InterruptedException;
+    }
+
     /** Close it when the attempt is over, however it ended and before its outcome is recorded. */
     Attempt begin(Job job) {
         return new Attempt(job);
@@ -63,7 +78,7 @@ class ModelCalls {
      * any call may have cost something that nobody knows, the attempt counts at the most it may cost. So a crash between
      * two calls never makes it look cheaper than it was.
      */
-    final class Attempt implements AutoCloseable {
+    final class Attempt implements Asker, AutoCloseable {
 
         private final Job job;
         private final Set<ModelStep> made = EnumSet.noneOf(ModelStep.class);
@@ -75,19 +90,14 @@ class ModelCalls {
             this.job = job;
         }
 
-        /** The most tokens that the prompt of this call may have. */
-        int room(ModelStep step) throws CallFailedException {
+        @Override
+        public int room(ModelStep step) throws CallFailedException {
             model();
             return models.caps(job.model(), step).input();
         }
 
-        /**
-         * Makes one call.
-         *
-         * @throws CallFailedException  if there is no key or no time for it, or no answer
-         * @throws InterruptedException if the job was taken away meanwhile
-         */
-        Answered ask(ModelStep step, Prompt prompt) throws CallFailedException, InterruptedException {
+        @Override
+        public Answered ask(ModelStep step, Prompt prompt) throws CallFailedException, InterruptedException {
             SupportedModel model = model();
             AiModels.TokenCaps caps = models.caps(job.model(), step);
             // Either would let the attempt cost more than was reserved for it.

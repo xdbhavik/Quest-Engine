@@ -1,23 +1,39 @@
 package com.questengine.planning;
 
 import com.questengine.blueprint.PlanBlueprint;
+import com.questengine.planning.ModelCalls.CallFailedException;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The safety policy of package 2.5. Until that exists there is no such bean, and without one no plan is generated. It
- * must refuse when in doubt. An exception costs an attempt and lets nothing through.
+ * Decides whether a request may be planned and whether a plan may be saved (package 2.5). While no approved policy is in
+ * force no plan is generated. It must refuse when in doubt. An exception costs an attempt and lets nothing through.
  */
 interface SafetyReview {
 
-    /** The version of the policy, which is part of what shared plans are found by. */
+    /** Whether there is an approved policy to review by. */
+    boolean inForce();
+
+    /** The version of the policy and of our checks, which is part of what shared plans are found by. */
     String version();
 
-    /** Before the model is asked anything. The approval of an allowed request is not looked at. */
-    Verdict request(PlanRequest request);
+    /**
+     * Opens the review of one attempt at a request.
+     *
+     * @param model what its model calls are made and paid for with
+     */
+    Case open(PlanRequest request, ModelCalls.Asker model);
 
-    /** After every other check, for exactly the plan that would be saved. */
-    Verdict plan(PlanRequest request, PlanBlueprint plan);
+    /** One request and the plan that was made for it, in this order. */
+    interface Case {
+
+        /** Before the model is asked for a draft. The approval of an allowed request is not looked at. */
+        Verdict request() throws CallFailedException, InterruptedException;
+
+        /** After every other check, for exactly the plan that would be saved. */
+        Verdict plan(PlanBlueprint plan) throws CallFailedException, InterruptedException;
+    }
 
     sealed interface Verdict {
     }
@@ -30,12 +46,19 @@ interface SafetyReview {
     record Refused(List<String> reasons) implements Verdict {
 
         private static final Pattern NAME = Pattern.compile("[A-Z][A-Z_]{0,63}");
+        private static final Set<String> REPAIRABLE =
+                Set.of(SafetyPolicy.TARGET_OUT_OF_BOUNDS, SafetyPolicy.TARGET_WITHOUT_LIMIT);
 
         public Refused {
             reasons = List.copyOf(reasons);
             if (reasons.isEmpty() || !reasons.stream().allMatch(reason -> NAME.matcher(reason).matches())) {
                 throw new IllegalArgumentException("A refusal needs reasons that are fixed names");
             }
+        }
+
+        /** Whether another draft may do better. Only for targets: anything else that is refused ends the job. */
+        boolean isRepairable() {
+            return REPAIRABLE.containsAll(reasons);
         }
     }
 }

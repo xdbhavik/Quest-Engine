@@ -2,9 +2,13 @@ package com.questengine.planning;
 
 import com.questengine.blueprint.PlanBlueprint;
 
-/** Approves everything unless the test says otherwise. The real review comes with package 2.5. */
-class FakeSafety implements SafetyReview {
+/**
+ * Approves everything unless the test says otherwise, without a word from a policy or a model. For tests of what surrounds
+ * the review; those of the review itself use {@link PolicyReview}.
+ */
+class FakeSafety implements SafetyReview, SafetyReview.Case {
 
+    volatile boolean inForce;
     /** Null to break down. */
     volatile Verdict onRequest;
     /** Null to approve. */
@@ -15,8 +19,14 @@ class FakeSafety implements SafetyReview {
     }
 
     void reset() {
+        inForce = true;
         onRequest = new Allowed(null);
         onPlan = null;
+    }
+
+    @Override
+    public boolean inForce() {
+        return inForce;
     }
 
     @Override
@@ -25,7 +35,12 @@ class FakeSafety implements SafetyReview {
     }
 
     @Override
-    public Verdict request(PlanRequest request) {
+    public Case open(PlanRequest request, ModelCalls.Asker model) {
+        return this;
+    }
+
+    @Override
+    public Verdict request() {
         if (onRequest == null) {
             throw new IllegalStateException("The review broke down");
         }
@@ -33,7 +48,7 @@ class FakeSafety implements SafetyReview {
     }
 
     @Override
-    public Verdict plan(PlanRequest request, PlanBlueprint plan) {
+    public Verdict plan(PlanBlueprint plan) {
         return onPlan == null ? new Allowed(new SafetyApproval(plan, version())) : onPlan;
     }
 }
