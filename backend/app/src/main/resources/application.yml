@@ -10,6 +10,11 @@ spring:
       data-source-properties:
         # PostgreSQL error detail repeats the offending row, which can hold an email address.
         logServerErrorDetail: false
+  task:
+    scheduling:
+      pool:
+        # Two, so that a long scheduled job, such as the XP check, does not hold up the job sweeper.
+        size: 2
   mvc:
     formcontent:
       filter:

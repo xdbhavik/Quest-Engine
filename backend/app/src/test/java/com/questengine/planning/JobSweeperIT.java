@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.questengine.PostgresContainer;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -21,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
@@ -42,6 +45,8 @@ class JobSweeperIT {
     private JobSweeper sweeper;
     @Autowired
     private JdbcClient jdbc;
+    @Autowired
+    private TaskScheduler scheduler;
     private UUID ann;
 
     @BeforeEach
@@ -55,6 +60,32 @@ class JobSweeperIT {
         // Freed rather than deleted: ShedLock remembers that the row exists and would not make it again.
         jdbc.sql("UPDATE shedlock SET lock_until = now() AT TIME ZONE 'UTC' WHERE name = 'job-sweeper'").update();
         Jobs.clear(jdbc);
+    }
+
+    @Test
+    void anotherScheduledJobThatTakesLongDoesNotHoldUpTheSweeper() throws Exception {
+        CountDownLatch busy = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        scheduler.schedule(() -> {
+            busy.countDown();
+            try {
+                finish.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        }, Instant.now());
+        try {
+            assertThat(busy.await(10, TimeUnit.SECONDS)).isTrue();
+            UUID id = queue("one");
+            claim(UUID.randomUUID());
+            expireLease();
+
+            scheduler.schedule(sweeper::sweep, Instant.now()).get(10, TimeUnit.SECONDS);
+
+            assertThat(row(id)).containsEntry("status", "QUEUED");
+        } finally {
+            finish.countDown();
+        }
     }
 
     @Test
