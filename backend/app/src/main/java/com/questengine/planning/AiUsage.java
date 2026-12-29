@@ -31,8 +31,8 @@ class AiUsage {
     @Transactional(propagation = Propagation.MANDATORY)
     void begin(UUID job) {
         jdbc.sql("""
-                        INSERT INTO ai_usage (user_id, job_id, model, attempt, cost)
-                        SELECT user_id, id, model, attempts, attempt_cost_max FROM generation_jobs WHERE id = ?
+                        INSERT INTO ai_usage (user_id, job_id, model, key_source, attempt, cost)
+                        SELECT user_id, id, model, key_source, attempts, attempt_cost_max FROM generation_jobs WHERE id = ?
                         """)
                 .param(job)
                 .update();

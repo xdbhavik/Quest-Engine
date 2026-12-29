@@ -240,7 +240,8 @@ class SpendLimitIT {
         QuestEngineProperties old = properties;
         return new QuestEngineProperties(old.graph(), old.dailyBudget(), old.rateLimits(), old.requestSize(),
                 old.catalog(), old.policy(), old.jobs(), old.planCache(),
-                new Ai(old.ai().model(), dailyLimit, Map.of(old.ai().model(), model)), old.generation());
+                new Ai(old.ai().model(), dailyLimit, Map.of(old.ai().model(), model)), old.generation(),
+                old.ownKeys());
     }
 
     /** This service is not a Spring bean, so its transaction is made here. */

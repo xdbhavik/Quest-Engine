@@ -1,0 +1,107 @@
+package com.questengine.planning;
+
+import com.questengine.planning.KeyCipher.Sealed;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Every statement on the table of users' provider keys. What goes in and comes out is encrypted. */
+@Repository
+class OwnKeyStore {
+
+    /** What the provider made of a key when it was last used. It does not stop the key from being tried again. */
+    enum Status {
+        ACTIVE, REFUSED, NO_CREDIT
+    }
+
+    /** All that may be told about a key. */
+    record Entry(AiProvider provider, Instant checkedAt, Status status) {
+    }
+
+    /** A key as it is stored, with the owner that the row names. */
+    record Stored(UUID id, UUID owner, AiProvider provider, Sealed sealed) {
+    }
+
+    private final JdbcClient jdbc;
+
+    OwnKeyStore(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** Saves a key that its provider has just accepted, in place of any that the user had for the provider. */
+    Entry save(UUID owner, AiProvider provider, Sealed sealed) {
+        return jdbc.sql("""
+                        INSERT INTO user_api_keys (user_id, provider, ciphertext, nonce, secret_version)
+                        VALUES (:user, :provider, :ciphertext, :nonce, :version)
+                        ON CONFLICT (user_id, provider) DO UPDATE
+                        SET ciphertext = excluded.ciphertext, nonce = excluded.nonce,
+                            secret_version = excluded.secret_version, status = 'ACTIVE', checked_at = now(),
+                            updated_at = now()
+                        RETURNING provider, checked_at, status
+                        """)
+                .param("user", owner)
+                .param("provider", provider.name())
+                .param("ciphertext", sealed.ciphertext())
+                .param("nonce", sealed.nonce())
+                .param("version", sealed.secretVersion())
+                .query(OwnKeyStore::entry)
+                .single();
+    }
+
+    List<Entry> list(UUID owner) {
+        return jdbc.sql("SELECT provider, checked_at, status FROM user_api_keys WHERE user_id = ? ORDER BY provider")
+                .param(owner)
+                .query(OwnKeyStore::entry)
+                .list();
+    }
+
+    void remove(UUID owner, AiProvider provider) {
+        jdbc.sql("DELETE FROM user_api_keys WHERE user_id = ? AND provider = ?")
+                .params(owner, provider.name())
+                .update();
+    }
+
+    /** Up to {@code limit} keys, in order of ID and after this one, that another secret than the current encrypted. */
+    List<Stored> notEncryptedWith(int version, UUID after, int limit) {
+        return jdbc.sql("""
+                        SELECT * FROM user_api_keys WHERE secret_version <> :version AND id > :after
+                        ORDER BY id LIMIT :limit
+                        """)
+                .param("version", version)
+                .param("after", after)
+                .param("limit", limit)
+                .query(OwnKeyStore::stored)
+                .list();
+    }
+
+    /** Puts the same key back under another secret. False if it was replaced or removed meanwhile, which stands. */
+    boolean reseal(Stored old, Sealed sealed) {
+        return jdbc.sql("""
+                        UPDATE user_api_keys
+                        SET ciphertext = :ciphertext, nonce = :nonce, secret_version = :version, updated_at = now()
+                        WHERE id = :id AND nonce = :old
+                        """)
+                .param("ciphertext", sealed.ciphertext())
+                .param("nonce", sealed.nonce())
+                .param("version", sealed.secretVersion())
+                .param("id", old.id())
+                .param("old", old.sealed().nonce())
+                .update() == 1;
+    }
+
+    private static Entry entry(ResultSet row, int number) throws SQLException {
+        return new Entry(AiProvider.valueOf(row.getString("provider")), row.getTimestamp("checked_at").toInstant(),
+                Status.valueOf(row.getString("status")));
+    }
+
+    private static Stored stored(ResultSet row, int number) throws SQLException {
+        return new Stored(row.getObject("id", UUID.class), row.getObject("user_id", UUID.class),
+                AiProvider.valueOf(row.getString("provider")),
+                new Sealed(row.getInt("secret_version"), row.getBytes("nonce"), row.getBytes("ciphertext")));
+    }
+}

@@ -31,6 +31,9 @@ class QuestEnginePropertiesTest {
             assertThat(properties.requestSize().draftMax().toBytes()).isEqualTo(4 * 1024 * 1024);
             assertThat(properties.planCache().enabled()).as("nothing is shared by default").isFalse();
             assertThat(properties.planCache().expiry()).isEqualTo(Duration.ofDays(90));
+            assertThat(properties.ownKeys().providers()).as("nobody can save a key by default").isEmpty();
+            assertThat(properties.ownKeys().openJobs()).isEqualTo(1);
+            assertThat(properties.ownKeys().plansPerDay()).isEqualTo(10);
             assertThat(properties.dailyBudget().defaultMinutes()).isPositive();
             assertThat(properties.rateLimits().auth().perIp().window()).isEqualTo(Duration.ofMinutes(1));
             assertThat(properties.rateLimits().authPerEmail().requests())
@@ -92,6 +95,11 @@ class QuestEnginePropertiesTest {
             "generation.max-node-minutes, 0, generation.maxNodeMinutes",
             "generation.resource-hosts[0], '*', generation.resourceHosts[0]",
             "generation.resource-hosts[0], 'https://example.org', generation.resourceHosts[0]",
+            "own-keys.secret-version, 0, ownKeys.secretVersion",
+            "own-keys.secret-version, 100, ownKeys.secretVersion",
+            "own-keys.rotate-every, 0s, ownKeys.rotateEvery",
+            "own-keys.open-jobs, 0, ownKeys.openJobs",
+            "own-keys.plans-per-day, 0, ownKeys.plansPerDay",
             "ai.model, other, model must be one of models",
             "ai.daily-spend-limit, -1, ai.dailySpendLimit",
             "ai.models.[anthropic/placeholder-model].plans-per-month, 0, plansPerMonth",

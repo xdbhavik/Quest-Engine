@@ -65,7 +65,7 @@ public class JobService {
         requireStorable("input", NulCharacters.in(input));
         String model = models.current();
         UUID allowance = allowances.current(userId, model);
-        return store.insert(userId, kind, model, allowance, models.maxAttemptCost(model), input, requestKey,
+        return store.insert(userId, kind, model, KeySource.OURS, allowance, models.maxAttemptCost(model), input, requestKey,
                         settings.deadline())
                 .map(job -> {
                     allowances.reserve(allowance, models.plansPerMonth(model));

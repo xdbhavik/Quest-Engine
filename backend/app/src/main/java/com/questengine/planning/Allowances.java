@@ -76,12 +76,12 @@ class Allowances {
 
     /**
      * Settles a job that has just become final, in the transaction that made it so. A job becomes final once, so its
-     * unit is settled once. A job that is queued again keeps its unit. A transaction settles one job at most, so that
+     * unit is settled once. A job that the user's own key pays for has none. A job that is queued again keeps its unit. A transaction settles one job at most, so that
      * two of them never each hold an allowance the other wants.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void settle(JobStore.Moved job) {
-        if (!job.status().isFinished()) {
+        if (!job.status().isFinished() || job.allowance() == null) {
             return;
         }
         jdbc.sql("""

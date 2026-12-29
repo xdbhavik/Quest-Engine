@@ -15,6 +15,7 @@ public record Job(
         UUID userId,
         JobKind kind,
         String model,
+        KeySource keySource,
         JobStatus status,
         int attempts,
         JsonNode input,

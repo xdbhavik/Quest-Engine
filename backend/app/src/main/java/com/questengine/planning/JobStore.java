@@ -51,13 +51,17 @@ class JobStore {
         this.saveTimeout = properties.jobs().saveTimeout();
     }
 
-    /** Empty if the user already has a job with this request key. */
-    Optional<Job> insert(UUID userId, JobKind kind, String model, UUID allowance, BigDecimal attemptCostMax, JsonNode input,
-            String requestKey, Duration deadline) {
+    /**
+     * Empty if the user already has a job with this request key.
+     *
+     * @param allowance null exactly if the user's own key pays
+     */
+    Optional<Job> insert(UUID userId, JobKind kind, String model, KeySource keySource, UUID allowance,
+            BigDecimal attemptCostMax, JsonNode input, String requestKey, Duration deadline) {
         return jdbc.sql("""
-                        INSERT INTO generation_jobs (user_id, kind, model, allowance_id, attempt_cost_max, input_json,
-                            client_request_key, deadline_at)
-                        VALUES (:user, :kind, :model, :allowance, :cost, CAST(:input AS jsonb), :key,
+                        INSERT INTO generation_jobs (user_id, kind, model, key_source, allowance_id, attempt_cost_max,
+                            input_json, client_request_key, deadline_at)
+                        VALUES (:user, :kind, :model, :source, CAST(:allowance AS uuid), :cost, CAST(:input AS jsonb), :key,
                             now() + make_interval(secs => :seconds))
                         ON CONFLICT (user_id, client_request_key) DO NOTHING
                         RETURNING *
@@ -65,6 +69,7 @@ class JobStore {
                 .param("user", userId)
                 .param("kind", kind.name())
                 .param("model", model)
+                .param("source", keySource.name())
                 .param("allowance", allowance)
                 .param("cost", attemptCostMax)
                 .param("input", write(input))
@@ -253,7 +258,7 @@ class JobStore {
         return ended.isPresent();
     }
 
-    /** A job that a worker or the sweeper moved, where to, and the allowance its unit was reserved from. */
+    /** A job that a worker or the sweeper moved, where to, and the allowance its unit was reserved from, or null if it took none. */
     record Moved(UUID id, JobStatus status, UUID allowance) {
     }
 
@@ -405,6 +410,7 @@ class JobStore {
                     row.getObject("user_id", UUID.class),
                     JobKind.valueOf(row.getString("kind")),
                     row.getString("model"),
+                    KeySource.valueOf(row.getString("key_source")),
                     JobStatus.valueOf(row.getString("status")),
                     row.getInt("attempts"),
                     json.readTree(row.getString("input_json")),

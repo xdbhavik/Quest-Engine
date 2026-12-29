@@ -34,7 +34,8 @@ public record QuestEngineProperties(
         @NotNull @Valid Jobs jobs,
         @NotNull @Valid PlanCache planCache,
         @NotNull @Valid Ai ai,
-        @NotNull @Valid Generation generation) {
+        @NotNull @Valid Generation generation,
+        @NotNull @Valid OwnKeys ownKeys) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -128,6 +129,21 @@ public record QuestEngineProperties(
         public boolean isOrdered() {
             return minNodes <= maxNodes && minNodeMinutes <= maxNodeMinutes;
         }
+    }
+
+    /**
+     * Users' own provider keys. They can be saved and used only for the {@code providers}, whose terms someone has
+     * checked, so none means that the whole feature is off. It is off as well without the encryption secret number
+     * {@code secretVersion}, which comes from the environment. A change of secret is applied to stored keys
+     * {@code rotateEvery} so often. One user may have {@code openJobs} unfinished jobs that a key of theirs pays for,
+     * and {@code plansPerDay} in one UTC day for each provider, failed ones included.
+     */
+    public record OwnKeys(
+            @NotNull List<@NotBlank String> providers,
+            @Min(1) @Max(99) int secretVersion,
+            @NotNull @DurationMin(seconds = 1) Duration rotateEvery,
+            @Min(1) int openJobs,
+            @Min(1) int plansPerDay) {
     }
 
     /** Where the privacy policy and its approvals are. */

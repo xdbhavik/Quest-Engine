@@ -235,6 +235,31 @@ class MigrationIT {
                 + "SELECT id, 'made-up', DATE '2026-03-01' FROM users")).isEqualTo(1);
     }
 
+    @Test
+    void theJobsFromBeforeOwnKeysArePaidForByUs() throws SQLException {
+        migrateTo("16");
+        execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
+                + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60)");
+        execute("INSERT INTO ai_allowances (user_id, model, period_start) "
+                + "SELECT id, 'made-up', DATE '2026-03-01' FROM users");
+        execute("INSERT INTO generation_jobs (user_id, kind, model, allowance_id, attempt_cost_max, input_json, "
+                + "client_request_key, deadline_at) SELECT user_id, 'GENERATE', model, id, 0.5, '{}', 'one', now() "
+                + "FROM ai_allowances");
+        execute("INSERT INTO ai_usage (user_id, job_id, model, attempt, cost) "
+                + "SELECT user_id, id, model, 1, 0.5 FROM generation_jobs");
+
+        Flyway current = flyway("classpath:db/migration");
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        assertThat(current.info().pending()).isEmpty();
+
+        assertThat(execute("UPDATE generation_jobs SET updated_at = now() WHERE key_source = 'OURS'")).isEqualTo(1);
+        assertThat(execute("UPDATE ai_usage SET updated_at = now() WHERE key_source = 'OURS'")).isEqualTo(1);
+        // The account can now save a key.
+        assertThat(execute("INSERT INTO user_api_keys (user_id, provider, ciphertext, nonce, secret_version) "
+                + "SELECT id, 'GROQ', decode(repeat('00', 17), 'hex'), decode(repeat('00', 12), 'hex'), 1 "
+                + "FROM users")).isEqualTo(1);
+    }
+
     private void migrateTo(String version) {
         Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
