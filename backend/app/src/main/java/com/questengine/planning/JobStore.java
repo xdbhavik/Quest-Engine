@@ -3,6 +3,7 @@ package com.questengine.planning;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Every statement on the job table. All times are the database's. */
 @Repository
@@ -20,7 +22,10 @@ class JobStore {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
 
-    JobStore(JdbcClient jdbc, ObjectMapper json) {
+    private final EntityManager entities;
+
+    JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities) {
+        this.entities = entities;
         this.jdbc = jdbc;
         this.json = json;
     }
@@ -101,18 +106,43 @@ class JobStore {
     }
 
     /**
-     * Records how an attempt ended. It is the only way to record a result, and it writes nothing, returning false, if
-     * the job is no longer this owner's or its deadline has passed.
+     * Records how an attempt ended. It is the only way to record a result. In one transaction it locks the job, checks
+     * that it is still this owner's and in time, saves the result and sets the status. It writes nothing, returning
+     * false, if the job is no longer this owner's or its deadline has passed, and nothing if the save step throws.
      */
+    @Transactional
     boolean finish(UUID id, UUID owner, JobOutcome outcome, int maxAttempts) {
+        boolean held = jdbc.sql("""
+                        SELECT id FROM generation_jobs
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
+                        FOR UPDATE
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
+        if (!held) {
+            return false;
+        }
         return switch (outcome) {
-            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, done.resultVersionId(), null, null,
-                    false, maxAttempts);
+            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), null, null, false,
+                    maxAttempts);
             case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, failed.errorCode(),
                     failed.errorDetails(), false, maxAttempts);
             case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, retry.errorCode(),
                     retry.errorDetails(), true, maxAttempts);
         };
+    }
+
+    private UUID save(JobOutcome.Succeeded done) {
+        if (done.result() == null) {
+            return null;
+        }
+        UUID version = done.result().save();
+        // Entities it saved must be in the database before the job can refer to them.
+        entities.flush();
+        return version;
     }
 
     private boolean end(UUID id, UUID owner, JobStatus status, UUID result, String errorCode, JsonNode errorDetails,

@@ -2,6 +2,10 @@ package com.questengine.planning;
 
 import static com.questengine.planning.Jobs.input;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import com.questengine.PostgresContainer;
 import java.time.Duration;
@@ -22,7 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Claiming, renewing and finishing a job. No handler exists here, so no worker takes the jobs away. */
@@ -51,6 +57,9 @@ class JobClaimIT {
 
     @AfterEach
     void clear() {
+        jdbc.sql("DELETE FROM generation_jobs").update();
+        jdbc.sql("DELETE FROM roadmap_versions").update();
+        jdbc.sql("DELETE FROM roadmaps").update();
         Jobs.clear(jdbc);
     }
 
@@ -200,6 +209,88 @@ class JobClaimIT {
 
         assertThat(row(id)).containsEntry("status", "FAILED").containsEntry("error_code", "REFUSED")
                 .containsEntry("attempts", 1);
+    }
+
+    @Test
+    void theResultIsSavedWithTheJobStillLockedAndCommittedWithItsStatus() throws Exception {
+        UUID id = queue("one");
+        UUID owner = UUID.randomUUID();
+        claim(owner);
+
+        assertThat(store.finish(id, owner, new JobOutcome.Succeeded(() -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            // Another transaction, such as the sweeper's, cannot touch the job meanwhile.
+            try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+                Future<List<UUID>> free = other.submit(() -> jdbc.sql(
+                        "SELECT id FROM generation_jobs FOR UPDATE SKIP LOCKED").query(UUID.class).list());
+                assertThat(free.get(10, TimeUnit.SECONDS)).isEmpty();
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            }
+            return version();
+        }), 3)).isTrue();
+
+        assertThat(row(id)).containsEntry("status", "SUCCEEDED").containsEntry("result_version_id",
+                jdbc.sql("SELECT id FROM roadmap_versions").query(UUID.class).single());
+    }
+
+    @Test
+    void aLateWorkerSavesNothing() {
+        UUID id = queue("one");
+        UUID owner = UUID.randomUUID();
+        claim(owner);
+        JobOutcome late = new JobOutcome.Succeeded(() -> {
+            throw new AssertionError("A late worker must not save");
+        });
+
+        assertThat(store.finish(id, UUID.randomUUID(), late, 3)).isFalse();
+        expireDeadline(id);
+        assertThat(store.finish(id, owner, late, 3)).isFalse();
+    }
+
+    @Test
+    void aSaveThatFailsWritesNeitherResultNorStatus() {
+        UUID id = queue("one");
+        UUID owner = UUID.randomUUID();
+        claim(owner);
+        Map<String, Object> claimed = row(id);
+
+        assertThatThrownBy(() -> store.finish(id, owner, new JobOutcome.Succeeded(() -> {
+            version();
+            throw new IllegalStateException("half way");
+        }), 3)).hasMessageContaining("half way");
+        // A version that does not exist is refused when the status is set.
+        assertThatThrownBy(() -> store.finish(id, owner, new JobOutcome.Succeeded(() -> {
+            version();
+            return UUID.randomUUID();
+        }), 3)).isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(row(id)).isEqualTo(claimed);
+        assertThat(jdbc.sql("SELECT count(*) FROM roadmap_versions").query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void anErrorThatCannotBeStoredIsReplacedRatherThanRefused() {
+        UUID id = queue("one");
+        UUID owner = UUID.randomUUID();
+        claim(owner);
+        ObjectNode details = JsonNodeFactory.instance.objectNode();
+        details.putArray("at").add("a\0b");
+
+        assertThat(store.finish(id, owner, new JobOutcome.Failed("X".repeat(65), details), 3)).isTrue();
+
+        assertThat(row(id)).containsEntry("error_code", "INVALID_ERROR_CODE").containsEntry("error_details", null);
+        assertThat(new JobOutcome.Retry("X".repeat(64), null).errorCode()).hasSize(64);
+        assertThat(new JobOutcome.Retry("A\0", null).errorCode()).isEqualTo("INVALID_ERROR_CODE");
+        ObjectNode named = JsonNodeFactory.instance.objectNode().put("a\0b", 1);
+        assertThat(new JobOutcome.Retry("A", named).errorDetails()).isNull();
+    }
+
+    private UUID version() {
+        UUID roadmap = jdbc.sql("INSERT INTO roadmaps (owner_id, title) VALUES (?, 'Chess') RETURNING id")
+                .param(ann).query(UUID.class).single();
+        return jdbc.sql("INSERT INTO roadmap_versions (roadmap_id, version_no, created_by) VALUES (?, 1, 'AI') "
+                + "RETURNING id").param(roadmap).query(UUID.class).single();
     }
 
     private UUID queue(String key) {
