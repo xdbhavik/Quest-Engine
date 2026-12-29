@@ -73,6 +73,18 @@ class MeIT {
     }
 
     @Test
+    void withoutAPolicySharingCanBeTurnedOffButNotOn() throws Exception {
+        assertError(client.put("/api/me/cache-sharing", Map.of("enabled", true)), 409, "POLICY_NOT_ACCEPTED");
+        // On since a time when there was one.
+        jdbc.sql("UPDATE users SET cache_sharing_since = now()").update();
+        assertThat(ApiClient.body(client.get("/api/me")).get("cacheSharing").asBoolean()).isTrue();
+
+        assertThat(client.put("/api/me/cache-sharing", Map.of("enabled", false)).statusCode()).isEqualTo(204);
+
+        assertThat(ApiClient.body(client.get("/api/me")).get("cacheSharing").asBoolean()).isFalse();
+    }
+
+    @Test
     void showsTheProfileAndStreak() throws Exception {
         jdbc.sql("UPDATE users SET current_streak = 3, longest_streak = 9, streak_freezes = 2, "
                 + "last_active_date = DATE '2026-12-20', total_xp = 500").update();
@@ -82,7 +94,7 @@ class MeIT {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         JsonNode me = ApiClient.body(response);
         assertThat(me.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "username", "email", "role",
-                "timezone", "dailyBudgetMinutes", "streak", "xp");
+                "timezone", "dailyBudgetMinutes", "streak", "xp", "cacheSharing");
         assertThat(me.get("username").asText()).isEqualTo("ann");
         assertThat(me.get("timezone").asText()).isEqualTo("UTC");
         assertThat(me.get("dailyBudgetMinutes").asInt()).isEqualTo(60);

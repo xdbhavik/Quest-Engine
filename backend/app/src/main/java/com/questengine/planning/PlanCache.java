@@ -116,6 +116,12 @@ class PlanCache {
         return added;
     }
 
+    /** Records who shared an entry, only so that it can be removed again. Nothing returns this. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void addContributor(UUID entryId, UUID userId) {
+        jdbc.sql("INSERT INTO cache_contributions (entry_id, user_id) VALUES (?, ?)").params(entryId, userId).update();
+    }
+
     /** Expired entries are never served, whether or not this has run. It runs while the cache is switched off too. */
     @Scheduled(cron = "${quest-engine.plan-cache.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "plan-cache-cleanup", lockAtLeastFor = "PT1M")

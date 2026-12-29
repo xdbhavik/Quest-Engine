@@ -91,10 +91,15 @@ abstract class SharedPlansTest {
         return jdbc.sql("SELECT id FROM users WHERE username = ?").param(username).query(UUID.class).single();
     }
 
-    void awaitBlocked(int statements) throws InterruptedException {
-        Await.until(statements + " statements to wait for a lock", () -> jdbc.sql(
-                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
-                .query(Integer.class).single() >= statements);
+    /** Waits until another transaction waits for a lock, held here. */
+    void blocked() {
+        try {
+            Await.until("a statement to wait for a lock", () -> jdbc.sql(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                    .query(Integer.class).single() > 0);
+        } catch (InterruptedException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     int events(String kind) {

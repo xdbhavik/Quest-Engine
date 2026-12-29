@@ -281,7 +281,7 @@ class AuthIT {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         JsonNode me = ApiClient.body(response);
         assertThat(me.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "username", "email", "role",
-                "timezone", "dailyBudgetMinutes", "streak", "xp");
+                "timezone", "dailyBudgetMinutes", "streak", "xp", "cacheSharing");
         assertThat(me.get("email").asText()).isEqualTo("ann@example.com");
         assertThat(me.get("role").asText()).isEqualTo("USER");
         assertThat(me.at("/streak/current").asInt()).isZero();

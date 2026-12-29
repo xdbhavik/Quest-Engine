@@ -1,9 +1,12 @@
 package com.questengine.identity;
 
 import com.questengine.shared.error.ApiException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -53,6 +56,16 @@ class PolicyAcceptances {
                 + "ON CONFLICT (user_id, version) DO NOTHING")
                 .params(userId, version)
                 .update();
+    }
+
+    /** When the user accepted the policy in force. Empty if they have not, or there is none. */
+    Optional<Instant> currentAcceptedAt(UUID userId) {
+        return policy.current().flatMap(current -> jdbc.sql(
+                "SELECT accepted_at FROM policy_acceptances WHERE user_id = ? AND version = ?")
+                .params(userId, current.version())
+                .query(Timestamp.class)
+                .optional()
+                .map(Timestamp::toInstant));
     }
 
     /** Null while there is no policy in force. */

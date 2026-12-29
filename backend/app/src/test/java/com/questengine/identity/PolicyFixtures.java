@@ -8,20 +8,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /** A folder of made-up policy texts. None of them is, or stands for, the real wording. */
-final class PolicyFixtures {
+public final class PolicyFixtures {
 
     private final Path root;
 
-    PolicyFixtures(Path root) {
+    public PolicyFixtures(Path root) {
         this.root = root;
     }
 
-    String location() {
+    public String location() {
         return root.toUri().toString();
     }
 
     /** Writes a text and an approval of exactly that text. */
-    PolicyFixtures approved(int version, String text) {
+    public PolicyFixtures approved(int version, String text) {
         byte[] content = text.getBytes(StandardCharsets.UTF_8);
         return write("v" + version + ".md", content).write("v" + version + ".approval.json", approvalOf(content));
     }

@@ -284,14 +284,6 @@ class ReadyPlansIT extends SharedPlansTest {
                 .blueprint();
     }
 
-    private void blocked() {
-        try {
-            awaitBlocked(1);
-        } catch (InterruptedException ex) {
-            throw new IllegalStateException(ex);
-        }
-    }
-
     private static JsonNode enroll(ApiClient client, String path, String version) throws Exception {
         var response = client.post(path + "/enroll", Map.of("versionId", version, "startingLevel", "BEGINNER",
                 "confirmedNodeKeys", List.of()));
