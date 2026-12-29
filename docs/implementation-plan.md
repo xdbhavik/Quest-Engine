@@ -490,7 +490,7 @@ Phase 3 lets a learner change a plan mid-way without losing earned progress, the
 - [ ] **3.4.2** Build `POST /enrollments/{id}/migrations` for preview and `POST /enrollments/{id}/migrations/{proposalId}/accept` (§12).
 - [ ] **3.4.3** Reuse the re-plan diff, freeze and revision checks.
 - [ ] **3.4.4** If a template drops a node the learner completed, archive that progress and keep its XP.
-- [ ] **3.4.5** Do the same for migration, including completed nodes the template dropped.
+- [ ] **3.4.5** On accepting a migration, recompute the tree under the same locks, as in 3.3.6, including completed nodes the template dropped. Test: neither tree nor island shrinks, and no node is counted twice.
 
 ### 3.5 Rollback
 
@@ -499,7 +499,7 @@ Phase 3 lets a learner change a plan mid-way without losing earned progress, the
 - [ ] **3.5.3** Preview the rollback first (C21). Restore matching stable keys, and show unmatched progress that will be archived.
 - [ ] **3.5.4** Keep all historical work and awards, including work done after the change.
 - [ ] **3.5.5** Test change, more work, rollback, then change again. No XP event may appear twice.
-- [ ] **3.5.6** Do the same for rollback. Test: change, more work, rollback, change again counts each node once.
+- [ ] **3.5.6** On rollback, recompute the tree under the same locks, as in 3.3.6. Test: neither tree nor island shrinks, and change, more work, rollback, change again counts each node once.
 
 ### 3.6 Reminder dispatcher
 
