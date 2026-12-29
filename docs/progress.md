@@ -9,7 +9,7 @@ below that CI has not run or that commits are not pushed predate this.
 ## Handoff (2026-12-27): start here
 
 **2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). **2.2 is built and reviewed** on `feature/2.2-goal-matching-cache` (see the 2.2 section at the end); not pushed. Each package now gets its own branch and pull request (user, 2026-12-29); PR #1 (2.1) is merged; PR #2 (2.2) is open.
-**2.3 is approved, building** (`prompts/2.3.md`, branch `feature/2.3-allowance-accounting`, stacked on 2.2).
+**2.3 is built and reviewed** on `feature/2.3-allowance-accounting`, stacked on 2.2 (see the 2.3 section at the end); not pushed. CI passed on PR #2.
 **Standing rule (user, 2026-12-29):** do not wait for "continue" between packages. Once one is built, reviewed and
 documented, go on to the next (new branch, prompt, plan). Wait only for: each plan before code, pushing or opening a
 pull request, phase exit gates, scope changes, and the ask-first list.
@@ -734,3 +734,21 @@ again. The one about 2.4 is in record 0046.
 
 Release acceptance test 2 stays open until 2.6. Before sharing is switched on: the policy text, 2.5's health
 classification and the 2.11.6 screens. Once a policy is approved, CI scripts and browser tests must accept it.
+
+## 2.3 Allowance accounting
+
+Built 2026-12-29 from `prompts/2.3-plan.md`, on `feature/2.3-allowance-accounting`. At `e5fecd2`, `mvnw verify`:
+graph-core 87, unit 909, integration 893, 0 failures, 1 skipped (`MigrationIT` upgrade check, no release yet);
+`check-jobs.sh` passed against a freshly built stack. No frontend change. The other stack scripts and the browser tests
+were not run, and CI has not run on this branch. The local `questengine` database has no jobs and is not yet migrated.
+`reviewer` found nothing critical or high; its findings were fixed in `61c064e`, `cfa16c0` and `e5fecd2`, which were not
+reviewed again. See record 0047.
+
+| Task | Status | Commits | Open |
+| --- | --- | --- | --- |
+| 2.3.1 Reserve | Done locally | `5326258` | |
+| 2.3.2 Settle | Done locally | `cd57bff`, `cfa16c0` | No cancel button (plan question 5) |
+| 2.3.3 Usage rows | Done locally | `bf63de8`, `e5fecd2` | No model call until 2.4 reports tokens |
+| 2.3.4 Caps and spend limit | Done locally | `864ba46` | 2.4 must enforce the caps per call |
+| 2.3.5 Rate limit | **Open** | `d214ed6`, `61c064e` | No caller until 2.6 |
+| 2.3.6 Settings | Done locally | `4861b25` | Model, prices, caps and amounts are placeholders |
