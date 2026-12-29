@@ -221,6 +221,21 @@ class JobStore {
                 .optional();
     }
 
+    /** Puts back a job that this owner claimed and never began. The attempt is not counted, as no work was done. */
+    Optional<Moved> unclaim(UUID id, UUID owner) {
+        return jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET status = 'QUEUED', attempts = attempts - 1, lease_owner = NULL, lease_expires_at = NULL,
+                            updated_at = now()
+                        WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner
+                        RETURNING id, status
+                        """)
+                .param("id", id)
+                .param("owner", owner)
+                .query(JobStore::moved)
+                .optional();
+    }
+
     private static Moved moved(ResultSet row, int number) throws SQLException {
         return new Moved(row.getObject("id", UUID.class), JobStatus.valueOf(row.getString("status")));
     }

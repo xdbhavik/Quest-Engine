@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
@@ -113,8 +114,16 @@ class JobWorker implements SmartLifecycle {
                     }
                     Run run = new Run(job.get(), owner);
                     active.add(run);
-                    runners.execute(run);
-                    started = true;
+                    try {
+                        runners.execute(run);
+                        started = true;
+                    } catch (RejectedExecutionException ex) {
+                        // The instance stopped while the claim was on its way.
+                        active.remove(run);
+                        // Stopping interrupts this thread, which must not break the statement that puts the job back.
+                        Thread.interrupted();
+                        run.release();
+                    }
                 } finally {
                     if (!started) {
                         free.release();
@@ -138,6 +147,7 @@ class JobWorker implements SmartLifecycle {
         private final Job job;
         private final UUID owner;
         private Thread working;
+        private boolean begun;
         // Set once the instance is stopping and this run's work was cut off or never began.
         private boolean cutOff;
 
@@ -159,6 +169,7 @@ class JobWorker implements SmartLifecycle {
             try {
                 synchronized (this) {
                     cutOff = !running;
+                    begun = !cutOff;
                     working = cutOff ? null : Thread.currentThread();
                 }
                 if (cutOff()) {
@@ -199,9 +210,14 @@ class JobWorker implements SmartLifecycle {
             }
         }
 
+        private synchronized boolean begun() {
+            return begun;
+        }
+
+        /** Gives the job back. The attempt counts only if its work began, since that may have cost money. */
         void release() {
             try (JobLog ignored = JobLog.of(job.id())) {
-                store.release(job.id(), owner, settings.maxAttempts())
+                (begun() ? store.release(job.id(), owner, settings.maxAttempts()) : store.unclaim(job.id(), owner))
                         .ifPresent(moved -> log.info("Job {} was cut off by a shutdown and is now {}", moved.id(),
                                 moved.status()));
             } catch (RuntimeException ex) {
