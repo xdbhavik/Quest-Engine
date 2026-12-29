@@ -362,7 +362,7 @@ class PlanChecksTest {
 
     private static PlanChecks checks(int min, int max) {
         QuestEngineProperties properties = new QuestEngineProperties(new Graph(40, 6000), null, null, null,
-                null, null, null, null, null, new Generation(min, max, 10, 600, List.of("*.wikipedia.org")), null);
+                null, null, null, null, null, new Generation(min, max, 10, 600, List.of("*.wikipedia.org")), null, null);
         return new PlanChecks(properties, RealPlanRules.with(properties));
     }
 }

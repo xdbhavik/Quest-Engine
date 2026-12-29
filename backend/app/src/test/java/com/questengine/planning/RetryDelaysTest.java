@@ -19,7 +19,7 @@ class RetryDelaysTest {
         RetryDelays delays = new RetryDelays(new QuestEngineProperties(null, null, null, null, null, null,
                 new Jobs(3, any, any, any, any, any, any, 1, any, 1, any, any,
                         List.of(Duration.ofSeconds(5), Duration.ofSeconds(20)), Duration.ofSeconds(60)),
-                null, null, null, null));
+                null, null, null, null, null));
 
         assertThat(delays.after(attempt, asked == null ? null : Duration.ofSeconds(asked)))
                 .isEqualTo(Duration.ofSeconds(seconds));

@@ -584,7 +584,7 @@ class ModelClientTest {
         Model model = new Model(10, 1000, 1000, new BigDecimal("0.5"), new BigDecimal("3"), effort, schema,
                 provider == AiProvider.OPENROUTER ? "some-host" : null);
         return new SupportedModels(new QuestEngineProperties(null, null, null, null, null, null, null, null,
-                new Ai(name(provider), BigDecimal.TEN, Map.of(name(provider), model)), null, null));
+                new Ai(name(provider), BigDecimal.TEN, Map.of(name(provider), model)), null, null, null));
     }
 
     private static String name(AiProvider provider) {

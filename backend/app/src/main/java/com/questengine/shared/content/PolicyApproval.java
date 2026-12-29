@@ -1,4 +1,4 @@
-package com.questengine.identity;
+package com.questengine.shared.content;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.StreamReadFeature;
@@ -11,12 +11,12 @@ import java.time.format.DateTimeParseException;
 import java.util.regex.Pattern;
 
 /**
- * A person's approval of one policy text, written by {@code scripts/content/approve-policy.sh} beside it. It names the
- * text by its hash, so any later edit voids it.
+ * A person's approval of one policy file, written beside it by {@code approve-policy.sh} or {@code approve-safety.sh} in
+ * {@code scripts/content}. It names the file by its hash, so any later edit voids it.
  */
-record PolicyApproval(String sha256, String approvedBy, LocalDate approvedOn) {
+public record PolicyApproval(String sha256, String approvedBy, LocalDate approvedOn) {
 
-    static final int MAX_BYTES = 4 * 1024;
+    public static final int MAX_BYTES = 4 * 1024;
 
     private static final Pattern SHA_256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9._ -]{1,80}");
@@ -31,7 +31,7 @@ record PolicyApproval(String sha256, String approvedBy, LocalDate approvedOn) {
     }
 
     /** @throws IllegalArgumentException saying what is wrong */
-    static PolicyApproval parse(byte[] file) {
+    public static PolicyApproval parse(byte[] file) {
         if (file.length > MAX_BYTES) {
             throw new IllegalArgumentException("its approval is larger than " + MAX_BYTES + " bytes");
         }

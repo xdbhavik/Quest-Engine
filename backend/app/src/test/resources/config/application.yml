@@ -1,5 +1,6 @@
 # Added to the application's own settings in tests. The catalog is empty unless a test names a folder of made-up
-# templates, so tests do not depend on what ships. In the same way there is no privacy policy.
+# templates, so tests do not depend on what ships. In the same way there is no privacy policy
+# and no safety policy.
 quest-engine:
   # No scheduled job runs during a test unless the test asks for it.
   xp-reconciliation:
@@ -10,6 +11,8 @@ quest-engine:
     location: classpath:no-catalog/
   policy:
     location: classpath:no-policy/
+  safety:
+    location: classpath:no-safety/
   # High, so that only the tests about allowance and spending meet a limit. They set their own.
   ai:
     daily-spend-limit: 1000000

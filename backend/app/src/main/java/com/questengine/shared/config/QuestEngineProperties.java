@@ -35,7 +35,8 @@ public record QuestEngineProperties(
         @NotNull @Valid PlanCache planCache,
         @NotNull @Valid Ai ai,
         @NotNull @Valid Generation generation,
-        @NotNull @Valid OwnKeys ownKeys) {
+        @NotNull @Valid OwnKeys ownKeys,
+        @NotNull @Valid Safety safety) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -152,6 +153,10 @@ public record QuestEngineProperties(
 
     /** Where the privacy policy and its approvals are. */
     public record PolicyLocation(@NotBlank String location) {
+    }
+
+    /** The safety review of what users ask for and of what a model writes: where its policy and approvals are. */
+    public record Safety(@NotBlank String location) {
     }
 
     public record Graph(@Min(1) int maxNodes, @Min(1) int maxEdges) {

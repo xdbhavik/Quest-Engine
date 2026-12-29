@@ -118,6 +118,10 @@ quest-engine:
   # The privacy policy and terms: v<n>.md, in force once a person has approved it. Until then none is asked for.
   policy:
     location: classpath:policy/
+  # The safety policy: v<n>.json, in force once a person has approved it. Without one nothing is generated. Its health
+  # part needs an approval of its own, by a qualified reviewer (docs/content/safety-policy.md).
+  safety:
+    location: classpath:safety/
   graph:
     max-nodes: 200
     max-edges: 1000
