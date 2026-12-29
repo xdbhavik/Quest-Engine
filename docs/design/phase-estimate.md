@@ -9,6 +9,9 @@ times of its commits measure no team's speed. 1.12.7 therefore stays open until 
 
 ## Task counts
 
+Updated 2026-12-29 for islands and trees (decision 0050), and 2.11 recounted with 2.11.6. Package 2.4b and tasks 2.11.7
+and 4.7.8 are added on the 2.4 branch and are not counted here.
+
 A count of the task IDs in the plan. Tasks differ widely in size, so a count is not an effort.
 
 | Phase 2 package | Tasks | Needs first |
@@ -23,24 +26,28 @@ A count of the task IDs in the plan. Tasks differ widely in size, so a count is 
 | 2.8 Streaks and freezes | 11 | 1.8 activity log, 1.9 XP; 2.8.5 applies pauses from 2.9 |
 | 2.9 Rest Mode | 5 | 1.7, 1.10 |
 | 2.10 Achievements and notifications | 6 | 1.8, a badge catalog |
-| 2.11 Frontend | 5 | 1.11, the APIs of 2.1 to 2.10 |
+| 2.9b Island core | 6 | None |
+| 2.9c Skills and islands | 5 | 1.2, 1.5, 1.7, 2.6, 2.9b |
+| 2.9d Trees and growth | 5 | 1.7, 1.8, 2.9b, 2.9c |
+| 2.9e Tree deadlines | 6 | 2.8, 2.9, 2.9d |
+| 2.11 Frontend | 8 | 1.11, the APIs of 2.1 to 2.10 |
 | 2.12 Observability | 2 | 2.1, 2.3, 2.8, an alerting host |
-| 2.13 Exit gate | 5 | 2.1 to 2.12 |
-| **Phase 2 total** | **79** | |
+| 2.13 Exit gate | 8 | 2.1 to 2.12 |
+| **Phase 2 total** | **107** | |
 
 | Phase 3 package | Tasks | Needs first |
 | --- | --- | --- |
 | 3.1 Re-plan proposals | 8 | Phase 2 gate (jobs, allowance, safety), stable keys, progress revision |
 | 3.2 Preview and diff | 4 | 3.1 |
-| 3.3 Accept and reject | 5 | 3.1, 3.2 |
-| 3.4 Template migration | 4 | 3.1 to 3.3, 1.5 |
-| 3.5 Rollback | 5 | 3.3 |
+| 3.3 Accept and reject | 6 | 3.1, 3.2 |
+| 3.4 Template migration | 5 | 3.1 to 3.3, 1.5 |
+| 3.5 Rollback | 6 | 3.3 |
 | 3.6 Reminder dispatcher | 8 | 1.10 queue, 2.8, 2.9, 2.10 |
 | 3.7 Web Push | 6 | 3.6, a secret store |
 | 3.8 Email | 5 | 3.6, a mail domain |
 | 3.9 Frontend and monitoring | 6 | 3.1 to 3.8 |
-| 3.10 Exit gate | 4 | 3.1 to 3.9 |
-| **Phase 3 total** | **55** | |
+| 3.10 Exit gate | 5 | 3.1 to 3.9 |
+| **Phase 3 total** | **59** | |
 
 | Phase 4 package | Tasks | Needs first |
 | --- | --- | --- |
@@ -50,12 +57,14 @@ A count of the task IDs in the plan. Tasks differ widely in size, so a count is 
 | 4.4 Public profiles | 4 | 4.1, 2.10 achievements |
 | 4.5 Moderation | 4 | 4.1, 4.2 |
 | 4.6 Exports, badges and themes | 6 | 4.1, 1.11, 2.8 |
-| 4.7 Privacy and data rights | 7 | All stores exist (Phases 1 to 3, 4.1 to 4.6) |
+| 4.7 Privacy and data rights | 9 | All stores exist (Phases 1 to 3, 4.1 to 4.6) |
 | 4.8 Security hardening | 7 | 4.1 to 4.7 |
 | 4.9 Performance, accessibility and operations | 5 | 4.1 to 4.6, staging |
 | 4.10 Launch decisions | 5 | Cost data from 2.3 onward |
 | 4.11 Exit gate | 5 | 4.1 to 4.10 |
-| **Phase 4 total** | **57** | |
+| 4.12 Final frontend (blocked) | 10 | The models and design details from the user |
+| 4.13 Final frontend gate | 5 | 4.12 |
+| **Phase 4 total** | **74** | |
 
 Each phase opens only after the previous gate passes. The plan finishes 4.1 to 4.6 before the hardening and launch
 packages. Product's template writing and, from Phase 2, pricing measurement run alongside engineering.

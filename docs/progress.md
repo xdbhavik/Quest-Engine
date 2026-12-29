@@ -23,6 +23,13 @@ The text from here to "Where things stand" is older and superseded where it diff
 
 ## Earlier handoff (2026-12-27)
 
+**2026-12-29: the user added living islands and sakura trees**, backend first
+([addendum](project-plan-addendum.md), [design 0050](design/decisions/0050-living-islands.md), C26 to C37). Only
+documents changed; nothing is built. The backend is packages 2.9b to 2.9e, after Rest Mode. The real frontend is package
+4.12, **blocked** until the user sends their Blender models ([asset list](assets/asset-list.md)) and design details;
+public launch waits for gate 4.13. Built screens stay as the test frontend. The open 200-node drawing check of 1.12.6
+moves to 4.12.8.
+
 **2026-12-28: the user started Phase 2** (Phase 1 gate items stay open). **2.1 is built and reviewed** (2026-12-29; see the 2.1 section at the end). **2.2 is built and reviewed** on `feature/2.2-goal-matching-cache` (see the 2.2 section at the end); not pushed. Each package now gets its own branch and pull request (user, 2026-12-29); PR #1 (2.1) is merged; PR #2 (2.2) is open.
 **2.3 is built and reviewed** on `feature/2.3-allowance-accounting`, stacked on 2.2 (see the 2.3 section at the end); PR #3 is open, PR #2 is merged. **2.4 and 2.4b are approved** (2026-12-29, `prompts/2.4-plan.md`; 2.4b adds users' own keys and is in the implementation plan as C25). PR #3 is merged. 2.4 is being built on `feature/2.4-generation`, then 2.4b on its own branch; fake models only until the user allows a real call.
 **Standing rule (user, 2026-12-29):** do not wait for "continue" between packages. Once one is built, reviewed and
@@ -787,3 +794,21 @@ were reviewed. The medium one is the open question. See record 0048.
 | 2.4.6 Plausibility | Done locally | `aa752a7` | Sizes are placeholders |
 | 2.4.7 Link list | Done locally | `814a77f` | |
 | 2.4.8 Contract tests | **Open** | `0cece91` | Answers are hand-written, not recorded |
+
+## Plan change: islands and sakura trees
+
+Approved by the user on 2026-12-29, on `docs/living-islands`. Documents only. Designed by `planner` and checked against
+the plan; no code or tests changed.
+
+**Why this design.** The land is one fixed sequence of cells for each seed, so a bigger island contains the smaller one
+and "growing only adds" cannot be broken. Integers only, so every machine agrees. Deadlines are decided from dates, so a
+late or repeated job cannot change a result. A skill and its island are one row, being one to one. The packages sit
+after 2.9 because tree death needs day rollover and Rest Mode; the plain Java island core (2.9b) depends on nothing and
+could be built earlier.
+
+**Confirmed by the user on 2026-12-29** ("use your answers", growth in estimated minutes included): growth counts completed tasks, not checklist ticks; a
+replacement sapling has the size already earned; planting clears nearby grass, bushes and stones; a run at 500 trees must
+use another skill; an island grows one step (60 cells) per 2 completed hours; a run that placement fully credits keeps a
+sapling with no deadline; skills cannot be renamed or runs moved; only a new target date, not removing it, gives a new
+sapling.
+Also confirmed: the island packages stay after 2.9.
