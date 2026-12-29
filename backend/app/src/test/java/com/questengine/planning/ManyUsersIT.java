@@ -261,6 +261,7 @@ class ManyUsersIT {
                 "--spring.datasource.username=" + POSTGRES.getUsername(),
                 "--spring.datasource.password=" + POSTGRES.getPassword(),
                 "--quest-engine.jobs.poll=20ms", "--quest-engine.jobs.workers=8",
+                "--quest-engine.jobs.retry-delays=50ms,100ms",
                 "--quest-engine.own-keys.providers=anthropic,openai,gemini,openrouter,groq",
                 "--" + OwnKeySecrets.ONE_IS_SET,
                 "--quest-engine.ai.model=anthropic/made/up"));

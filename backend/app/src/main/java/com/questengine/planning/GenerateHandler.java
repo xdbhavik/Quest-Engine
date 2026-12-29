@@ -10,6 +10,7 @@ import com.questengine.planning.ModelAnswer.NotAnswered;
 import com.questengine.planning.ModelAnswer.Problem;
 import com.questengine.planning.ModelClient.ModelCall;
 import com.questengine.planning.SupportedModels.SupportedModel;
+import java.time.Duration;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,10 +39,11 @@ class GenerateHandler implements JobHandler {
     private final Learners learners;
     private final ApplicationEventPublisher events;
     private final JobStore store;
+    private final RetryDelays delays;
 
     GenerateHandler(AiModels models, SupportedModels supported, ModelChoices choices, JobKeys keys,
             ModelClient client, AiUsage usage, GeneratorPrompt prompts, PlanChecks checks, ObjectProvider<SafetyReview> safety, GeneratedPlans plans,
-            Learners learners, ApplicationEventPublisher events, JobStore store) {
+            Learners learners, ApplicationEventPublisher events, JobStore store, RetryDelays delays) {
         this.models = models;
         this.supported = supported;
         this.choices = choices;
@@ -55,6 +57,7 @@ class GenerateHandler implements JobHandler {
         this.learners = learners;
         this.events = events;
         this.store = store;
+        this.delays = delays;
     }
 
     @Override
@@ -91,10 +94,17 @@ class GenerateHandler implements JobHandler {
         }
         ModelAnswer answer = client.call(prepared.call(), prepared.payer().key());
         JobOutcome outcome = switch (answer) {
-            // It may have cost something all the same, so the attempt stays at the most it may cost.
-            case NotAnswered none when none.problem().mayPass() ->
-                    new JobOutcome.Retry(none.problem().name(), null);
-            case NotAnswered none -> new JobOutcome.Failed(code(job, none.problem()), null);
+            case NotAnswered none -> {
+                if (none.unheard()) {
+                    usage.report(job, 0, 0);
+                }
+                // Otherwise it may have cost something, so the attempt stays at the most it may cost.
+                if (!none.problem().mayPass()) {
+                    yield new JobOutcome.Failed(code(job, none.problem()), null);
+                }
+                yield new JobOutcome.Retry(none.problem().name(), null, none.problem().needsTime()
+                        ? delays.after(job.attempts(), none.retryAfter()) : Duration.ZERO);
+            }
             case Answered answered -> {
                 // First of all, since the tokens are paid for whatever the answer is worth.
                 if (answered.tokens() != null) {

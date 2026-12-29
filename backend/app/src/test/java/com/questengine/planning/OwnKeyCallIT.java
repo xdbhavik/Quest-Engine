@@ -178,7 +178,7 @@ class OwnKeyCallIT extends OwnKeyJobs {
         stub.received().clear();
         // Only so that the next claim is Bob's.
         jdbc.sql("UPDATE generation_jobs SET status = 'FAILED', error_code = 'TEST', lease_owner = NULL, "
-                + "lease_expires_at = NULL, retry_errors = NULL WHERE user_id = ? AND status IN ('QUEUED', 'RUNNING')")
+                + "lease_expires_at = NULL, retry_errors = NULL, not_before = NULL WHERE user_id = ? AND status IN ('QUEUED', 'RUNNING')")
                 .param(ann).update();
         stub.replies(200, fine);
         UUID bobs = queueOwn(bob, CLAUDE);

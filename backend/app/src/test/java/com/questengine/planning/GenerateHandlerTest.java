@@ -43,7 +43,7 @@ class GenerateHandlerTest {
     private static GenerateHandler handler(String name, String key, boolean reviewed, List<String> ownProviders) {
         Duration any = Duration.ofMinutes(3);
         QuestEngineProperties properties = new QuestEngineProperties(null, null, null, null, null, null,
-                new Jobs(3, any, any, any, any, any, any, 1, any, 1, any, any), null,
+                new Jobs(3, any, any, any, any, any, any, 1, any, 1, any, any, null, any), null,
                 new Ai(name, BigDecimal.TEN, Map.of(name,
                         new Model(1, 300, 300, BigDecimal.ONE, BigDecimal.ONE, null, false, null))), null,
                 new OwnKeys(ownProviders, 1, any, 1, 10));
@@ -57,6 +57,6 @@ class GenerateHandlerTest {
                 new ProviderKeys(new MockEnvironment().withProperty(key, "made-up")),
                 OwnKeySecrets.cipher(1, OwnKeySecrets.ONE), properties);
         return new GenerateHandler(models, supported, choices, null, null, null, null, null,
-                beans.getBeanProvider(SafetyReview.class), null, null, null, null);
+                beans.getBeanProvider(SafetyReview.class), null, null, null, null, null);
     }
 }

@@ -94,6 +94,12 @@ class GenerationJobSchemaIT {
     }
 
     @Test
+    void onlyAQueuedJobWaits() {
+        jdbc.sql("UPDATE generation_jobs SET not_before = now()").update();
+        refused("generation_jobs_not_before_while_queued", "UPDATE generation_jobs SET status = 'SUCCEEDED'");
+    }
+
+    @Test
     void aJobNeedsItsOwnerAndARealResult() {
         refused("generation_jobs_user_fk", INSERT, UUID.randomUUID(), allowance, "two");
         refused("generation_jobs_allowance_fk", INSERT, user, UUID.randomUUID(), "two");

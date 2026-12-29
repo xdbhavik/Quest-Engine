@@ -141,6 +141,8 @@ abstract class OwnKeyJobs {
 
     /** What the worker does with the oldest job. */
     void attempt() throws Exception {
+        // As if the time to wait after a busy provider were over.
+        jdbc.sql("UPDATE generation_jobs SET not_before = NULL").update();
         Job job = claim();
         assertThat(store.finish(job.id(), job.leaseOwner(), handler.handle(job), 3)).isTrue();
     }

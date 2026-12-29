@@ -123,19 +123,20 @@ class JobStore {
     }
 
     /**
-     * Takes the oldest queued job of these kinds, counts the attempt, opens its usage row and gives the job to the lease
-     * owner. Jobs that another worker is claiming are skipped rather than waited for.
+     * Takes the oldest queued job of these kinds that need not wait any longer, counts the attempt, opens its usage row
+     * and gives the job to the lease owner. Jobs that another worker is claiming are skipped rather than waited for.
      */
     @Transactional
     Optional<Job> claim(Collection<JobKind> kinds, UUID owner, Duration lease, int maxAttempts) {
         Optional<Job> claimed = jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = 'RUNNING', attempts = attempts + 1, lease_owner = :owner,
-                            lease_expires_at = now() + make_interval(secs => :seconds), updated_at = now()
+                            lease_expires_at = now() + make_interval(secs => :seconds), not_before = NULL,
+                            updated_at = now()
                         WHERE id = (
                             SELECT id FROM generation_jobs
                             WHERE status = 'QUEUED' AND kind IN (:kinds) AND deadline_at > now()
-                              AND attempts < :max
+                              AND attempts < :max AND (not_before IS NULL OR not_before <= now())
                             ORDER BY created_at, id
                             FOR UPDATE SKIP LOCKED
                             LIMIT 1)
@@ -209,12 +210,12 @@ class JobStore {
             return false;
         }
         return switch (outcome) {
-            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), null, null, false,
+            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), null, null, null,
                     maxAttempts);
             case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, failed.errorCode(),
-                    failed.errorDetails(), false, maxAttempts);
+                    failed.errorDetails(), null, maxAttempts);
             case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, retry.errorCode(),
-                    retry.errorDetails(), true, maxAttempts);
+                    retry.errorDetails(), retry.delay(), maxAttempts);
         };
     }
 
@@ -232,8 +233,9 @@ class JobStore {
         return version;
     }
 
+    /** @param wait how long the job waits for another attempt, or null if it is to have none */
     private boolean end(UUID id, UUID owner, JobStatus status, UUID result, String errorCode, JsonNode errorDetails,
-            boolean retry, int maxAttempts) {
+            Duration wait, int maxAttempts) {
         // A retry with attempts left goes back to the queue. What was wrong goes to the next attempt, not to the user, and
         // stays for the one after it if that fails for a reason without details, such as a busy model.
         Optional<Moved> ended = jdbc.sql("""
@@ -246,6 +248,10 @@ class JobStore {
                                                  ELSE CAST(:details AS jsonb) END,
                             retry_errors = CASE WHEN :retry AND attempts < :max
                                                 THEN coalesce(CAST(:details AS jsonb), retry_errors) END,
+                            -- No longer than leaves time for the attempt.
+                            not_before = CASE WHEN :retry AND attempts < :max AND :wait > 0
+                                              THEN least(now() + make_interval(secs => :wait),
+                                                         deadline_at - make_interval(secs => :last)) END,
                             lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                         WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
                         RETURNING id, status, allowance_id
@@ -256,7 +262,9 @@ class JobStore {
                 .param("result", result)
                 .param("code", errorCode)
                 .param("details", errorDetails == null ? null : write(errorDetails))
-                .param("retry", retry)
+                .param("retry", wait != null)
+                .param("wait", wait == null ? 0 : seconds(wait))
+                .param("last", seconds(CallTime.LAST_START))
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .optional();
@@ -280,8 +288,8 @@ class JobStore {
                 .list();
         return sweep(late, AttemptOutcome.TIMED_OUT, id -> jdbc.sql("""
                         UPDATE generation_jobs
-                        SET status = 'FAILED', error_code = 'TIMED_OUT', retry_errors = NULL, lease_owner = NULL,
-                            lease_expires_at = NULL, updated_at = now()
+                        SET status = 'FAILED', error_code = 'TIMED_OUT', retry_errors = NULL, not_before = NULL,
+                            lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                         WHERE id = (
                             SELECT id FROM generation_jobs
                             WHERE id = :id AND status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()

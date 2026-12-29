@@ -4,13 +4,18 @@ import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.MissingNode;
+import com.questengine.planning.ModelAnswer.NotAnswered;
 import com.questengine.planning.ModelAnswer.Problem;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URI;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.web.client.ResponseErrorHandler;
@@ -27,11 +32,11 @@ final class ProviderErrors implements ResponseErrorHandler {
     /** The provider answered with anything but success. */
     static final class StatusException extends RuntimeException {
 
-        private final transient Problem problem;
+        private final transient NotAnswered answer;
 
-        private StatusException(int status, Problem problem) {
+        private StatusException(int status, NotAnswered answer) {
             super("The provider answered " + status);
-            this.problem = problem;
+            this.answer = answer;
         }
     }
 
@@ -58,27 +63,59 @@ final class ProviderErrors implements ResponseErrorHandler {
         throw new StatusException(status, switch (status) {
             // OpenAI says so both when it is busy and when the account has run out of money.
             case 429 -> new String(response.getBody().readNBytes(READ), StandardCharsets.UTF_8)
-                    .contains("insufficient_quota") ? Problem.MODEL_NO_CREDIT : Problem.MODEL_BUSY;
-            case 403 -> provider == AiProvider.OPENROUTER ? forbidden(json(response)) : of(status);
+                    .contains("insufficient_quota") ? unheard(Problem.MODEL_NO_CREDIT)
+                    : new NotAnswered(Problem.MODEL_BUSY, true, retryAfter(response.getHeaders()));
+            case 403 -> provider == AiProvider.OPENROUTER ? forbidden(json(response)) : unheard(of(status));
+            case 401, 402 -> unheard(of(status));
             // Google calls a wrong key a bad request.
             case 400 -> provider == AiProvider.GEMINI
                     && json(response).findValuesAsText("reason").contains("API_KEY_INVALID")
-                    ? Problem.MODEL_KEY_REFUSED : of(status);
-            default -> of(status);
+                    ? unheard(Problem.MODEL_KEY_REFUSED) : new NotAnswered(of(status));
+            // The model may have been at work until then.
+            default -> new NotAnswered(of(status), false, retryAfter(response.getHeaders()));
         });
+    }
+
+    private static NotAnswered unheard(Problem problem) {
+        return new NotAnswered(problem, true, null);
+    }
+
+    /**
+     * In seconds, or a date, which is taken from the provider's own date: clocks may differ. Null without one that can be
+     * read.
+     */
+    private static Duration retryAfter(HttpHeaders headers) {
+        String value = headers.getFirst(HttpHeaders.RETRY_AFTER);
+        if (value == null) {
+            return null;
+        }
+        if (value.matches("[0-9]{1,9}")) {
+            return Duration.ofSeconds(Long.parseLong(value));
+        }
+        try {
+            long until = headers.getFirstDate(HttpHeaders.RETRY_AFTER);
+            long now = headers.getDate();
+            return until < 0 || now < 0 || until < now ? null : Duration.ofMillis(until - now);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     /**
      * OpenRouter's documentation gives three meanings to a 403: a filter stopped the request, a budget is used up, or
      * the key has no permission. Only fields are looked at, since the text can repeat the request.
      */
-    private static Problem forbidden(JsonNode body) {
+    private static NotAnswered forbidden(JsonNode body) {
         JsonNode about = body.path("error").path("metadata");
         if (about.has("limit_source")) {
-            return Problem.MODEL_NO_CREDIT;
+            return unheard(Problem.MODEL_NO_CREDIT);
         }
-        return FILTERED.contains(about.path("error_type").asText()) || FILTER_FIELDS.stream().anyMatch(about::has)
-                ? Problem.MODEL_REQUEST_REFUSED : Problem.MODEL_KEY_REFUSED;
+        if (FILTERED.contains(about.path("error_type").asText())) {
+            // It can be the answer that was stopped, and then the model did its work.
+            return new NotAnswered(Problem.MODEL_REQUEST_REFUSED);
+        }
+        return unheard(FILTER_FIELDS.stream().anyMatch(about::has) ? Problem.MODEL_REQUEST_REFUSED
+                : Problem.MODEL_KEY_REFUSED);
     }
 
     private static JsonNode json(ClientHttpResponse response) throws IOException {
@@ -103,22 +140,26 @@ final class ProviderErrors implements ResponseErrorHandler {
     }
 
     /** The same for whatever a call threw. */
-    static Problem of(Throwable failure) {
+    static NotAnswered of(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof StatusException status) {
-                return status.problem;
+                return status.answer;
             }
             if (cause instanceof JacksonException) {
-                return Problem.MODEL_ANSWER_UNREADABLE;
+                return new NotAnswered(Problem.MODEL_ANSWER_UNREADABLE);
+            }
+            if (cause instanceof ConnectException || cause instanceof HttpConnectTimeoutException) {
+                // There was no connection, so nothing was sent.
+                return unheard(Problem.MODEL_UNREACHABLE);
             }
             if (cause instanceof HttpTimeoutException) {
-                return Problem.MODEL_TIMEOUT;
+                return new NotAnswered(Problem.MODEL_TIMEOUT);
             }
             if (cause instanceof IOException) {
-                return Problem.MODEL_UNREACHABLE;
+                return new NotAnswered(Problem.MODEL_UNREACHABLE);
             }
         }
         // Such as an answer of another content type, or a part missing that the library relies on.
-        return Problem.MODEL_ANSWER_UNREADABLE;
+        return new NotAnswered(Problem.MODEL_ANSWER_UNREADABLE);
     }
 }

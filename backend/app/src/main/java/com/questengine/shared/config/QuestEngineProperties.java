@@ -44,7 +44,9 @@ public record QuestEngineProperties(
      * {@code lease} less {@code renewEvery}, as the lease cannot be renewed meanwhile. Expired leases and deadlines are
      * swept every {@code sweep}. On shutdown, running jobs have {@code shutdownWait} to finish. A job's event
      * stream sends a heartbeat every {@code heartbeat}, ends after {@code streamLimit}, and one user may hold
-     * {@code streamsPerUser} of them on one instance.
+     * {@code streamsPerUser} of them on one instance. After a busy or failing provider the next attempts wait
+     * {@code retryDelays} in turn, the last for any after it, or as long as the provider asks if that is longer, up to
+     * {@code retryAfterMax}.
      */
     public record Jobs(
             @Min(1) int maxAttempts,
@@ -58,7 +60,9 @@ public record QuestEngineProperties(
             @NotNull @DurationMin(millis = 0) Duration shutdownWait,
             @Min(1) int streamsPerUser,
             @NotNull @DurationMin(seconds = 1) Duration streamLimit,
-            @NotNull @DurationMin(millis = 10) Duration heartbeat) {
+            @NotNull @DurationMin(millis = 10) Duration heartbeat,
+            @NotEmpty List<@NotNull @DurationMin(millis = 0) Duration> retryDelays,
+            @NotNull @DurationMin(millis = 0) Duration retryAfterMax) {
 
         @AssertTrue(message = "renew-every must be shorter than lease")
         public boolean isRenewedInTime() {

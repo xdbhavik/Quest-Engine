@@ -58,10 +58,11 @@ class SpringAiModelClient implements ModelClient {
             log.warn("Model {} did not answer in {} ms", call.model(), call.limit().toMillis());
             return new NotAnswered(Problem.MODEL_TIMEOUT);
         } catch (ExecutionException ex) {
-            Problem problem = ProviderErrors.of(ex.getCause());
+            NotAnswered none = ProviderErrors.of(ex.getCause());
             // No message and no cause: they can repeat the request or what the provider made of it.
-            log.warn("The call to model {} failed: {}, {}", call.model(), problem, ex.getCause().getClass().getName());
-            return new NotAnswered(problem);
+            log.warn("The call to model {} failed: {}, {}", call.model(), none.problem(),
+                    ex.getCause().getClass().getName());
+            return none;
         }
     }
 

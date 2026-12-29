@@ -21,7 +21,11 @@ import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -156,7 +160,8 @@ class ModelClientTest {
             stub.received().clear();
             stub.replies(status, "{\"error\":{\"message\":\"" + TOPIC + " with " + KEY + "\"}}");
 
-            assertThat(call(provider)).as("%s", provider).isEqualTo(new NotAnswered(problem));
+            assertThat(call(provider)).as("%s", provider)
+                    .isEqualTo(new NotAnswered(problem, Set.of(401, 402, 403, 429).contains(status), null));
             assertThat(stub.received()).as("%s", provider).hasSize(1);
         }
         assertThat(output.getAll()).contains(problem.name()).doesNotContain(KEY, TOPIC);
@@ -165,20 +170,22 @@ class ModelClientTest {
     /** The examples of OpenRouter's documentation, of 2026-12-29, for the meanings of a 403. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "{'reasons':['a'],'flagged_input':'limit_source','provider_name':'b'} | MODEL_REQUEST_REFUSED",
-            "{'patterns':['a']} | MODEL_REQUEST_REFUSED",
-            "{'error_type':'content_policy_violation'} | MODEL_REQUEST_REFUSED",
-            "{'error_type':'refusal'} | MODEL_REQUEST_REFUSED",
-            "{'limit_source':'openrouter_key_limit','scope':'api_key'} | MODEL_NO_CREDIT",
-            "{'error_type':'permission_denied'} | MODEL_KEY_REFUSED",
-            "{} | MODEL_KEY_REFUSED",
-            "null | MODEL_KEY_REFUSED"})
-    void whatOpenRouterForbidsIsToldApart(String about, Problem problem) throws Exception {
+            "{'reasons':['a'],'flagged_input':'limit_source','provider_name':'b'} | MODEL_REQUEST_REFUSED | true",
+            "{'patterns':['a']} | MODEL_REQUEST_REFUSED | true",
+            // These can be about the answer, so the model may have done its work.
+            "{'error_type':'content_policy_violation'} | MODEL_REQUEST_REFUSED | false",
+            "{'error_type':'refusal'} | MODEL_REQUEST_REFUSED | false",
+            "{'limit_source':'openrouter_key_limit','scope':'api_key'} | MODEL_NO_CREDIT | true",
+            "{'error_type':'permission_denied'} | MODEL_KEY_REFUSED | true",
+            "{} | MODEL_KEY_REFUSED | true",
+            "null | MODEL_KEY_REFUSED | true"})
+    void whatOpenRouterForbidsIsToldApart(String about, Problem problem, boolean unheard) throws Exception {
         String body = "{\"error\":{\"code\":403,\"message\":\"flagged_input limit_source refusal\",\"metadata\":"
                 + about.replace('\'', '"') + "}}";
         stub.replies(403, body);
-        assertThat(call(AiProvider.OPENROUTER)).isEqualTo(new NotAnswered(problem));
-        assertThat(call(AiProvider.OPENAI)).as("only there").isEqualTo(new NotAnswered(Problem.MODEL_KEY_REFUSED));
+        assertThat(call(AiProvider.OPENROUTER)).isEqualTo(new NotAnswered(problem, unheard, null));
+        assertThat(call(AiProvider.OPENAI)).as("only there")
+                .isEqualTo(new NotAnswered(Problem.MODEL_KEY_REFUSED, true, null));
     }
 
     @Test
@@ -188,7 +195,7 @@ class ModelClientTest {
         for (String body : new String[] {error.formatted("API_KEY_INVALID"),
                 "[" + error.formatted("API_KEY_INVALID") + "]"}) {
             stub.replies(400, body);
-            assertThat(call(AiProvider.GEMINI)).isEqualTo(new NotAnswered(Problem.MODEL_KEY_REFUSED));
+            assertThat(call(AiProvider.GEMINI)).isEqualTo(new NotAnswered(Problem.MODEL_KEY_REFUSED, true, null));
             assertThat(call(AiProvider.OPENAI)).isEqualTo(new NotAnswered(Problem.MODEL_REQUEST_REFUSED));
         }
         stub.replies(400, error.formatted("OTHER"));
@@ -332,7 +339,7 @@ class ModelClientTest {
                 provider -> "http://127.0.0.1:1");
 
         assertThat(client.call(question(AiProvider.ANTHROPIC, LONG), ProviderKey.of(KEY)))
-                .isEqualTo(new NotAnswered(Problem.MODEL_UNREACHABLE));
+                .as("nothing was sent").isEqualTo(new NotAnswered(Problem.MODEL_UNREACHABLE, true, null));
     }
 
     @ParameterizedTest
@@ -491,7 +498,49 @@ class ModelClientTest {
         stub.replies(429, "{\"error\":{\"message\":\"" + TOPIC + "\",\"type\":\"insufficient_quota\","
                 + "\"code\":\"insufficient_quota\"}}");
 
-        assertThat(call(AiProvider.OPENAI)).isEqualTo(new NotAnswered(Problem.MODEL_NO_CREDIT));
+        assertThat(call(AiProvider.OPENAI)).isEqualTo(new NotAnswered(Problem.MODEL_NO_CREDIT, true, null));
+    }
+
+    @Test
+    void aConnectionThatBreaksAfterTheRequestMayHaveCostSomething() throws Exception {
+        stub.replies(exchange -> {
+            exchange.sendResponseHeaders(200, 1000);
+            exchange.getResponseBody().write('{');
+        });
+
+        assertThat(call(AiProvider.GROQ)).isInstanceOfSatisfying(NotAnswered.class, none -> {
+            assertThat(none.unheard()).isFalse();
+            assertThat(none.problem().mayPass()).isTrue();
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"7, 7", "0, 0", "999999999, 999999999", "'Tue, 29 Dec 2009 10:00:30 GMT', ", "soon, ", "-5, ", "9999999999, ", ", "})
+    void howLongAProviderAsksToBeLeftAlone(String asked, Long seconds) throws Exception {
+        for (int status : new int[] {429, 503}) {
+            stub.replies(exchange -> {
+                if (asked != null) {
+                    exchange.getResponseHeaders().set("Retry-After", asked);
+                }
+                StubProvider.json(status, "{}").send(exchange);
+            });
+
+            assertThat(call(AiProvider.ANTHROPIC)).isInstanceOfSatisfying(NotAnswered.class,
+                    none -> assertThat(none.retryAfter())
+                            .isEqualTo(seconds == null ? null : Duration.ofSeconds(seconds)));
+        }
+    }
+
+    @Test
+    void aDateToWaitForIsTakenFromTheProvidersOwnClock() throws Exception {
+        stub.replies(exchange -> {
+            exchange.getResponseHeaders().set("Retry-After", DateTimeFormatter.RFC_1123_DATE_TIME
+                    .format(ZonedDateTime.now(ZoneOffset.UTC).plusSeconds(30)));
+            StubProvider.json(429, "{}").send(exchange);
+        });
+
+        assertThat(call(AiProvider.GROQ)).isInstanceOfSatisfying(NotAnswered.class,
+                none -> assertThat(none.retryAfter()).isBetween(Duration.ofSeconds(28), Duration.ofSeconds(31)));
     }
 
     private void assertFinish(AiProvider provider, String reason, Finish finish) throws InterruptedException {

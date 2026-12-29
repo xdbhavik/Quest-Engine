@@ -34,6 +34,8 @@ class QuestEnginePropertiesTest {
             assertThat(properties.ownKeys().providers()).as("nobody can save a key by default").isEmpty();
             assertThat(properties.ownKeys().openJobs()).isEqualTo(1);
             assertThat(properties.ownKeys().plansPerDay()).isEqualTo(10);
+            assertThat(properties.jobs().retryDelays()).containsExactly(Duration.ofSeconds(5), Duration.ofSeconds(20));
+            assertThat(properties.jobs().retryAfterMax()).isEqualTo(Duration.ofSeconds(60));
             assertThat(properties.dailyBudget().defaultMinutes()).isPositive();
             assertThat(properties.rateLimits().auth().perIp().window()).isEqualTo(Duration.ofMinutes(1));
             assertThat(properties.rateLimits().authPerEmail().requests())

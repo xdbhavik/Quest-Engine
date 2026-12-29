@@ -58,7 +58,8 @@ class AiUsage {
 
     /**
      * Records the tokens that the model says this attempt used. A handler calls it as soon as the model has answered,
-     * before it looks at the answer and outside any transaction, and with zeros if it made no call at all. It counts
+     * before it looks at the answer and outside any transaction, and with zeros if it made no call at all or
+     * the provider turned it away unheard. It counts
      * also when the job has meanwhile been taken away, since the money is spent. Only the first report of an attempt
      * counts.
      *

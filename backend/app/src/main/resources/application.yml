@@ -133,6 +133,9 @@ quest-engine:
     streams-per-user: 5
     stream-limit: 60s
     heartbeat: 15s
+    # Before the second and the third attempt, if the model provider was busy or failing.
+    retry-delays: [5s, 20s]
+    retry-after-max: 60s
   # Plans shared between users. Off until the policy that describes it is approved. The expiry is a PLACEHOLDER.
   # Expired entries are removed daily at 04:15 UTC; "-" turns that off.
   plan-cache:
