@@ -4,6 +4,8 @@ quest-engine:
   # No scheduled job runs during a test unless the test asks for it.
   xp-reconciliation:
     cron: "-"
+  plan-cache:
+    cleanup-cron: "-"
   catalog:
     location: classpath:no-catalog/
   policy:

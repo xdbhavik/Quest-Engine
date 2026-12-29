@@ -122,6 +122,6 @@ class PolicyFilesTest {
 
     private static Optional<PolicyText> current(String location) {
         return new PolicyFiles(new DefaultResourceLoader(), new QuestEngineProperties(null, null, null, null, null,
-                new PolicyLocation(location), null)).current();
+                new PolicyLocation(location), null, null)).current();
     }
 }

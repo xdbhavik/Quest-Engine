@@ -1,0 +1,153 @@
+package com.questengine.planning;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.questengine.blueprint.PlanBlueprint;
+import com.questengine.shared.config.QuestEngineProperties;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The entries of the shared cache (tasks 2.2.2 and 2.2.7). It decides which entry answers a request and for how long;
+ * whether a user may share is for the caller. Times come from the database clock. An entry is locked after the user and
+ * the roadmap, never before.
+ */
+@Component
+class PlanCache {
+
+    private static final Logger log = LoggerFactory.getLogger(PlanCache.class);
+
+    /** The whole key. The matching is exact. Minutes a day and the target date are not in it: enrollment adjusts. */
+    private static final String KEY = """
+            topic = :topic AND starting_level = :level AND language = :language AND cost = :cost AND model = :model
+            AND generator_version = :generator AND validation_version = :validation AND safety_version = :safety
+            """;
+
+    /** A plan and the entry it came from. */
+    record Cached(UUID entryId, PlanBlueprint blueprint) {
+    }
+
+    private final JdbcClient jdbc;
+    private final ObjectMapper json;
+    private final CacheEvents events;
+    private final QuestEngineProperties.PlanCache settings;
+    private final Counter hits;
+    private final Counter misses;
+
+    PlanCache(JdbcClient jdbc, ObjectMapper json, CacheEvents events, MeterRegistry meters,
+            QuestEngineProperties properties) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.events = events;
+        this.settings = properties.planCache();
+        this.hits = lookups(meters, "hit");
+        this.misses = lookups(meters, "miss");
+    }
+
+    // Both are registered at once, so that a rate can be drawn before the first hit.
+    private static Counter lookups(MeterRegistry meters, String result) {
+        return Counter.builder("quest_engine.plan.cache.lookups")
+                .description("Lookups in the shared plan cache, by whether an entry was found")
+                .tag("result", result)
+                .register(meters);
+    }
+
+    /**
+     * The entry for this request, if there is one that may be served now. It is locked against being withdrawn or
+     * removed until the caller's transaction ends. While the cache is switched off nothing is found or counted.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Cached> find(ShareableRequest request, PlanVersions versions) {
+        if (!settings.enabled()) {
+            return Optional.empty();
+        }
+        Optional<Cached> found = jdbc.sql("SELECT id, blueprint FROM plan_cache WHERE " + KEY
+                        + " AND state = 'ACTIVE' AND expires_at > now() FOR SHARE")
+                .params(key(request, versions))
+                .query((row, n) -> read(row.getObject("id", UUID.class), row.getString("blueprint")))
+                .optional()
+                .flatMap(entry -> entry);
+        (found.isPresent() ? hits : misses).increment();
+        return found;
+    }
+
+    /**
+     * Adds an entry and logs that it was shared. Empty if nothing was added: the cache is switched off, or this key has
+     * an entry already, which also a reported or withdrawn one is until it expires.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<UUID> add(ShareableRequest request, PlanVersions versions, ShareablePlan plan) {
+        if (!settings.enabled()) {
+            return Optional.empty();
+        }
+        Map<String, Object> key = key(request, versions);
+        // Otherwise one that expired since the last clean-up would be in the way.
+        jdbc.sql("DELETE FROM plan_cache WHERE " + KEY + " AND expires_at <= now()").params(key).update();
+        Optional<UUID> added = jdbc.sql("""
+                        INSERT INTO plan_cache (topic, starting_level, language, cost, model, generator_version,
+                                                validation_version, safety_version, blueprint, expires_at)
+                        VALUES (:topic, :level, :language, :cost, :model, :generator, :validation, :safety,
+                                CAST(:blueprint AS jsonb), now() + make_interval(secs => :seconds))
+                        ON CONFLICT ON CONSTRAINT plan_cache_key DO NOTHING
+                        RETURNING id
+                        """)
+                .params(key)
+                .param("blueprint", write(plan.blueprint()))
+                .param("seconds", settings.expiry().toSeconds())
+                .query(UUID.class)
+                .optional();
+        added.ifPresent(id -> events.record(id, CacheEvents.Kind.SHARED, null, null));
+        return added;
+    }
+
+    /** Expired entries are never served, whether or not this has run. It runs while the cache is switched off too. */
+    @Scheduled(cron = "${quest-engine.plan-cache.cleanup-cron}", zone = "UTC")
+    @SchedulerLock(name = "plan-cache-cleanup", lockAtLeastFor = "PT1M")
+    public void removeExpired() {
+        int removed = jdbc.sql("DELETE FROM plan_cache WHERE expires_at <= now()").update();
+        log.info("Removed {} expired plan cache entries", removed);
+    }
+
+    private static Map<String, Object> key(ShareableRequest request, PlanVersions versions) {
+        Map<String, Object> key = new HashMap<>();
+        key.put("topic", request.topic());
+        key.put("level", request.level().name());
+        key.put("language", request.language());
+        key.put("cost", request.cost().name());
+        key.put("model", versions.model());
+        key.put("generator", versions.generator());
+        key.put("validation", versions.validation());
+        key.put("safety", versions.safety());
+        return key;
+    }
+
+    /** An entry that cannot be read is a miss. The parser's message would repeat the plan, so it is not logged. */
+    private Optional<Cached> read(UUID id, String blueprint) {
+        try {
+            return Optional.of(new Cached(id, json.readValue(blueprint, PlanBlueprint.class)));
+        } catch (JsonProcessingException ex) {
+            log.error("Plan cache entry {} cannot be read", id);
+            return Optional.empty();
+        }
+    }
+
+    private String write(PlanBlueprint blueprint) {
+        try {
+            return json.writeValueAsString(blueprint);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException("A plan cannot be written as JSON");
+        }
+    }
+}

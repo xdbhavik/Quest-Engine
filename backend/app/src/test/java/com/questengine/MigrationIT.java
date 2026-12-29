@@ -189,6 +189,12 @@ class MigrationIT {
                 .migrate();
         execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
                 + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60)");
+        execute("INSERT INTO roadmaps (owner_id, title) SELECT id, 't' FROM users");
+        execute("INSERT INTO roadmap_versions (roadmap_id, version_no, created_by) "
+                + "SELECT id, 1, 'USER' FROM roadmaps");
+        execute("INSERT INTO enrollments (user_id, roadmap_id, version_id, plan_source, starting_level, "
+                + "daily_minutes) SELECT r.owner_id, r.id, v.id, 'MANUAL', 'BEGINNER', 60 "
+                + "FROM roadmaps r JOIN roadmap_versions v ON v.roadmap_id = r.id");
         execute("INSERT INTO generation_jobs (user_id, kind, input_json, client_request_key, deadline_at) "
                 + "SELECT id, 'GENERATE', '{}', 'one', now() FROM users");
 
@@ -199,6 +205,10 @@ class MigrationIT {
         // The account shares nothing and has accepted nothing, and can now accept a policy.
         assertThat(execute("UPDATE users SET updated_at = now() WHERE cache_sharing_since IS NULL")).isEqualTo(1);
         assertThat(execute("INSERT INTO policy_acceptances (user_id, version) SELECT id, 1 FROM users")).isEqualTo(1);
+        // No version is called a copy from the cache, and one now can be.
+        assertThat(execute("UPDATE roadmap_versions SET origin = 'CACHE' WHERE origin IS NULL")).isEqualTo(1);
+        assertThat(execute("UPDATE enrollments SET plan_source = 'CACHED' WHERE plan_source = 'MANUAL'"))
+                .isEqualTo(1);
     }
 
     private int execute(String sql) throws SQLException {

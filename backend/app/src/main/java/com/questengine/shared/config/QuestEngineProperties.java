@@ -24,7 +24,8 @@ public record QuestEngineProperties(
         @NotNull @Valid RequestSize requestSize,
         @NotNull @Valid Catalog catalog,
         @NotNull @Valid PolicyLocation policy,
-        @NotNull @Valid Jobs jobs) {
+        @NotNull @Valid Jobs jobs,
+        @NotNull @Valid PlanCache planCache) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -57,6 +58,13 @@ public record QuestEngineProperties(
 
     /** Where the template files are, one folder for each template. */
     public record Catalog(@NotBlank String location) {
+    }
+
+    /**
+     * The shared plan cache. While {@code enabled} is false nothing is shared or served from it. An entry may be served
+     * for {@code expiry} after it was shared; a change applies to entries shared from then on.
+     */
+    public record PlanCache(boolean enabled, @NotNull @DurationMin(minutes = 1) Duration expiry) {
     }
 
     /** Where the privacy policy and its approvals are. */
