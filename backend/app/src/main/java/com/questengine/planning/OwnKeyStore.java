@@ -60,6 +60,31 @@ class OwnKeyStore {
                 .list();
     }
 
+    /**
+     * The key of the user whom the job row names, whoever asked for it. Empty if they have none for this provider, if
+     * the job is not paid for with it, or if this worker no longer holds the job.
+     */
+    Optional<Stored> findForJob(UUID job, UUID worker, AiProvider provider) {
+        return jdbc.sql("""
+                        SELECT k.id, j.user_id, k.provider, k.secret_version, k.nonce, k.ciphertext
+                        FROM generation_jobs j JOIN user_api_keys k ON k.user_id = j.user_id
+                        WHERE j.id = :job AND j.key_source = 'OWN' AND j.status = 'RUNNING' AND j.lease_owner = :worker
+                          AND k.provider = :provider
+                        """)
+                .param("job", job)
+                .param("worker", worker)
+                .param("provider", provider.name())
+                .query(OwnKeyStore::stored)
+                .optional();
+    }
+
+    boolean has(UUID owner, AiProvider provider) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM user_api_keys WHERE user_id = ? AND provider = ?)")
+                .params(owner, provider.name())
+                .query(Boolean.class)
+                .single();
+    }
+
     void remove(UUID owner, AiProvider provider) {
         jdbc.sql("DELETE FROM user_api_keys WHERE user_id = ? AND provider = ?")
                 .params(owner, provider.name())

@@ -32,6 +32,12 @@ class SupportedModels {
         properties.ai().models().forEach((name, settings) -> models.put(name, supported(name, settings)));
     }
 
+    /** @throws IllegalStateException if the model is not in the settings */
+    AiProvider providerOf(String name) {
+        return find(name).orElseThrow(() -> new IllegalStateException("Model " + name + " is not in the settings"))
+                .provider();
+    }
+
     Set<String> names() {
         return Set.copyOf(models.keySet());
     }

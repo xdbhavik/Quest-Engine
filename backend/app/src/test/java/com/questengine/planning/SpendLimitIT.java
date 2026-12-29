@@ -233,7 +233,9 @@ class SpendLimitIT {
         QuestEngineProperties changed = with(dailyLimit, new Model(plansPerMonth, old.jobInputTokens(),
                 old.jobOutputTokens(), old.inputPrice(), old.outputPrice(), null, false,
                 null));
-        return new JobService(store, allowances, new AiModels(changed), new SpendLimit(jdbc, changed), changed);
+        // The rest is for jobs that the user's own key pays for.
+        return new JobService(store, allowances, new AiModels(changed), new SpendLimit(jdbc, changed), null, null, null,
+                changed);
     }
 
     private QuestEngineProperties with(BigDecimal dailyLimit, Model model) {

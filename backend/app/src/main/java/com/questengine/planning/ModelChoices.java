@@ -2,12 +2,15 @@ package com.questengine.planning;
 
 import com.questengine.planning.SupportedModels.SupportedModel;
 import com.questengine.shared.config.QuestEngineProperties;
+import com.questengine.shared.error.ApiException;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -52,6 +55,38 @@ class ModelChoices {
     boolean isOwn(String model) {
         return supported.find(model).filter(found -> !found.isPlaceholder() && allowsOwn(found.provider()))
                 .isPresent();
+    }
+
+    /**
+     * The model for a request.
+     *
+     * @param model the name the user chose. With our key it may be null, for the one in use
+     * @throws ApiException a 400 {@code MODEL_NOT_SUPPORTED} if it cannot be chosen, or a 503
+     *     {@code GENERATION_UNAVAILABLE} if we have no model
+     */
+    String require(KeySource source, String model) {
+        return switch (source) {
+            case OURS -> {
+                String current = ours().orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "GENERATION_UNAVAILABLE", "New plans cannot be generated right now. Try again later.",
+                        Map.of()));
+                if (model != null && !model.equals(current)) {
+                    throw notSupported();
+                }
+                yield current;
+            }
+            case OWN -> {
+                if (model == null || !isOwn(model)) {
+                    throw notSupported();
+                }
+                yield model;
+            }
+        };
+    }
+
+    private static ApiException notSupported() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "MODEL_NOT_SUPPORTED",
+                "This model cannot be used with this kind of key.", Map.of());
     }
 
     /** Whether users may save and use keys of their own for this provider. */

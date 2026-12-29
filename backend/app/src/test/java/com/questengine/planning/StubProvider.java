@@ -19,6 +19,12 @@ import java.util.concurrent.Executors;
 final class StubProvider implements AutoCloseable {
 
     record Received(String method, String path, Headers headers, JsonNode body) {
+
+        /** Whichever header it came in. */
+        String key() {
+            return headers.containsKey("x-api-key") ? headers.getFirst("x-api-key")
+                    : headers.getFirst("Authorization").replace("Bearer ", "");
+        }
     }
 
     interface Reply {
@@ -59,6 +65,10 @@ final class StubProvider implements AutoCloseable {
 
     void replies(int status, String body) {
         reply = json(status, body);
+    }
+
+    Reply reply() {
+        return reply;
     }
 
     List<Received> received() {

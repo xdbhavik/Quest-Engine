@@ -9,7 +9,6 @@ import com.questengine.planning.ModelAnswer.Answered;
 import com.questengine.planning.ModelAnswer.NotAnswered;
 import com.questengine.planning.ModelClient.ModelCall;
 import com.questengine.planning.SupportedModels.SupportedModel;
-import java.time.Duration;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
@@ -19,15 +18,16 @@ import org.springframework.stereotype.Component;
  * Generates a plan (project plan, section 7, steps 2 to 5). One run is one attempt: it asks the model once at most,
  * checks the draft, and leaves saving it to the step that ends the job.
  *
- * <p>It is switched off, so that jobs stay in the queue, unless there are a real model, our key for it and a safety
- * review. Nothing runs without the last, whatever the settings say.
+ * <p>It is switched off, so that jobs stay in the queue, unless there are a safety review and a real model that our key
+ * or a user's own can pay for. Nothing runs without the review, whatever the settings say.
  */
 @Component
 class GenerateHandler implements JobHandler {
 
     private final AiModels models;
     private final SupportedModels supported;
-    private final ProviderKeys keys;
+    private final ModelChoices choices;
+    private final JobKeys keys;
     private final ModelClient client;
     private final AiUsage usage;
     private final GeneratorPrompt prompts;
@@ -38,11 +38,12 @@ class GenerateHandler implements JobHandler {
     private final ApplicationEventPublisher events;
     private final JobStore store;
 
-    GenerateHandler(AiModels models, SupportedModels supported, ProviderKeys keys, ModelClient client, AiUsage usage,
-            GeneratorPrompt prompts, PlanChecks checks, ObjectProvider<SafetyReview> safety, GeneratedPlans plans,
+    GenerateHandler(AiModels models, SupportedModels supported, ModelChoices choices, JobKeys keys,
+            ModelClient client, AiUsage usage, GeneratorPrompt prompts, PlanChecks checks, ObjectProvider<SafetyReview> safety, GeneratedPlans plans,
             Learners learners, ApplicationEventPublisher events, JobStore store) {
         this.models = models;
         this.supported = supported;
+        this.choices = choices;
         this.keys = keys;
         this.client = client;
         this.usage = usage;
@@ -62,8 +63,7 @@ class GenerateHandler implements JobHandler {
 
     @Override
     public boolean enabled() {
-        SupportedModel model = supported.find(models.current()).orElseThrow();
-        return safety != null && !model.isPlaceholder() && keys.ours(model.provider()).isPresent();
+        return safety != null && (choices.ours().isPresent() || !choices.own().isEmpty());
     }
 
     /** What to ask, or if nothing is to be asked, why the job fails. Exactly one of {@code call} and {@code failed}. */
@@ -112,7 +112,7 @@ class GenerateHandler implements JobHandler {
         }
         // The job keeps the model it was made with, which the settings may have dropped since.
         SupportedModel model = supported.find(job.model()).orElse(null);
-        if (model == null) {
+        if (model == null || model.isPlaceholder()) {
             return Prepared.failed("MODEL_NOT_SUPPORTED", null);
         }
         if (safety.request(request) instanceof SafetyReview.Refused refused) {
@@ -123,17 +123,14 @@ class GenerateHandler implements JobHandler {
         if (prompt == null) {
             return Prepared.failed("INPUT_TOO_LARGE", null);
         }
-        ProviderKey key = keys.ours(model.provider()).orElse(null);
-        if (key == null) {
-            return Prepared.failed("MODEL_KEY_MISSING", null);
-        }
-        // Last, so that nothing else uses up the time.
-        Duration limit = CallTime.within(store.timeLeft(job.id())).orElse(null);
-        if (limit == null) {
-            return Prepared.failed("TIMED_OUT", null);
-        }
-        return new Prepared(request, new ModelCall(job.model(), prompt.system(), prompt.user(), prompt.schema(),
-                caps.output(), limit), key, null);
+        // These two last, so that the key is the one the user has now and nothing else uses up the time.
+        return switch (keys.forJob(job, model.provider())) {
+            case JobKeys.Missing missing -> Prepared.failed(missing.code(), null);
+            case JobKeys.Usable usable -> CallTime.within(store.timeLeft(job.id()))
+                    .map(limit -> new Prepared(request, new ModelCall(job.model(), prompt.system(), prompt.user(),
+                            prompt.schema(), caps.output(), limit), usable.key(), null))
+                    .orElseGet(() -> Prepared.failed("TIMED_OUT", null));
+        };
     }
 
     private JobOutcome judge(Job job, PlanRequest request, Answered answer) {

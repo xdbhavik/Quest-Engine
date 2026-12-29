@@ -1,12 +1,14 @@
 package com.questengine.planning;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.questengine.identity.Learners;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.error.ApiException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -30,20 +32,26 @@ public class JobService {
     private final QuestEngineProperties.Jobs settings;
     private final AiModels models;
     private final SpendLimit spending;
+    private final ModelChoices choices;
+    private final OwnKeyRules ownKeys;
+    private final Learners learners;
 
-    JobService(JobStore store, Allowances allowances, AiModels models, SpendLimit spending,
-            QuestEngineProperties properties) {
+    JobService(JobStore store, Allowances allowances, AiModels models, SpendLimit spending, ModelChoices choices,
+            OwnKeyRules ownKeys, Learners learners, QuestEngineProperties properties) {
         this.store = store;
         this.allowances = allowances;
         this.settings = properties.jobs();
         this.models = models;
         this.spending = spending;
+        this.choices = choices;
+        this.ownKeys = ownKeys;
+        this.learners = learners;
     }
 
     /**
-     * Queues a job for the configured model and reserves one unit of the user's allowance for it, or returns the job the
-     * user already has for this request key, whatever its state and at no charge. It joins the caller's transaction, so
-     * job and reservation are committed or rolled back together. The deadline runs from now.
+     * Queues a job for the configured model, paid for with our key, and reserves one unit of the user's allowance for
+     * it, or returns the job the user already has for this request key, whatever its state and at no charge. It joins the
+     * caller's transaction, so job and reservation are committed or rolled back together. The deadline runs from now.
      *
      * <p>In a larger transaction, make this the last step: until the end it holds the user's allowance and keeps every
      * other new job waiting. Check the rate limit before the transaction begins.
@@ -55,6 +63,57 @@ public class JobService {
      */
     @Transactional
     public Submission submit(UUID userId, JobKind kind, JsonNode input, String requestKey) {
+        requireValid(userId, kind, input, requestKey);
+        String model = models.current();
+        UUID allowance = allowances.current(userId, model);
+        return create(userId, kind, input, requestKey, KeySource.OURS, model, allowance, job -> {
+            allowances.reserve(allowance, models.plansPerMonth(model));
+            spending.check();
+        });
+    }
+
+    /**
+     * The same with a choice of key and model. With the user's own key the job takes nothing from their allowance and
+     * does not count towards our spend limit, and the model is the one they chose. The user's row is then locked first,
+     * so that their requests take turns.
+     *
+     * @param model a name from {@link ModelChoices}. With our key it may be null, for the one in use
+     * @throws ApiException what the other method throws, a 400 {@code MODEL_NOT_SUPPORTED}, or a 409
+     *     {@code OWN_KEY_MISSING} if the user has saved no key for the model's provider
+     */
+    @Transactional
+    public Submission submit(UUID userId, JobKind kind, JsonNode input, String requestKey, KeySource keySource,
+            String model) {
+        String chosen = choices.require(keySource, model);
+        if (keySource == KeySource.OURS) {
+            return submit(userId, kind, input, requestKey);
+        }
+        requireValid(userId, kind, input, requestKey);
+        learners.lock(userId);
+        return create(userId, kind, input, requestKey, KeySource.OWN, chosen, null,
+                job -> ownKeys.requireSaved(userId, chosen));
+    }
+
+    /** @param conditions what a new job must meet. If it throws, the job is rolled back; a repeat is not asked again */
+    private Submission create(UUID userId, JobKind kind, JsonNode input, String requestKey, KeySource keySource,
+            String model, UUID allowance, Consumer<Job> conditions) {
+        return store.insert(userId, kind, model, keySource, allowance, models.maxAttemptCost(model), input, requestKey,
+                        settings.deadline())
+                .map(job -> {
+                    conditions.accept(job);
+                    try (JobLog ignored = JobLog.of(job.id())) {
+                        log.info("Queued a {} job", kind);
+                    }
+                    return new Submission(job, true);
+                })
+                // A statement of its own, so it sees the job that a simultaneous request has just committed.
+                .orElseGet(() -> store.findSameRequest(userId, kind, keySource, model, input, requestKey)
+                        .map(job -> new Submission(job, false))
+                        .orElseThrow(() -> ApiException.conflict(
+                                "This request key was already used for a different request.", Map.of())));
+    }
+
+    private static void requireValid(UUID userId, JobKind kind, JsonNode input, String requestKey) {
         Objects.requireNonNull(userId);
         Objects.requireNonNull(kind);
         Objects.requireNonNull(input);
@@ -63,23 +122,6 @@ public class JobService {
         }
         requireStorable("requestKey", requestKey.indexOf('\0') >= 0);
         requireStorable("input", NulCharacters.in(input));
-        String model = models.current();
-        UUID allowance = allowances.current(userId, model);
-        return store.insert(userId, kind, model, KeySource.OURS, allowance, models.maxAttemptCost(model), input, requestKey,
-                        settings.deadline())
-                .map(job -> {
-                    allowances.reserve(allowance, models.plansPerMonth(model));
-                    spending.check();
-                    try (JobLog ignored = JobLog.of(job.id())) {
-                        log.info("Queued a {} job", kind);
-                    }
-                    return new Submission(job, true);
-                })
-                // A statement of its own, so it sees the job that a simultaneous request has just committed.
-                .orElseGet(() -> store.findSameRequest(userId, kind, input, requestKey)
-                        .map(job -> new Submission(job, false))
-                        .orElseThrow(() -> ApiException.conflict(
-                                "This request key was already used for a different request.", Map.of())));
     }
 
     /** The same shape as a failed field rule. */

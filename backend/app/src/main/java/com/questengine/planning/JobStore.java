@@ -79,14 +79,21 @@ class JobStore {
                 .optional();
     }
 
-    /** The user's job with this request key, if it asked for the same thing. Inputs are compared as JSON values. */
-    Optional<Job> findSameRequest(UUID userId, JobKind kind, JsonNode input, String requestKey) {
+    /**
+     * The user's job with this request key, if it asked for the same thing. Inputs are compared as JSON values. The
+     * model counts only where the user chose it: the one we use may have changed since.
+     */
+    Optional<Job> findSameRequest(UUID userId, JobKind kind, KeySource keySource, String model, JsonNode input,
+            String requestKey) {
         return jdbc.sql("""
                         SELECT * FROM generation_jobs
                         WHERE user_id = :user AND client_request_key = :key AND kind = :kind
                           AND input_json = CAST(:input AS jsonb)
+                          AND key_source = :source AND (key_source = 'OURS' OR model = :model)
                         """)
                 .param("user", userId)
+                .param("source", keySource.name())
+                .param("model", model)
                 .param("key", requestKey)
                 .param("kind", kind.name())
                 .param("input", write(input))

@@ -162,6 +162,39 @@ class ModelClientTest {
         assertThat(output.getAll()).contains(problem.name()).doesNotContain(KEY, TOPIC);
     }
 
+    /** The examples of OpenRouter's documentation, of 2026-12-29, for the meanings of a 403. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{'reasons':['a'],'flagged_input':'limit_source','provider_name':'b'} | MODEL_REQUEST_REFUSED",
+            "{'patterns':['a']} | MODEL_REQUEST_REFUSED",
+            "{'error_type':'content_policy_violation'} | MODEL_REQUEST_REFUSED",
+            "{'error_type':'refusal'} | MODEL_REQUEST_REFUSED",
+            "{'limit_source':'openrouter_key_limit','scope':'api_key'} | MODEL_NO_CREDIT",
+            "{'error_type':'permission_denied'} | MODEL_KEY_REFUSED",
+            "{} | MODEL_KEY_REFUSED",
+            "null | MODEL_KEY_REFUSED"})
+    void whatOpenRouterForbidsIsToldApart(String about, Problem problem) throws Exception {
+        String body = "{\"error\":{\"code\":403,\"message\":\"flagged_input limit_source refusal\",\"metadata\":"
+                + about.replace('\'', '"') + "}}";
+        stub.replies(403, body);
+        assertThat(call(AiProvider.OPENROUTER)).isEqualTo(new NotAnswered(problem));
+        assertThat(call(AiProvider.OPENAI)).as("only there").isEqualTo(new NotAnswered(Problem.MODEL_KEY_REFUSED));
+    }
+
+    @Test
+    void googlesBadRequestForAWrongKeyIsToldFromAnother() throws Exception {
+        String error = "{\"error\":{\"code\":400,\"message\":\"API_KEY_INVALID\",\"status\":\"INVALID_ARGUMENT\","
+                + "\"details\":[{\"reason\":\"%s\"}]}}";
+        for (String body : new String[] {error.formatted("API_KEY_INVALID"),
+                "[" + error.formatted("API_KEY_INVALID") + "]"}) {
+            stub.replies(400, body);
+            assertThat(call(AiProvider.GEMINI)).isEqualTo(new NotAnswered(Problem.MODEL_KEY_REFUSED));
+            assertThat(call(AiProvider.OPENAI)).isEqualTo(new NotAnswered(Problem.MODEL_REQUEST_REFUSED));
+        }
+        stub.replies(400, error.formatted("OTHER"));
+        assertThat(call(AiProvider.GEMINI)).isEqualTo(new NotAnswered(Problem.MODEL_REQUEST_REFUSED));
+    }
+
     @Test
     void aRedirectIsNotFollowedSoTheKeyGoesNowhereElse() throws Exception {
         try (StubProvider elsewhere = new StubProvider()) {

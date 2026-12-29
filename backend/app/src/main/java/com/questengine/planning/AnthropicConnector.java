@@ -24,7 +24,7 @@ final class AnthropicConnector implements ModelConnector {
                 .anthropicBetaFeatures(BETA)
                 .restClientBuilder(http)
                 .webClientBuilder(ModelConnector.noStreaming())
-                .responseErrorHandler(new ProviderErrors())
+                .responseErrorHandler(new ProviderErrors(model.provider()))
                 .build();
         // No temperature: some models refuse any, and the library's default is only used if no options are given.
         AnthropicChatOptions options = AnthropicChatOptions.builder()
