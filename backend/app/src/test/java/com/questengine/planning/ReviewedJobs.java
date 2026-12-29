@@ -30,8 +30,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * Jobs that are generated under the real review, with a made-up policy and model. Both parts of the policy are approved,
- * in a folder that only the test has. The worker sleeps: a test claims, works and finishes itself.
+ * Jobs that are generated under the real review, with a made-up policy and model. Both parts of the policy are
+ * approved, in a folder that only the test has. The worker sleeps: a test claims, works and finishes itself.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"management.server.port=0",
         "quest-engine.jobs.poll=1h", "quest-engine.jobs.sweep=1h", "quest-engine.plan-cache.enabled=true",
