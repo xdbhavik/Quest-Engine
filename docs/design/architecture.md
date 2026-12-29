@@ -67,6 +67,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `GET /api/enrollments/{id}/daily` | Signed in, owner only |
 | `GET /api/jobs/{id}`, `/api/jobs/{id}/events` | Signed in, owner only |
 | `GET /api/me/allowance` | Signed in; your own |
+| `GET /api/me/ai-keys`, `PUT`, `DELETE /api/me/ai-keys/{provider}`; `GET /api/ai-models` | Signed in; your own |
 | `GET /api/auth/policy` | Public |
 | `POST /api/goals/match`, `POST /api/me/policy-acceptances`, `PUT /api/me/cache-sharing` | Signed in |
 | `POST /api/roadmaps/{id}/cache-report` | Signed in, owner of a cached copy |
@@ -140,6 +141,7 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `generation_jobs` | `V11` | Planning work: owner, state, attempts, lease, deadline, input, result or error |
 | `policy_acceptances` | `V12` | Which policy version a user accepted, and when; `users` holds the sharing opt-in |
 | `plan_cache`, `cache_contributions`, `cache_events` | `V13` | Shared plans without a user, the private link to who shared each, and the cache log |
+| `user_api_keys`, `user_key_changes` | `V17`, `V19` | A user's encrypted provider keys, and a count of changes to them |
 | `ai_allowances`, `ai_usage` | `V14`, `V15` | Units reserved and used per user, model and month; tokens and cost of each attempt |
 
 `V1` only establishes Flyway history. `users.total_xp` is a cached sum of the ledger. Streak columns exist but nothing
@@ -191,6 +193,9 @@ or gives it back. Each attempt has a usage row. See
 A worker calls the configured model once per attempt, through a client made for that call, checks the draft and saves it
 with the job's end. Anthropic, OpenAI, Gemini, OpenRouter and Groq are supported. It stays off until 2.5 supplies the
 safety review. See [0048](decisions/0048-generation-worker.md).
+
+A user may instead store their own provider key, encrypted and bound to them, and choose it for a request. That is off
+until a provider is listed and a secret is set. See [0049](decisions/0049-own-provider-keys.md).
 
 ## Planned: islands and trees (not built)
 

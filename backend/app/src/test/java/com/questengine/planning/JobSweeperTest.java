@@ -22,7 +22,7 @@ class JobSweeperTest {
         Duration any = Duration.ofSeconds(1);
 
         new JobSweeper(store, new QuestEngineProperties(null, null, null, null, null, null,
-                new Jobs(3, any, any, any, any, any, any, 1, any, 1, any, any), null, null, null)).sweep();
+                new Jobs(3, any, any, any, any, any, any, 1, any, 1, any, any, null, any), null, null, null, null)).sweep();
 
         verify(store).recover(3);
     }

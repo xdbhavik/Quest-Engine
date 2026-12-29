@@ -4,6 +4,7 @@ import com.questengine.shared.config.QuestEngineProperties;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,6 +30,16 @@ class SupportedModels {
 
     SupportedModels(QuestEngineProperties properties) {
         properties.ai().models().forEach((name, settings) -> models.put(name, supported(name, settings)));
+    }
+
+    /** @throws IllegalStateException if the model is not in the settings */
+    AiProvider providerOf(String name) {
+        return find(name).orElseThrow(() -> new IllegalStateException("Model " + name + " is not in the settings"))
+                .provider();
+    }
+
+    Set<String> names() {
+        return Set.copyOf(models.keySet());
     }
 
     /** Empty if the model is no longer in the settings. */

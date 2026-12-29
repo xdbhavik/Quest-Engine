@@ -21,9 +21,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class GenerationJobSchemaIT {
 
     private static final String INSERT = """
-            INSERT INTO generation_jobs (user_id, model, allowance_id, attempt_cost_max, kind, input_json, client_request_key,
+            INSERT INTO generation_jobs (user_id, model, key_source, allowance_id, attempt_cost_max, kind, input_json, client_request_key,
                 deadline_at)
-            VALUES (?, 'made-up', ?, 0.5, 'GENERATE', '{}', ?, now() + interval '3 minutes')
+            VALUES (?, 'made-up', 'OURS', ?, 0.5, 'GENERATE', '{}', ?, now() + interval '3 minutes')
             """;
 
     @Autowired
@@ -94,11 +94,31 @@ class GenerationJobSchemaIT {
     }
 
     @Test
+    void onlyAQueuedJobWaits() {
+        jdbc.sql("UPDATE generation_jobs SET not_before = now()").update();
+        refused("generation_jobs_not_before_while_queued", "UPDATE generation_jobs SET status = 'SUCCEEDED'");
+    }
+
+    @Test
     void aJobNeedsItsOwnerAndARealResult() {
         refused("generation_jobs_user_fk", INSERT, UUID.randomUUID(), allowance, "two");
         refused("generation_jobs_allowance_fk", INSERT, user, UUID.randomUUID(), "two");
         refused("generation_jobs_result_fk",
                 "UPDATE generation_jobs SET status = 'SUCCEEDED', result_version_id = gen_random_uuid()");
+    }
+
+    @Test
+    void aJobSaysWhoseKeyPaysAndOnlyOursTakesFromAnAllowance() {
+        refused("generation_jobs_key_source_known",
+                "UPDATE generation_jobs SET key_source = 'THEIRS'");
+        refused("generation_jobs_allowance_unless_own", "UPDATE generation_jobs SET key_source = 'OWN'");
+        refused("generation_jobs_allowance_unless_own", "UPDATE generation_jobs SET allowance_id = NULL");
+        jdbc.sql("UPDATE generation_jobs SET key_source = 'OWN', allowance_id = NULL").update();
+        refused("key_source", "INSERT INTO generation_jobs (user_id, model, allowance_id, attempt_cost_max, kind, "
+                + "input_json, client_request_key, deadline_at) VALUES (?, 'made-up', ?, 0.5, 'GENERATE', '{}', 'two', "
+                + "now())", user, allowance);
+        refused("ai_usage_key_source_known", "INSERT INTO ai_usage (user_id, job_id, model, key_source, attempt, cost) "
+                + "SELECT user_id, id, model, 'THEIRS', 1, 0.5 FROM generation_jobs");
     }
 
     @Test
@@ -117,8 +137,8 @@ class GenerationJobSchemaIT {
     @Test
     void anAttemptHasOneUsageRowThatSaysHowItEndedAndOnlyExactCostsHaveTokens() {
         refused("generation_jobs_attempt_cost_not_negative", "UPDATE generation_jobs SET attempt_cost_max = -1");
-        String insert = "INSERT INTO ai_usage (user_id, job_id, model, attempt, cost) "
-                + "SELECT user_id, id, model, 1, 0.5 FROM generation_jobs";
+        String insert = "INSERT INTO ai_usage (user_id, job_id, model, key_source, attempt, cost) "
+                + "SELECT user_id, id, model, key_source, 1, 0.5 FROM generation_jobs";
         jdbc.sql(insert).update();
 
         refused("ai_usage_attempt_key", insert);

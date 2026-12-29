@@ -51,13 +51,17 @@ class JobStore {
         this.saveTimeout = properties.jobs().saveTimeout();
     }
 
-    /** Empty if the user already has a job with this request key. */
-    Optional<Job> insert(UUID userId, JobKind kind, String model, UUID allowance, BigDecimal attemptCostMax, JsonNode input,
-            String requestKey, Duration deadline) {
+    /**
+     * Empty if the user already has a job with this request key.
+     *
+     * @param allowance null exactly if the user's own key pays
+     */
+    Optional<Job> insert(UUID userId, JobKind kind, String model, KeySource keySource, UUID allowance,
+            BigDecimal attemptCostMax, JsonNode input, String requestKey, Duration deadline) {
         return jdbc.sql("""
-                        INSERT INTO generation_jobs (user_id, kind, model, allowance_id, attempt_cost_max, input_json,
-                            client_request_key, deadline_at)
-                        VALUES (:user, :kind, :model, :allowance, :cost, CAST(:input AS jsonb), :key,
+                        INSERT INTO generation_jobs (user_id, kind, model, key_source, allowance_id, attempt_cost_max,
+                            input_json, client_request_key, deadline_at)
+                        VALUES (:user, :kind, :model, :source, CAST(:allowance AS uuid), :cost, CAST(:input AS jsonb), :key,
                             now() + make_interval(secs => :seconds))
                         ON CONFLICT (user_id, client_request_key) DO NOTHING
                         RETURNING *
@@ -65,6 +69,7 @@ class JobStore {
                 .param("user", userId)
                 .param("kind", kind.name())
                 .param("model", model)
+                .param("source", keySource.name())
                 .param("allowance", allowance)
                 .param("cost", attemptCostMax)
                 .param("input", write(input))
@@ -74,14 +79,21 @@ class JobStore {
                 .optional();
     }
 
-    /** The user's job with this request key, if it asked for the same thing. Inputs are compared as JSON values. */
-    Optional<Job> findSameRequest(UUID userId, JobKind kind, JsonNode input, String requestKey) {
+    /**
+     * The user's job with this request key, if it asked for the same thing. Inputs are compared as JSON values. The
+     * model counts only where the user chose it: the one we use may have changed since.
+     */
+    Optional<Job> findSameRequest(UUID userId, JobKind kind, KeySource keySource, String model, JsonNode input,
+            String requestKey) {
         return jdbc.sql("""
                         SELECT * FROM generation_jobs
                         WHERE user_id = :user AND client_request_key = :key AND kind = :kind
                           AND input_json = CAST(:input AS jsonb)
+                          AND key_source = :source AND (key_source = 'OURS' OR model = :model)
                         """)
                 .param("user", userId)
+                .param("source", keySource.name())
+                .param("model", model)
                 .param("key", requestKey)
                 .param("kind", kind.name())
                 .param("input", write(input))
@@ -111,19 +123,20 @@ class JobStore {
     }
 
     /**
-     * Takes the oldest queued job of these kinds, counts the attempt, opens its usage row and gives the job to the lease
-     * owner. Jobs that another worker is claiming are skipped rather than waited for.
+     * Takes the oldest queued job of these kinds that need not wait any longer, counts the attempt, opens its usage row
+     * and gives the job to the lease owner. Jobs that another worker is claiming are skipped rather than waited for.
      */
     @Transactional
     Optional<Job> claim(Collection<JobKind> kinds, UUID owner, Duration lease, int maxAttempts) {
         Optional<Job> claimed = jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = 'RUNNING', attempts = attempts + 1, lease_owner = :owner,
-                            lease_expires_at = now() + make_interval(secs => :seconds), updated_at = now()
+                            lease_expires_at = now() + make_interval(secs => :seconds), not_before = NULL,
+                            updated_at = now()
                         WHERE id = (
                             SELECT id FROM generation_jobs
                             WHERE status = 'QUEUED' AND kind IN (:kinds) AND deadline_at > now()
-                              AND attempts < :max
+                              AND attempts < :max AND (not_before IS NULL OR not_before <= now())
                             ORDER BY created_at, id
                             FOR UPDATE SKIP LOCKED
                             LIMIT 1)
@@ -197,12 +210,12 @@ class JobStore {
             return false;
         }
         return switch (outcome) {
-            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), null, null, false,
+            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), null, null, null,
                     maxAttempts);
             case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, failed.errorCode(),
-                    failed.errorDetails(), false, maxAttempts);
+                    failed.errorDetails(), null, maxAttempts);
             case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, retry.errorCode(),
-                    retry.errorDetails(), true, maxAttempts);
+                    retry.errorDetails(), retry.delay(), maxAttempts);
         };
     }
 
@@ -220,8 +233,9 @@ class JobStore {
         return version;
     }
 
+    /** @param wait how long the job waits for another attempt, or null if it is to have none */
     private boolean end(UUID id, UUID owner, JobStatus status, UUID result, String errorCode, JsonNode errorDetails,
-            boolean retry, int maxAttempts) {
+            Duration wait, int maxAttempts) {
         // A retry with attempts left goes back to the queue. What was wrong goes to the next attempt, not to the user, and
         // stays for the one after it if that fails for a reason without details, such as a busy model.
         Optional<Moved> ended = jdbc.sql("""
@@ -234,6 +248,10 @@ class JobStore {
                                                  ELSE CAST(:details AS jsonb) END,
                             retry_errors = CASE WHEN :retry AND attempts < :max
                                                 THEN coalesce(CAST(:details AS jsonb), retry_errors) END,
+                            -- No longer than leaves time for the attempt.
+                            not_before = CASE WHEN :retry AND attempts < :max AND :wait > 0
+                                              THEN least(now() + make_interval(secs => :wait),
+                                                         deadline_at - make_interval(secs => :last)) END,
                             lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                         WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
                         RETURNING id, status, allowance_id
@@ -244,7 +262,9 @@ class JobStore {
                 .param("result", result)
                 .param("code", errorCode)
                 .param("details", errorDetails == null ? null : write(errorDetails))
-                .param("retry", retry)
+                .param("retry", wait != null)
+                .param("wait", wait == null ? 0 : seconds(wait))
+                .param("last", seconds(CallTime.LAST_START))
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .optional();
@@ -253,7 +273,7 @@ class JobStore {
         return ended.isPresent();
     }
 
-    /** A job that a worker or the sweeper moved, where to, and the allowance its unit was reserved from. */
+    /** A job that a worker or the sweeper moved, where to, and the allowance its unit was reserved from, or null if it took none. */
     record Moved(UUID id, JobStatus status, UUID allowance) {
     }
 
@@ -268,8 +288,8 @@ class JobStore {
                 .list();
         return sweep(late, AttemptOutcome.TIMED_OUT, id -> jdbc.sql("""
                         UPDATE generation_jobs
-                        SET status = 'FAILED', error_code = 'TIMED_OUT', retry_errors = NULL, lease_owner = NULL,
-                            lease_expires_at = NULL, updated_at = now()
+                        SET status = 'FAILED', error_code = 'TIMED_OUT', retry_errors = NULL, not_before = NULL,
+                            lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                         WHERE id = (
                             SELECT id FROM generation_jobs
                             WHERE id = :id AND status IN ('QUEUED', 'RUNNING') AND deadline_at <= now()
@@ -405,6 +425,7 @@ class JobStore {
                     row.getObject("user_id", UUID.class),
                     JobKind.valueOf(row.getString("kind")),
                     row.getString("model"),
+                    KeySource.valueOf(row.getString("key_source")),
                     JobStatus.valueOf(row.getString("status")),
                     row.getInt("attempts"),
                     json.readTree(row.getString("input_json")),

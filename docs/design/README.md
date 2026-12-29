@@ -7,7 +7,8 @@ the code differs from a source, the record says so and cites the section.
 - [Architecture](architecture.md): the system overview.
 - [Phase estimate](phase-estimate.md): task counts, dependencies, blockers and risks for Phases 2 to 4.
 - Runbooks: [deploy](../runbooks/deploy.md), [backup and restore](../runbooks/backup-restore.md),
-  [catalog](../runbooks/catalog.md), [XP mismatch](../runbooks/xp-reconciliation.md).
+  [catalog](../runbooks/catalog.md), [XP mismatch](../runbooks/xp-reconciliation.md),
+  [users' own keys](../runbooks/own-keys.md).
 - [Progress](../progress.md): what is done, with evidence.
 
 Update these after every package: add a record for each new decision and keep the architecture matching the code. Do not
@@ -65,4 +66,5 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0046](decisions/0046-plan-cache-and-policy.md) | How the shared cache is built |
 | [0047](decisions/0047-allowance-and-spend.md) | A monthly allowance, a row for every attempt and a daily spend limit |
 | [0048](decisions/0048-generation-worker.md) | One model call for each attempt, then checks, then a save |
+| [0049](decisions/0049-own-provider-keys.md) | Users' own provider keys, and rejected calls cost nothing |
 | [0050](decisions/0050-living-islands.md) | Islands that only grow, and a tree for each run (planned) |

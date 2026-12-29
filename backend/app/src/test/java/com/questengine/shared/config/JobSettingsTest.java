@@ -7,6 +7,7 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +42,6 @@ class JobSettingsTest {
     private static Jobs jobs(int attempts, Duration lease, Duration renewEvery) {
         return new Jobs(attempts, Duration.ofMinutes(3), lease, renewEvery, Duration.ofSeconds(10),
                 Duration.ofSeconds(1), Duration.ofSeconds(5), 2, Duration.ofSeconds(5), 5, Duration.ofSeconds(60),
-                Duration.ofSeconds(15));
+                Duration.ofSeconds(15), List.of(Duration.ofSeconds(5)), Duration.ofSeconds(60));
     }
 }
