@@ -104,6 +104,9 @@ quest-engine:
   # One folder for each template, inside the app. A new folder needs no code change, only a rebuild.
   catalog:
     location: classpath:catalog/
+  # The privacy policy and terms: v<n>.md, in force once a person has approved it. Until then none is asked for.
+  policy:
+    location: classpath:policy/
   graph:
     max-nodes: 200
     max-edges: 1000

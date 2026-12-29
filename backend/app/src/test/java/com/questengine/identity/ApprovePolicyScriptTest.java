@@ -1,0 +1,81 @@
+package com.questengine.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.questengine.shared.content.ContentHash;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/** Runs {@code scripts/content/approve-policy.sh} with bash, on a made-up text in a temporary folder. */
+class ApprovePolicyScriptTest {
+
+    @TempDir
+    private Path temp;
+
+    private Path text;
+    private Path approval;
+
+    @BeforeEach
+    void aText() throws IOException {
+        text = temp.resolve("v1.md");
+        approval = temp.resolve("v1.approval.json");
+        // Windows line endings, which both sides leave out of the hash.
+        Files.writeString(text, "Made-up text.\r\nSecond line.\r\n");
+    }
+
+    @Test
+    void itWritesAnApprovalThatTheAppAccepts() throws Exception {
+        Result result = approve("1", "A. Reviewer");
+
+        assertThat(result.exit()).as(result.output()).isZero();
+        PolicyApproval written = PolicyApproval.parse(Files.readAllBytes(approval));
+        assertThat(written.sha256()).isEqualTo(ContentHash.of(Files.readAllBytes(text)));
+        assertThat(written.approvedBy()).isEqualTo("A. Reviewer");
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        assertThat(written.approvedOn()).isBetween(today.minusDays(1), today);
+    }
+
+    @Test
+    void anExistingApprovalIsNotReplaced() throws Exception {
+        Files.writeString(approval, "earlier");
+
+        assertThat(approve("1", "reviewer").exit()).isNotZero();
+        assertThat(Files.readString(approval)).isEqualTo("earlier");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2, reviewer", "0, reviewer", "../1, reviewer", "1, someone@example.com", "1, a\\b", "1, ' '"})
+    void badArgumentsAreRefused(String version, String handle) throws Exception {
+        assertThat(approve(version, handle).exit()).isNotZero();
+        assertThat(temp.toFile().list()).containsExactly("v1.md");
+    }
+
+    private record Result(int exit, String output) {
+    }
+
+    private Result approve(String... arguments) throws Exception {
+        // On Windows a plain "bash" may be the one of another system, so Git's is named.
+        Path git = Path.of("C:/Program Files/Git/bin/bash.exe");
+        String bash = Files.exists(git) ? git.toString() : "bash";
+        Path script = Path.of("../../scripts/content/approve-policy.sh").toAbsolutePath().normalize();
+        ProcessBuilder builder = new ProcessBuilder(bash, script.toString().replace('\\', '/'))
+                .redirectErrorStream(true);
+        builder.command().addAll(List.of(arguments));
+        builder.environment().put("POLICY_DIR", temp.toString().replace('\\', '/'));
+        Process process = builder.start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
+        return new Result(process.exitValue(), output);
+    }
+}

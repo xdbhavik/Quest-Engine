@@ -179,6 +179,28 @@ class MigrationIT {
                 + "SELECT user_id, id, gen_random_uuid(), 'NODE', 'a', 5 FROM enrollments")).isEqualTo(1);
     }
 
+    @Test
+    void upgradesADatabaseThatAlreadyHasJobs() throws SQLException {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .target("11")
+                .load()
+                .migrate();
+        execute("INSERT INTO users (email, username, password_hash, timezone, daily_budget_minutes) "
+                + "VALUES ('a@example.com', 'ann', '{noop}x', 'UTC', 60)");
+        execute("INSERT INTO generation_jobs (user_id, kind, input_json, client_request_key, deadline_at) "
+                + "SELECT id, 'GENERATE', '{}', 'one', now() FROM users");
+
+        Flyway current = flyway("classpath:db/migration");
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        assertThat(current.info().pending()).isEmpty();
+
+        // The account shares nothing and has accepted nothing, and can now accept a policy.
+        assertThat(execute("UPDATE users SET updated_at = now() WHERE cache_sharing_since IS NULL")).isEqualTo(1);
+        assertThat(execute("INSERT INTO policy_acceptances (user_id, version) SELECT id, 1 FROM users")).isEqualTo(1);
+    }
+
     private int execute(String sql) throws SQLException {
         try (Connection connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());

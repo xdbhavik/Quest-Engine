@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,18 +22,28 @@ class AuthController {
     private final AccountService accounts;
     private final LoginSessions sessions;
     private final CurrentUser currentUser;
+    private final PolicyFiles policy;
+    private final PolicyAcceptances acceptances;
     private final RateLimiter limiter;
     private final Policy limits;
     private final Limit perEmail;
 
-    AuthController(AccountService accounts, LoginSessions sessions, CurrentUser currentUser, RateLimiter limiter,
-            QuestEngineProperties properties) {
+    AuthController(AccountService accounts, LoginSessions sessions, CurrentUser currentUser, PolicyFiles policy,
+            PolicyAcceptances acceptances, RateLimiter limiter, QuestEngineProperties properties) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.currentUser = currentUser;
+        this.policy = policy;
+        this.acceptances = acceptances;
         this.limiter = limiter;
         this.limits = properties.rateLimits().auth();
         this.perEmail = properties.rateLimits().authPerEmail();
+    }
+
+    /** What the registration form shows and asks to accept. It is the same for everyone, so it needs no session. */
+    @GetMapping("/policy")
+    PolicyResponse policy() {
+        return new PolicyResponse(policy.current().orElse(null));
     }
 
     /** Does not sign in. */
@@ -49,7 +60,7 @@ class AuthController {
         limitByEmail(request, body.email());
         User user = accounts.authenticate(body);
         sessions.start(user, request, response);
-        return MeResponse.of(user);
+        return MeResponse.of(user, acceptances.status(user.id()));
     }
 
     @PostMapping("/logout")

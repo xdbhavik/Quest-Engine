@@ -58,6 +58,13 @@ button {
   white-space: pre-wrap;
 }
 
+.policy {
+  border: 1px solid #777;
+  max-height: 20rem;
+  overflow: auto;
+  padding: 0 1rem;
+}
+
 .canvas {
   border: 1px solid #777;
   margin-block: 1rem;

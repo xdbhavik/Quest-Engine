@@ -1,0 +1,68 @@
+package com.questengine.identity;
+
+import com.questengine.shared.error.ApiException;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Who accepted which version of the policy, and when (task 2.2.8). Accepting it turns nothing on. */
+@Component
+class PolicyAcceptances {
+
+    /** @param accepted whether the user has accepted this version, the one in force */
+    record Status(int version, boolean accepted) {
+    }
+
+    private final PolicyFiles policy;
+    private final JdbcClient jdbc;
+
+    PolicyAcceptances(PolicyFiles policy, JdbcClient jdbc) {
+        this.policy = policy;
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * For a new account: the version named must be the one in force, and none may be named while there is none.
+     *
+     * @param version what the user accepted, null for nothing
+     * @throws ApiException a 400 if there is a policy and none was accepted, a 409 if it was another version
+     */
+    void requireCurrent(Integer version) {
+        Integer current = policy.current().map(PolicyText::version).orElse(null);
+        if (version == null && current != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields are not valid.",
+                    Map.of("fields", List.of(Map.of("field", "acceptedPolicyVersion",
+                            "message", "must be the version of the privacy policy that you accept"))));
+        }
+        if (!Objects.equals(version, current)) {
+            throw new ApiException(HttpStatus.CONFLICT, "POLICY_CHANGED",
+                    "The privacy policy has changed. Read it again before you accept it.", Map.of());
+        }
+    }
+
+    /** Accepting a version again keeps the time it was first accepted. Joins the caller's transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void record(UUID userId, int version) {
+        jdbc.sql("INSERT INTO policy_acceptances (user_id, version) VALUES (?, ?) "
+                + "ON CONFLICT (user_id, version) DO NOTHING")
+                .params(userId, version)
+                .update();
+    }
+
+    /** Null while there is no policy in force. */
+    Status status(UUID userId) {
+        return policy.current()
+                .map(current -> new Status(current.version(), jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM policy_acceptances WHERE user_id = ? AND version = ?)")
+                        .params(userId, current.version())
+                        .query(Boolean.class)
+                        .single()))
+                .orElse(null);
+    }
+}

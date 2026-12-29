@@ -23,6 +23,7 @@ public record QuestEngineProperties(
         @NotNull @Valid RateLimits rateLimits,
         @NotNull @Valid RequestSize requestSize,
         @NotNull @Valid Catalog catalog,
+        @NotNull @Valid PolicyLocation policy,
         @NotNull @Valid Jobs jobs) {
 
     /**
@@ -56,6 +57,10 @@ public record QuestEngineProperties(
 
     /** Where the template files are, one folder for each template. */
     public record Catalog(@NotBlank String location) {
+    }
+
+    /** Where the privacy policy and its approvals are. */
+    public record PolicyLocation(@NotBlank String location) {
     }
 
     public record Graph(@Min(1) int maxNodes, @Min(1) int maxEdges) {

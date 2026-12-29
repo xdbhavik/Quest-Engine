@@ -45,6 +45,7 @@ class QuestEnginePropertiesTest {
     @ParameterizedTest
     @CsvSource({
             "catalog.location, ' ', catalog.location",
+            "policy.location, ' ', policy.location",
             "graph.max-nodes, 0, graph.maxNodes",
             "graph.max-edges, -1, graph.maxEdges",
             "request-size.default-max, 0B, requestSize.positive",

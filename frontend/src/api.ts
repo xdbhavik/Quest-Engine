@@ -12,6 +12,14 @@ export interface Account extends Me {
   timezone: string
   dailyBudgetMinutes: number
   xp: { total: number; level: number }
+  /** The policy in force and whether this account has accepted it. Left out while there is none. */
+  policy?: { version: number; accepted: boolean }
+}
+
+/** The privacy policy and terms in force, as plain text. */
+export interface Policy {
+  version: number
+  text: string
 }
 
 export interface RoadmapSummary {
