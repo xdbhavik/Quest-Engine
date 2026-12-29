@@ -377,7 +377,7 @@ class GenerateHandlerIT {
         clock.wrongBy = Duration.ofSeconds(wrongBySeconds);
         queue(RUST);
         attempt();
-        secondsLeft(queue(RUST), 45);
+        secondsLeft(queue(RUST), 60);
         attempt();
         UUID late = queue(RUST);
         secondsLeft(late, 15);
@@ -414,7 +414,7 @@ class GenerateHandlerIT {
 
         assertThatThrownBy(this::attempt).hasMessageContaining("After the request");
 
-        assertThat(usage()).as("the estimate stays").containsExactly("1 RUNNING null null 0.095000 true");
+        assertThat(usage()).as("the estimate stays").containsExactly("1 RUNNING null null 0.151000 true");
     }
 
     /** As after a switch to another provider whose predecessor's key was removed. */
@@ -442,7 +442,7 @@ class GenerateHandlerIT {
         assertThat(job(job)).containsEntry("status", problem.mayPass() ? "QUEUED" : "FAILED")
                 .containsEntry("error_code", problem.mayPass() ? null : problem.name());
         assertThat(usage()).as("it stays at the most it may have cost")
-                .containsExactly("1 FAILED null null 0.095000 true");
+                .containsExactly("1 FAILED null null 0.151000 true");
     }
 
     @ParameterizedTest
@@ -468,7 +468,7 @@ class GenerateHandlerIT {
 
         attempt();
 
-        assertThat(usage()).containsExactly("1 SUCCEEDED null null 0.095000 true");
+        assertThat(usage()).containsExactly("1 SUCCEEDED null null 0.151000 true");
     }
 
     @Test

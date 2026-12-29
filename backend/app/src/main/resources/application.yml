@@ -122,6 +122,10 @@ quest-engine:
   # part needs an approval of its own, by a qualified reviewer (docs/content/safety-policy.md).
   safety:
     location: classpath:safety/
+    # PLACEHOLDERS: the tokens of the two model calls that check a request and a draft, in each attempt. A policy whose
+    # definitions leave no room for a request is not put in force.
+    request-check: { input: 11000, output: 400 }
+    draft-check: { input: 35000, output: 600 }
   graph:
     max-nodes: 200
     max-edges: 1000
@@ -155,8 +159,9 @@ quest-engine:
   # PLACEHOLDERS, all of them, for internal use. The user chooses the model after a trial, and package 4.10 sets
   # published values. A model is named provider/model, and our key for the provider comes from the environment, such as
   # ANTHROPIC_API_KEY. Changing the model is a restart; list the old one until its jobs have ended.
-  # Money is in US dollars, prices for a million tokens, and token limits for a whole job with all its attempts. The
-  # daily limit is for all users together, from midnight UTC. A change needs a restart but no migration.
+  # Money is in US dollars, prices for a million tokens, and token limits for the drafts of a whole job with all
+  # its attempts; the safety checks come on top. The daily limit is for all users together, from midnight UTC. A change
+  # needs a restart but no migration.
   ai:
     model: anthropic/placeholder-model
     daily-spend-limit: 5

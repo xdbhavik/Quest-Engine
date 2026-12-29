@@ -158,9 +158,9 @@ class OwnKeyLimitsIT extends OwnKeyJobs {
         jdbc.sql("UPDATE ai_usage SET cost = 1000").update();
         UUID bobs = queueOwn(bob, CLAUDE);
         jdbc.sql("UPDATE generation_jobs SET attempt_cost_max = 1000 WHERE id = ?").param(bobs).update();
-        for (int i = 0; i < 3; i++) {
-            queueOurs(ann);
-        }
+        // Each may cost 0.453.
+        queueOurs(ann);
+        queueOurs(ann);
         // Now ours is full, which does not hold back the user's own.
         assertThatThrownBy(() -> queueOurs(ann)).isInstanceOfSatisfying(ApiException.class,
                 ex -> assertThat(ex.error().code()).isEqualTo("GENERATION_UNAVAILABLE"));

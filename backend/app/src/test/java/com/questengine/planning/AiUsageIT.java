@@ -28,7 +28,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** One usage row for each attempt, however it ends. No handler exists here, so the test is the only worker. */
 @SpringBootTest(properties = {"quest-engine.jobs.sweep=1h",
-        // An attempt may use 1000 and 2000 tokens, which cost at most 1000 x 3 + 2000 x 15 millionths.
+        // A draft may use 1000 and 2000 tokens, and its two checks 46,000 and 1,000 together. An attempt therefore costs at
+        // most 47,000 x 3 + 3,000 x 15 millionths.
         "quest-engine.ai.models.[anthropic/placeholder-model].job-input-tokens=3000",
         "quest-engine.ai.models.[anthropic/placeholder-model].job-output-tokens=6000",
         "quest-engine.ai.models.[anthropic/placeholder-model].input-price=3",
@@ -37,7 +38,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @ExtendWith(OutputCaptureExtension.class)
 class AiUsageIT {
 
-    private static final String MOST = "0.033";
+    private static final String MOST = "0.186";
     private static final JobOutcome DONE = new JobOutcome.Succeeded(null);
 
     @Autowired

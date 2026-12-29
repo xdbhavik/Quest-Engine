@@ -37,12 +37,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * What all users together may spend in a day. An attempt costs at most 1 dollar here and a job 3, so the limit has room
- * for three jobs. No handler exists, so the test is the only worker.
+ * What all users together may spend in a day. An attempt costs at most 1 dollar here, its draft and two safety checks
+ * together, and a job 3, so the limit has room for three jobs. No handler exists, so the test is the only worker.
  */
 @SpringBootTest(properties = {"quest-engine.jobs.sweep=1h", "quest-engine.ai.daily-spend-limit=10",
-        "quest-engine.ai.models.[anthropic/placeholder-model].job-input-tokens=1500000",
-        "quest-engine.ai.models.[anthropic/placeholder-model].job-output-tokens=1500000",
+        "quest-engine.ai.models.[anthropic/placeholder-model].job-input-tokens=1362000",
+        "quest-engine.ai.models.[anthropic/placeholder-model].job-output-tokens=1497000",
         "quest-engine.ai.models.[anthropic/placeholder-model].input-price=1",
         "quest-engine.ai.models.[anthropic/placeholder-model].output-price=1"})
 @Import(PostgresContainer.class)

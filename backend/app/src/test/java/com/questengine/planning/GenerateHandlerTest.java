@@ -56,7 +56,7 @@ class GenerateHandlerTest {
         ModelChoices choices = new ModelChoices(models, supported,
                 new ProviderKeys(new MockEnvironment().withProperty(key, "made-up")),
                 OwnKeySecrets.cipher(1, OwnKeySecrets.ONE), properties);
-        return new GenerateHandler(models, supported, choices, null, null, null, null, null,
-                beans.getBeanProvider(SafetyReview.class), null, null, null, null, null);
+        return new GenerateHandler(choices, null, null, null, beans.getBeanProvider(SafetyReview.class), null, null,
+                null);
     }
 }

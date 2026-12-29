@@ -149,7 +149,7 @@ class OwnKeyCallIT extends OwnKeyJobs {
                 UUID anns = queueOwn(ann, CLAUDE);
                 if (reply == silence) {
                     // The least time that a call is made with, so that this takes some ten seconds.
-                    jdbc.sql("UPDATE generation_jobs SET deadline_at = clock_timestamp() + interval '21 seconds' "
+                    jdbc.sql("UPDATE generation_jobs SET deadline_at = clock_timestamp() + interval '36 seconds' "
                             + "WHERE id = ?").param(anns).update();
                 }
                 stub.replies(reply);

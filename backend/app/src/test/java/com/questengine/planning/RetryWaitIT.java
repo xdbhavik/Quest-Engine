@@ -34,7 +34,7 @@ class RetryWaitIT extends OwnKeyJobs {
         }
 
         assertThat(stub.received()).hasSize(15);
-        // At their most these would have cost 1.425 dollars, of a limit of one.
+        // At their most these would have cost 2.265 dollars, of a limit of one.
         assertThat(cost()).isEqualByComparingTo("0");
         assertThat(queueOurs(bob)).isNotNull();
     }
@@ -58,7 +58,7 @@ class RetryWaitIT extends OwnKeyJobs {
 
         attempt();
 
-        assertThat(cost()).isEqualByComparingTo("0.095");
+        assertThat(cost()).isEqualByComparingTo("0.151");
     }
 
     @Test
@@ -112,7 +112,7 @@ class RetryWaitIT extends OwnKeyJobs {
             StubProvider.json(429, "{}").send(exchange);
         });
         UUID job = queueOurs(ann);
-        jdbc.sql("UPDATE generation_jobs SET deadline_at = now() + interval '45 seconds'").update();
+        jdbc.sql("UPDATE generation_jobs SET deadline_at = now() + interval '75 seconds'").update();
 
         attempt();
 
@@ -146,8 +146,8 @@ class RetryWaitIT extends OwnKeyJobs {
 
         assertThat(jdbc.sql("SELECT reserved FROM ai_allowances").query(Integer.class).single()).isOne();
         Jobs.assertCountersMatchJobs(jdbc);
-        // The two attempts it has left may cost 0.19 of one dollar, so that 0.65 more leaves no room for 0.285.
-        jdbc.sql("UPDATE ai_usage SET cost = 0.65").update();
+        // The two attempts it has left may cost 0.302 of one dollar, so that 0.3 more leaves no room for 0.453.
+        jdbc.sql("UPDATE ai_usage SET cost = 0.3").update();
         assertThat(refusal(bob)).isEqualTo("GENERATION_UNAVAILABLE");
 
         jdbc.sql("UPDATE generation_jobs SET deadline_at = now()").update();
@@ -156,7 +156,7 @@ class RetryWaitIT extends OwnKeyJobs {
 
         assertFailed(job, "TIMED_OUT");
         assertThat(jdbc.sql("SELECT reserved FROM ai_allowances").query(Integer.class).single()).isZero();
-        assertThat(queueOurs(bob)).as("0.65 and 0.285 fit").isNotNull();
+        assertThat(queueOurs(bob)).as("0.3 and 0.453 fit").isNotNull();
     }
 
     private String refusal(UUID user) {
