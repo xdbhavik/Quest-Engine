@@ -41,15 +41,14 @@ class ModelSettingsTest {
 
     @Test
     void noKeyIsNeededToStartAndAnEmptyOneIsNone() {
-        assertThat(new ProviderKeys(new MockEnvironment()).haveOurs(AiProvider.ANTHROPIC)).isFalse();
-        assertThat(keys("  ").haveOurs(AiProvider.ANTHROPIC)).isFalse();
-        assertThat(keys("  ").forJob(null, AiProvider.ANTHROPIC)).isEmpty();
+        assertThat(new ProviderKeys(new MockEnvironment()).ours(AiProvider.ANTHROPIC)).isEmpty();
+        assertThat(keys("  ").ours(AiProvider.ANTHROPIC)).isEmpty();
     }
 
     @Test
     void aKeyIsFoundUnderItsNameWithoutTheSpaceAroundIt() {
-        assertThat(keys(" abc\n").haveOurs(AiProvider.ANTHROPIC)).isTrue();
-        assertThat(keys(" abc\n").forJob(null, AiProvider.ANTHROPIC).orElseThrow().getValue()).isEqualTo("abc");
+        assertThat(keys(" abc\n").ours(AiProvider.ANTHROPIC)).isPresent();
+        assertThat(keys(" abc\n").ours(AiProvider.ANTHROPIC).orElseThrow().getValue()).isEqualTo("abc");
     }
 
     @Test
@@ -73,7 +72,8 @@ class ModelSettingsTest {
     void eachProviderHasAKeyOfItsOwn() {
         ProviderKeys keys = new ProviderKeys(new MockEnvironment().withProperty("GROQ_API_KEY", "g"));
 
-        assertThat(AiProvider.values()).filteredOn(keys::haveOurs).containsExactly(AiProvider.GROQ);
+        assertThat(AiProvider.values()).filteredOn(provider -> keys.ours(provider).isPresent())
+                .containsExactly(AiProvider.GROQ);
     }
 
     private static ProviderKeys keys(String value) {

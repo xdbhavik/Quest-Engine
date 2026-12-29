@@ -91,6 +91,7 @@ class QuestEnginePropertiesTest {
             "rate-limits.auth-per-email.window, 0s, rateLimits.authPerEmail.window",
             "rate-limits.export.per-user.window, 0s, rateLimits.export.perUser.window",
             "rate-limits.cache-report.per-user.requests, 0, rateLimits.cacheReport.perUser.requests",
+            "rate-limits.ai-key.per-user.requests, 0, rateLimits.aiKey.perUser.requests",
             "generation.min-nodes, 31, generation.ordered",
             "generation.max-node-minutes, 0, generation.maxNodeMinutes",
             "generation.resource-hosts[0], '*', generation.resourceHosts[0]",

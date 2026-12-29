@@ -167,7 +167,8 @@ public record QuestEngineProperties(
     }
 
     /**
-     * One policy for each endpoint group the project plan names in section 10, and for reports of shared plans. In the auth policy, the per-user limit of
+     * One policy for each endpoint group the project plan names in section 10, for reports of shared plans and
+     * for saving one's own provider key. In the auth policy, the per-user limit of
      * sign-in and registration counts one email from one client address, and {@code authPerEmail} counts that email
      * from all addresses together.
      */
@@ -177,7 +178,8 @@ public record QuestEngineProperties(
             @NotNull @Valid Policy generation,
             @NotNull @Valid Policy fork,
             @NotNull @Valid Policy export,
-            @NotNull @Valid Policy cacheReport) {
+            @NotNull @Valid Policy cacheReport,
+            @NotNull @Valid Policy aiKey) {
     }
 
     public record Policy(@NotNull @Valid Limit perIp, @NotNull @Valid Limit perUser) {

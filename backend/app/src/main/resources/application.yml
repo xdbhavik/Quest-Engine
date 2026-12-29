@@ -96,6 +96,8 @@ logging:
   level:
     # The model connectors log the whole request, with the user's words, when an answer has no content.
     org.springframework.ai: "off"
+    # At DEBUG it writes every request as it came in, headers and body, so passwords, sessions and provider keys.
+    org.apache.coyote: info
   structured:
     format:
       console: ecs
@@ -198,4 +200,8 @@ quest-engine:
       per-user: { requests: 20, window: 1h }
     cache-report:
       per-ip: { requests: 10, window: 1h }
+      per-user: { requests: 10, window: 1h }
+    # Saving a provider key, which asks the provider each time.
+    ai-key:
+      per-ip: { requests: 40, window: 1h }
       per-user: { requests: 10, window: 1h }

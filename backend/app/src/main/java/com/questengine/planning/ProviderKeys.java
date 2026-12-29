@@ -7,8 +7,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * Finds the key that pays for a job. Ours come from the environment, one for each provider in use, and none is needed to
- * start. They are not settings of the application, whose values can appear in the message when one is not valid.
+ * Our keys. They come from the environment, one for each provider in use, and none is needed to start. They are not settings of the application, whose values can appear in the message when one is not valid.
  */
 @Component
 class ProviderKeys {
@@ -29,16 +28,8 @@ class ProviderKeys {
         }
     }
 
-    /** Whether new jobs could be paid for by us. */
-    boolean haveOurs(AiProvider provider) {
-        return ours.containsKey(provider);
-    }
-
-    /**
-     * The key for one call for this job. Ask again before each call. The job as it is stored decides whose key it is,
-     * never the request: every job is paid for with ours until package 2.4b lets it be its owner's.
-     */
-    Optional<ProviderKey> forJob(Job job, AiProvider provider) {
+    /** Ours for this provider, if we have one. It must never pay for a job that is its user's own to pay for. */
+    Optional<ProviderKey> ours(AiProvider provider) {
         return Optional.ofNullable(ours.get(provider));
     }
 }

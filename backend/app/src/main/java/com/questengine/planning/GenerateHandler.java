@@ -63,7 +63,7 @@ class GenerateHandler implements JobHandler {
     @Override
     public boolean enabled() {
         SupportedModel model = supported.find(models.current()).orElseThrow();
-        return safety != null && !model.isPlaceholder() && keys.haveOurs(model.provider());
+        return safety != null && !model.isPlaceholder() && keys.ours(model.provider()).isPresent();
     }
 
     /** What to ask, or if nothing is to be asked, why the job fails. Exactly one of {@code call} and {@code failed}. */
@@ -123,7 +123,7 @@ class GenerateHandler implements JobHandler {
         if (prompt == null) {
             return Prepared.failed("INPUT_TOO_LARGE", null);
         }
-        ProviderKey key = keys.forJob(job, model.provider()).orElse(null);
+        ProviderKey key = keys.ours(model.provider()).orElse(null);
         if (key == null) {
             return Prepared.failed("MODEL_KEY_MISSING", null);
         }
