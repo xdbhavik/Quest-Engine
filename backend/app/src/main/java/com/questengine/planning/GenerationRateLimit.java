@@ -25,7 +25,8 @@ class GenerationRateLimit {
     }
 
     /**
-     * Counts one request.
+     * Counts one request, against the user first: one user who keeps asking must not use up the limit of an address
+     * shared with others.
      *
      * @throws ApiException a 429 {@code TOO_MANY_REQUESTS} if the address or the user is past its limit
      * @throws IllegalStateException inside a transaction, which would hold one connection while waiting for another
@@ -34,6 +35,6 @@ class GenerationRateLimit {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Check the rate limit before the transaction begins");
         }
-        limiter.check("generation", policy, clientAddress, userId.toString());
+        limiter.checkUserFirst("generation", policy, clientAddress, userId.toString());
     }
 }

@@ -77,6 +77,15 @@ public class RateLimiter {
     }
 
     /**
+     * As {@link #check}, but counts the user first, so that a request refused for the user is not counted against the
+     * address. For a limit where one address can be many people, whom one of them must not be able to shut out.
+     */
+    public void checkUserFirst(String group, Policy policy, String clientAddress, String userKey) {
+        count(group + ":user:" + sha256(userKey), policy.perUser());
+        countAddress(group, policy, clientAddress);
+    }
+
+    /**
      * For a request that names a user without proving it, such as sign-in. Anyone can send one in someone else's name,
      * so the policy's per-user limit counts the name together with the client address, and a stranger cannot use it up
      * for the real user. A looser limit counts the name from all addresses. A request refused by one limit is not

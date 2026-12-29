@@ -60,6 +60,23 @@ class GenerationRateLimitIT {
     }
 
     @Test
+    void aUserPastTheirLimitDoesNotUseUpTheirAddresssLimit() {
+        UUID eager = UUID.randomUUID();
+        for (int i = 0; i < 5; i++) {
+            limit.check("192.0.2.1", eager);
+        }
+        for (int i = 0; i < 20; i++) {
+            assertRefused("192.0.2.1", eager);
+        }
+
+        // Only the five that were let through count, so the rest of the school has fifteen.
+        for (int i = 0; i < 15; i++) {
+            limit.check("192.0.2.1", UUID.randomUUID());
+        }
+        assertRefused("192.0.2.1", UUID.randomUUID());
+    }
+
+    @Test
     void itIsCountedApartFromTheAllowance() {
         UUID ann = Jobs.user(jdbc, "ann");
         for (int i = 0; i < 5; i++) {
