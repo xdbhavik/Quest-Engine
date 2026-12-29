@@ -2,11 +2,17 @@ package com.questengine.shared.config;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Map;
 import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
@@ -25,7 +31,8 @@ public record QuestEngineProperties(
         @NotNull @Valid Catalog catalog,
         @NotNull @Valid PolicyLocation policy,
         @NotNull @Valid Jobs jobs,
-        @NotNull @Valid PlanCache planCache) {
+        @NotNull @Valid PlanCache planCache,
+        @NotNull @Valid Ai ai) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -65,6 +72,34 @@ public record QuestEngineProperties(
      * for {@code expiry} after it was shared; a change applies to entries shared from then on.
      */
     public record PlanCache(boolean enabled, @NotNull @DurationMin(minutes = 1) Duration expiry) {
+    }
+
+    /**
+     * Model calls: the {@code model} new jobs use, the most all of them together may cost in one UTC day, in US
+     * dollars, and the {@code models} by name. A model stays listed while jobs that used it may still report tokens. A
+     * daily limit of zero stops new jobs.
+     */
+    public record Ai(
+            @NotBlank String model,
+            @NotNull @DecimalMin("0") BigDecimal dailySpendLimit,
+            @NotEmpty Map<@Pattern(regexp = "[A-Za-z0-9._:/-]{1,100}") String, @NotNull @Valid Model> models) {
+
+        @AssertTrue(message = "model must be one of models")
+        public boolean isModelListed() {
+            return model == null || models == null || models.containsKey(model);
+        }
+    }
+
+    /**
+     * One model. A user may have {@code plansPerMonth} successful jobs in a UTC month. A whole job, all its attempts
+     * together, may use {@code jobInputTokens} and {@code jobOutputTokens}. Prices are US dollars for a million tokens.
+     */
+    public record Model(
+            @Min(1) int plansPerMonth,
+            @Min(1) int jobInputTokens,
+            @Min(1) int jobOutputTokens,
+            @NotNull @Positive BigDecimal inputPrice,
+            @NotNull @Positive BigDecimal outputPrice) {
     }
 
     /** Where the privacy policy and its approvals are. */

@@ -40,6 +40,28 @@ class QuestEnginePropertiesTest {
         });
     }
 
+    /** From the shipped file alone, since the test settings raise these limits. */
+    @Test
+    void theAllowanceIsTheApprovedPlaceholder() {
+        runner.withSystemProperties("spring.config.location=classpath:/application.yml").run(context -> {
+            QuestEngineProperties.Ai ai = context.getBean(QuestEngineProperties.class).ai();
+            assertThat(ai.dailySpendLimit()).isEqualByComparingTo("5");
+            assertThat(ai.models()).containsOnlyKeys(ai.model());
+            assertThat(ai.models().get(ai.model()).plansPerMonth()).isEqualTo(10);
+        });
+    }
+
+    @Test
+    void anotherModelCanBeAddedAndUsed() {
+        String model = "quest-engine.ai.models.[vendor/model-1.5].";
+        runner.withPropertyValues("quest-engine.ai.model=vendor/model-1.5", model + "plans-per-month=3",
+                model + "job-input-tokens=100", model + "job-output-tokens=200", model + "input-price=0.25",
+                model + "output-price=1.5").run(context -> {
+                    QuestEngineProperties.Ai ai = context.getBean(QuestEngineProperties.class).ai();
+                    assertThat(ai.models().get(ai.model()).plansPerMonth()).isEqualTo(3);
+                });
+    }
+
     @Test
     void valuesCanBeOverridden() {
         runner.withPropertyValues("quest-engine.graph.max-nodes=50").run(context ->
@@ -62,6 +84,13 @@ class QuestEnginePropertiesTest {
             "rate-limits.auth-per-email.window, 0s, rateLimits.authPerEmail.window",
             "rate-limits.export.per-user.window, 0s, rateLimits.export.perUser.window",
             "rate-limits.cache-report.per-user.requests, 0, rateLimits.cacheReport.perUser.requests",
+            "ai.model, other, model must be one of models",
+            "ai.daily-spend-limit, -1, ai.dailySpendLimit",
+            "ai.models.[placeholder-model].plans-per-month, 0, plansPerMonth",
+            "ai.models.[placeholder-model].job-input-tokens, 0, jobInputTokens",
+            "ai.models.[placeholder-model].job-output-tokens, 0, jobOutputTokens",
+            "ai.models.[placeholder-model].input-price, 0, inputPrice",
+            "ai.models.[placeholder-model].output-price, -1, outputPrice",
     })
     void invalidValuesStopStartup(String key, String value, String field) {
         runner.withPropertyValues("quest-engine." + key + "=" + value).run(context -> {

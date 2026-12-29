@@ -134,6 +134,19 @@ quest-engine:
     enabled: false
     expiry: 90d
     cleanup-cron: "0 15 4 * * *"
+  # PLACEHOLDERS, all of them, for internal use. Package 2.4 chooses the model and package 4.10 sets published values.
+  # Money is in US dollars, prices for a million tokens, and token limits for a whole job with all its attempts. The
+  # daily limit is for all users together, from midnight UTC. A change needs a restart but no migration.
+  ai:
+    model: placeholder-model
+    daily-spend-limit: 5
+    models:
+      "[placeholder-model]":
+        plans-per-month: 10
+        job-input-tokens: 30000
+        job-output-tokens: 48000
+        input-price: 3
+        output-price: 15
   # PLACEHOLDERS: neither plan gives values for the settings below.
   daily-budget:
     default-minutes: 60
