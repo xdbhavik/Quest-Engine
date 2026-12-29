@@ -43,7 +43,8 @@ class GenerateHandler implements JobHandler {
 
     GenerateHandler(AiModels models, SupportedModels supported, ModelChoices choices, JobKeys keys,
             ModelClient client, AiUsage usage, GeneratorPrompt prompts, PlanChecks checks,
-            ObjectProvider<SafetyReview> safety, GeneratedPlans plans, Learners learners, ApplicationEventPublisher events, JobStore store, RetryDelays delays) {
+            ObjectProvider<SafetyReview> safety, GeneratedPlans plans, Learners learners,
+            ApplicationEventPublisher events, JobStore store, RetryDelays delays) {
         this.models = models;
         this.supported = supported;
         this.choices = choices;
