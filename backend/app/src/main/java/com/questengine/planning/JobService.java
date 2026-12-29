@@ -7,6 +7,7 @@ import com.questengine.shared.error.ApiException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -64,6 +65,12 @@ public class JobService {
     @Transactional
     public Submission submit(UUID userId, JobKind kind, JsonNode input, String requestKey) {
         requireValid(userId, kind, input, requestKey);
+        // Before the settings are asked, which may have changed since: a repeat gets its job all the same.
+        return repeated(userId, kind, input, requestKey, KeySource.OURS, null)
+                .orElseGet(() -> submitOurs(userId, kind, input, requestKey));
+    }
+
+    private Submission submitOurs(UUID userId, JobKind kind, JsonNode input, String requestKey) {
         String model = models.current();
         UUID allowance = allowances.current(userId, model);
         return create(userId, kind, input, requestKey, KeySource.OURS, model, allowance, job -> {
@@ -85,17 +92,29 @@ public class JobService {
     @Transactional
     public Submission submit(UUID userId, JobKind kind, JsonNode input, String requestKey, KeySource keySource,
             String model) {
+        requireValid(userId, kind, input, requestKey);
+        Optional<Submission> repeated = repeated(userId, kind, input, requestKey, keySource, model);
+        if (repeated.isPresent()) {
+            return repeated.get();
+        }
         String chosen = choices.require(keySource, model);
         if (keySource == KeySource.OURS) {
-            return submit(userId, kind, input, requestKey);
+            return submitOurs(userId, kind, input, requestKey);
         }
-        requireValid(userId, kind, input, requestKey);
         learners.lock(userId);
         return create(userId, kind, input, requestKey, KeySource.OWN, chosen, null,
                 job -> {
                     ownKeys.requireSaved(userId, chosen);
                     ownKeys.requireWithinLimits(userId, chosen);
                 });
+    }
+
+    /** The job of an earlier request that asked for the same, a model included if this one names it. */
+    private Optional<Submission> repeated(UUID userId, JobKind kind, JsonNode input, String requestKey,
+            KeySource keySource, String model) {
+        return store.findSameRequest(userId, kind, keySource, model, input, requestKey)
+                .filter(job -> model == null || model.equals(job.model()))
+                .map(job -> new Submission(job, false));
     }
 
     /** @param conditions what a new job must meet. If it throws, the job is rolled back; a repeat is not asked again */

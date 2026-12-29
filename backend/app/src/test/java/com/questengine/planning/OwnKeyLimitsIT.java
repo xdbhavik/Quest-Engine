@@ -116,6 +116,30 @@ class OwnKeyLimitsIT extends OwnKeyJobs {
         });
     }
 
+    /** The model of the first request has left the settings by the time that the client asks again. */
+    @Test
+    void aRepeatGetsItsJobAfterAChangeOfSettingsAndANewRequestDoesNot() {
+        saveKey(ann, AiProvider.ANTHROPIC, "key-of-ann");
+        UUID own = queueOwn(ann, CLAUDE, "own").job().id();
+        UUID ours = jobs.submit(ann, JobKind.GENERATE, input(), "ours", KeySource.OURS, CLAUDE).job().id();
+        jdbc.sql("UPDATE generation_jobs SET model = 'openai/gone'").update();
+
+        for (JobService.Submission again : List.of(queueOwn(ann, "openai/gone", "own"),
+                jobs.submit(ann, JobKind.GENERATE, input(), "ours", KeySource.OURS, "openai/gone"),
+                jobs.submit(ann, JobKind.GENERATE, input(), "ours", KeySource.OURS, null),
+                jobs.submit(ann, JobKind.GENERATE, input(), "ours"))) {
+            assertThat(again.created()).isFalse();
+            assertThat(again.job().id()).isEqualTo(again.job().keySource() == KeySource.OWN ? own : ours);
+        }
+
+        assertThatThrownBy(() -> queueOwn(ann, "openai/gone", "another")).isInstanceOfSatisfying(ApiException.class,
+                ex -> assertThat(ex.error().code()).isEqualTo("MODEL_NOT_SUPPORTED"));
+        assertThatThrownBy(() -> queueOwn(bob, "openai/gone", "own")).as("the job of another")
+                .isInstanceOfSatisfying(ApiException.class,
+                        ex -> assertThat(ex.error().code()).isEqualTo("MODEL_NOT_SUPPORTED"));
+        assertThat(count("generation_jobs")).isEqualTo(2);
+    }
+
     @Test
     void ourAllowanceAndSpendLimitAreNotTouchedAndDoNotHoldItBack() throws Exception {
         saveKey(ann, AiProvider.ANTHROPIC, "key-of-ann");
