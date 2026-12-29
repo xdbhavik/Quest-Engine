@@ -29,6 +29,12 @@ public class GeneratedPlans {
         this.graph = graph;
     }
 
+    /** Whether a roadmap can be called this. */
+    public static boolean isTitle(String text) {
+        String title = PlainText.line(text, CreateRoadmapRequest.MAX_TITLE);
+        return title != null && !title.isBlank() && title.length() <= CreateRoadmapRequest.MAX_TITLE;
+    }
+
     /** Whether the plan passes the field rules and graph gates of a user's own save. Its lists must hold no nulls. */
     public boolean isValid(PlanBlueprint plan) {
         return isValid(draft(plan));

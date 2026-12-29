@@ -152,6 +152,12 @@ quest-engine:
         job-output-tokens: 24000
         input-price: 3
         output-price: 15
+  # PLACEHOLDERS: the size of a generated plan and of its nodes, in minutes.
+  generation:
+    min-nodes: 10
+    max-nodes: 30
+    min-node-minutes: 10
+    max-node-minutes: 600
   # PLACEHOLDERS: neither plan gives values for the settings below.
   daily-budget:
     default-minutes: 60

@@ -88,6 +88,8 @@ class QuestEnginePropertiesTest {
             "rate-limits.auth-per-email.window, 0s, rateLimits.authPerEmail.window",
             "rate-limits.export.per-user.window, 0s, rateLimits.export.perUser.window",
             "rate-limits.cache-report.per-user.requests, 0, rateLimits.cacheReport.perUser.requests",
+            "generation.min-nodes, 31, generation.ordered",
+            "generation.max-node-minutes, 0, generation.maxNodeMinutes",
             "ai.model, other, model must be one of models",
             "ai.daily-spend-limit, -1, ai.dailySpendLimit",
             "ai.models.[anthropic/placeholder-model].plans-per-month, 0, plansPerMonth",

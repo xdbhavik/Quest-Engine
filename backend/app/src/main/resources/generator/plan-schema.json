@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {"type": "string"},
+          "title": {"type": "string"},
+          "description": {"type": "string"},
+          "tier": {"type": "integer"},
+          "estimatedMinutes": {"type": "integer"},
+          "requiredGoal": {"type": "boolean"},
+          "checklist": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {"type": "string"},
+                "estimatedMinutes": {"type": "integer"}
+              },
+              "required": ["label", "estimatedMinutes"],
+              "additionalProperties": false
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {"type": "string", "enum": ["DOC", "VIDEO", "PRACTICE"]},
+                "url": {"type": "string"},
+                "title": {"type": "string"},
+                "cost": {"type": "string", "enum": ["FREE", "PAID"]},
+                "language": {"type": "string"},
+                "level": {"type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "ADVANCED"]}
+              },
+              "required": ["kind", "url", "title", "cost", "language", "level"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["key", "title", "description", "tier", "estimatedMinutes", "requiredGoal", "checklist", "resources"],
+        "additionalProperties": false
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {"type": "string"},
+          "to": {"type": "string"}
+        },
+        "required": ["from", "to"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["nodes", "edges"],
+  "additionalProperties": false
+}

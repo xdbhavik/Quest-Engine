@@ -32,7 +32,8 @@ public record QuestEngineProperties(
         @NotNull @Valid PolicyLocation policy,
         @NotNull @Valid Jobs jobs,
         @NotNull @Valid PlanCache planCache,
-        @NotNull @Valid Ai ai) {
+        @NotNull @Valid Ai ai,
+        @NotNull @Valid Generation generation) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -108,6 +109,22 @@ public record QuestEngineProperties(
             @Pattern(regexp = "[a-z]{1,20}") String reasoningEffort,
             boolean jsonSchema,
             @Pattern(regexp = "[a-z0-9-]{1,40}(/[a-z0-9-]{1,40}){0,3}") String upstream) {
+    }
+
+    /**
+     * What a generated plan must be like. More nodes than {@code maxNodes} do not fit into the output that a model may
+     * write in one attempt, or into the time for it.
+     */
+    public record Generation(
+            @Min(1) int minNodes,
+            @Min(1) int maxNodes,
+            @Min(1) int minNodeMinutes,
+            @Min(1) @Max(10000) int maxNodeMinutes) {
+
+        @AssertTrue(message = "the least must not be more than the most")
+        public boolean isOrdered() {
+            return minNodes <= maxNodes && minNodeMinutes <= maxNodeMinutes;
+        }
     }
 
     /** Where the privacy policy and its approvals are. */
