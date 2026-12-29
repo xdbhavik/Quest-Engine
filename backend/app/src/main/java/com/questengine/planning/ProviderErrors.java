@@ -103,7 +103,8 @@ final class ProviderErrors implements ResponseErrorHandler {
 
     /**
      * OpenRouter's documentation gives three meanings to a 403: a filter stopped the request, a budget is used up, or
-     * the key has no permission. Only fields are looked at, since the text can repeat the request.
+     * the key has no permission. Only fields are looked at, since the text can repeat the request. A 403 that says none
+     * of this, such as one for a region, or that cannot be read, blames no key and may have cost something.
      */
     private static NotAnswered forbidden(JsonNode body) {
         JsonNode about = body.path("error").path("metadata");
@@ -114,8 +115,11 @@ final class ProviderErrors implements ResponseErrorHandler {
             // It can be the answer that was stopped, and then the model did its work.
             return new NotAnswered(Problem.MODEL_REQUEST_REFUSED);
         }
-        return unheard(FILTER_FIELDS.stream().anyMatch(about::has) ? Problem.MODEL_REQUEST_REFUSED
-                : Problem.MODEL_KEY_REFUSED);
+        if (FILTER_FIELDS.stream().anyMatch(about::has)) {
+            return unheard(Problem.MODEL_REQUEST_REFUSED);
+        }
+        return about.path("error_type").asText().equals("permission_denied") ? unheard(Problem.MODEL_KEY_REFUSED)
+                : new NotAnswered(Problem.MODEL_REQUEST_REFUSED);
     }
 
     private static JsonNode json(ClientHttpResponse response) throws IOException {

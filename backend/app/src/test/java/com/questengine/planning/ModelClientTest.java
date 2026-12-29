@@ -160,11 +160,27 @@ class ModelClientTest {
             stub.received().clear();
             stub.replies(status, "{\"error\":{\"message\":\"" + TOPIC + " with " + KEY + "\"}}");
 
-            assertThat(call(provider)).as("%s", provider)
-                    .isEqualTo(new NotAnswered(problem, Set.of(401, 402, 403, 429).contains(status), null));
+            // OpenRouter has many reasons for a 403, and this body names none.
+            NotAnswered expected = provider == AiProvider.OPENROUTER && status == 403
+                    ? new NotAnswered(Problem.MODEL_REQUEST_REFUSED)
+                    : new NotAnswered(problem, Set.of(401, 402, 403, 429).contains(status), null);
+            assertThat(call(provider)).as("%s", provider).isEqualTo(expected);
             assertThat(stub.received()).as("%s", provider).hasSize(1);
         }
         assertThat(output.getAll()).contains(problem.name()).doesNotContain(KEY, TOPIC);
+    }
+
+    /** It blames no key, and counts as if the model had worked. */
+    @Test
+    void aRefusalOfOpenRouterThatCannotBeReadIsNotTakenForAWrongKey() throws Exception {
+        String known = "{\"error\":{\"code\":403,\"metadata\":{\"error_type\":\"permission_denied\"},\"message\":\"%s\"}}";
+        stub.replies(403, known.formatted("m".repeat(1000)));
+        assertThat(call(AiProvider.OPENROUTER)).isEqualTo(new NotAnswered(Problem.MODEL_KEY_REFUSED, true, null));
+        for (String body : new String[] {known.formatted("m".repeat(9000)), "<html>permission_denied</html>", "",
+                "[]", "null", "{\"error\":\"permission_denied\"}"}) {
+            stub.replies(403, body);
+            assertThat(call(AiProvider.OPENROUTER)).isEqualTo(new NotAnswered(Problem.MODEL_REQUEST_REFUSED));
+        }
     }
 
     /** The examples of OpenRouter's documentation, of 2026-12-29, for the meanings of a 403. */
@@ -177,8 +193,9 @@ class ModelClientTest {
             "{'error_type':'refusal'} | MODEL_REQUEST_REFUSED | false",
             "{'limit_source':'openrouter_key_limit','scope':'api_key'} | MODEL_NO_CREDIT | true",
             "{'error_type':'permission_denied'} | MODEL_KEY_REFUSED | true",
-            "{} | MODEL_KEY_REFUSED | true",
-            "null | MODEL_KEY_REFUSED | true"})
+            "{'error_type':'something_new'} | MODEL_REQUEST_REFUSED | false",
+            "{} | MODEL_REQUEST_REFUSED | false",
+            "null | MODEL_REQUEST_REFUSED | false"})
     void whatOpenRouterForbidsIsToldApart(String about, Problem problem, boolean unheard) throws Exception {
         String body = "{\"error\":{\"code\":403,\"message\":\"flagged_input limit_source refusal\",\"metadata\":"
                 + about.replace('\'', '"') + "}}";
