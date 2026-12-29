@@ -14,9 +14,14 @@ final class Jobs {
     }
 
     static void clear(JdbcClient jdbc) {
-        jdbc.sql("DELETE FROM generation_jobs").update();
+        clearJobs(jdbc);
         jdbc.sql("DELETE FROM ai_allowances").update();
         jdbc.sql("DELETE FROM users").update();
+    }
+
+    static void clearJobs(JdbcClient jdbc) {
+        jdbc.sql("DELETE FROM ai_usage").update();
+        jdbc.sql("DELETE FROM generation_jobs").update();
     }
 
     static UUID user(JdbcClient jdbc, String name) {

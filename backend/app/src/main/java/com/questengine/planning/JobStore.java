@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.questengine.shared.config.QuestEngineProperties;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -23,25 +24,27 @@ class JobStore {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final EntityManager entities;
+    private final AiUsage usage;
     private final Allowances allowances;
     private final Duration saveTimeout;
 
-    JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, Allowances allowances,
+    JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, AiUsage usage, Allowances allowances,
             QuestEngineProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.entities = entities;
+        this.usage = usage;
         this.allowances = allowances;
         this.saveTimeout = properties.jobs().saveTimeout();
     }
 
     /** Empty if the user already has a job with this request key. */
-    Optional<Job> insert(UUID userId, JobKind kind, String model, UUID allowance, JsonNode input, String requestKey,
-            Duration deadline) {
+    Optional<Job> insert(UUID userId, JobKind kind, String model, UUID allowance, BigDecimal attemptCostMax, JsonNode input,
+            String requestKey, Duration deadline) {
         return jdbc.sql("""
-                        INSERT INTO generation_jobs (user_id, kind, model, allowance_id, input_json,
+                        INSERT INTO generation_jobs (user_id, kind, model, allowance_id, attempt_cost_max, input_json,
                             client_request_key, deadline_at)
-                        VALUES (:user, :kind, :model, :allowance, CAST(:input AS jsonb), :key,
+                        VALUES (:user, :kind, :model, :allowance, :cost, CAST(:input AS jsonb), :key,
                             now() + make_interval(secs => :seconds))
                         ON CONFLICT (user_id, client_request_key) DO NOTHING
                         RETURNING *
@@ -50,6 +53,7 @@ class JobStore {
                 .param("kind", kind.name())
                 .param("model", model)
                 .param("allowance", allowance)
+                .param("cost", attemptCostMax)
                 .param("input", write(input))
                 .param("key", requestKey)
                 .param("seconds", seconds(deadline))
@@ -77,11 +81,12 @@ class JobStore {
     }
 
     /**
-     * Takes the oldest queued job of these kinds, counts the attempt and gives it to the lease owner. Jobs that another
-     * worker is claiming are skipped rather than waited for.
+     * Takes the oldest queued job of these kinds, counts the attempt, opens its usage row and gives the job to the lease
+     * owner. Jobs that another worker is claiming are skipped rather than waited for.
      */
+    @Transactional
     Optional<Job> claim(Collection<JobKind> kinds, UUID owner, Duration lease, int maxAttempts) {
-        return jdbc.sql("""
+        Optional<Job> claimed = jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = 'RUNNING', attempts = attempts + 1, lease_owner = :owner,
                             lease_expires_at = now() + make_interval(secs => :seconds), updated_at = now()
@@ -100,6 +105,8 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(this::job)
                 .optional();
+        claimed.ifPresent(job -> usage.begin(job.id()));
+        return claimed;
     }
 
     /** False if the job is no longer this owner's or its deadline has passed. */
@@ -191,6 +198,8 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .optional();
+        ended.ifPresent(job -> usage.end(List.of(job.id()),
+                status == JobStatus.SUCCEEDED ? AttemptOutcome.SUCCEEDED : AttemptOutcome.FAILED));
         allowances.settle(ended.stream().toList());
         return ended.isPresent();
     }
@@ -214,6 +223,7 @@ class JobStore {
                         """)
                 .query(JobStore::moved)
                 .list();
+        usage.end(ids(moved), AttemptOutcome.TIMED_OUT);
         allowances.settle(moved);
         return moved;
     }
@@ -239,6 +249,7 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .list();
+        usage.end(ids(moved), AttemptOutcome.LEASE_EXPIRED);
         allowances.settle(moved);
         return moved;
     }
@@ -259,13 +270,15 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .optional();
+        moved.ifPresent(job -> usage.end(List.of(job.id()), AttemptOutcome.INTERRUPTED));
         allowances.settle(moved.stream().toList());
         return moved;
     }
 
     /** Puts back a job that this owner claimed and never began. The attempt is not counted, as no work was done. */
+    @Transactional
     Optional<Moved> unclaim(UUID id, UUID owner) {
-        return jdbc.sql("""
+        Optional<Moved> moved = jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = 'QUEUED', attempts = attempts - 1, lease_owner = NULL, lease_expires_at = NULL,
                             updated_at = now()
@@ -276,6 +289,12 @@ class JobStore {
                 .param("owner", owner)
                 .query(JobStore::moved)
                 .optional();
+        moved.ifPresent(job -> usage.cancel(job.id()));
+        return moved;
+    }
+
+    private static List<UUID> ids(List<Moved> moved) {
+        return moved.stream().map(Moved::id).toList();
     }
 
     private static Moved moved(ResultSet row, int number) throws SQLException {

@@ -168,7 +168,7 @@ class JobSweeperIT {
 
             assertThat(won).containsExactlyInAnyOrder(true, false);
             assertThat(row(id)).containsEntry("status", won.getFirst() ? "SUCCEEDED" : "QUEUED");
-            jdbc.sql("DELETE FROM generation_jobs").update();
+            Jobs.clearJobs(jdbc);
         }
     }
 

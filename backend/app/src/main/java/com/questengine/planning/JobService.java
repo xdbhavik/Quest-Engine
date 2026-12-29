@@ -28,13 +28,13 @@ public class JobService {
     private final JobStore store;
     private final Allowances allowances;
     private final QuestEngineProperties.Jobs settings;
-    private final QuestEngineProperties.Ai ai;
+    private final AiModels models;
 
-    JobService(JobStore store, Allowances allowances, QuestEngineProperties properties) {
+    JobService(JobStore store, Allowances allowances, AiModels models, QuestEngineProperties properties) {
         this.store = store;
         this.allowances = allowances;
         this.settings = properties.jobs();
-        this.ai = properties.ai();
+        this.models = models;
     }
 
     /**
@@ -60,11 +60,12 @@ public class JobService {
         }
         requireStorable("requestKey", requestKey.indexOf('\0') >= 0);
         requireStorable("input", NulCharacters.in(input));
-        String model = ai.model();
+        String model = models.current();
         UUID allowance = allowances.current(userId, model);
-        return store.insert(userId, kind, model, allowance, input, requestKey, settings.deadline())
+        return store.insert(userId, kind, model, allowance, models.maxAttemptCost(model), input, requestKey,
+                        settings.deadline())
                 .map(job -> {
-                    allowances.reserve(allowance, ai.models().get(model).plansPerMonth());
+                    allowances.reserve(allowance, models.plansPerMonth(model));
                     try (JobLog ignored = JobLog.of(job.id())) {
                         log.info("Queued a {} job", kind);
                     }

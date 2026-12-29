@@ -109,8 +109,9 @@ abstract class SharedPlansTest {
     /** A generation that has succeeded. */
     UUID job(String username) {
         UUID user = idOf(username);
-        return jdbc.sql("INSERT INTO generation_jobs (user_id, model, allowance_id, kind, status, input_json, "
-                        + "client_request_key, deadline_at) VALUES (?, 'made-up', ?, 'GENERATE', 'SUCCEEDED', '{}', ?, "
+        return jdbc.sql("INSERT INTO generation_jobs (user_id, model, allowance_id, attempt_cost_max, kind, "
+                        + "status, input_json, client_request_key, deadline_at) "
+                        + "VALUES (?, 'made-up', ?, 0.5, 'GENERATE', 'SUCCEEDED', '{}', ?, "
                         + "now() + interval '1 minute') RETURNING id")
                 .params(user, Jobs.allowance(jdbc, user, 0), UUID.randomUUID().toString()).query(UUID.class).single();
     }

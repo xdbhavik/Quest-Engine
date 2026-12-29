@@ -21,9 +21,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class GenerationJobSchemaIT {
 
     private static final String INSERT = """
-            INSERT INTO generation_jobs (user_id, model, allowance_id, kind, input_json, client_request_key,
+            INSERT INTO generation_jobs (user_id, model, allowance_id, attempt_cost_max, kind, input_json, client_request_key,
                 deadline_at)
-            VALUES (?, 'made-up', ?, 'GENERATE', '{}', ?, now() + interval '3 minutes')
+            VALUES (?, 'made-up', ?, 0.5, 'GENERATE', '{}', ?, now() + interval '3 minutes')
             """;
 
     @Autowired
@@ -104,6 +104,27 @@ class GenerationJobSchemaIT {
         jdbc.sql("DELETE FROM generation_jobs").update();
         // Account deletion has to remove it, rather than forget it.
         refused("ai_allowances_user_fk", "DELETE FROM users");
+    }
+
+    @Test
+    void anAttemptHasOneUsageRowThatSaysHowItEndedAndOnlyExactCostsHaveTokens() {
+        refused("generation_jobs_attempt_cost_not_negative", "UPDATE generation_jobs SET attempt_cost_max = -1");
+        String insert = "INSERT INTO ai_usage (user_id, job_id, model, attempt, cost) "
+                + "SELECT user_id, id, model, 1, 0.5 FROM generation_jobs";
+        jdbc.sql(insert).update();
+
+        refused("ai_usage_attempt_key", insert);
+        refused("ai_usage_attempt_positive", "UPDATE ai_usage SET attempt = 0");
+        refused("ai_usage_tokens_not_negative", "UPDATE ai_usage SET tokens_in = -1, tokens_out = 1");
+        refused("ai_usage_tokens_together", "UPDATE ai_usage SET tokens_in = 1");
+        refused("ai_usage_cost_not_negative", "UPDATE ai_usage SET cost = -1");
+        refused("ai_usage_exact_has_tokens", "UPDATE ai_usage SET estimated = false");
+        refused("ai_usage_outcome_known", "UPDATE ai_usage SET outcome = 'OTHER', ended_at = now()");
+        refused("ai_usage_ended_unless_running", "UPDATE ai_usage SET outcome = 'FAILED'");
+        refused("ai_usage_ended_unless_running", "UPDATE ai_usage SET ended_at = now()");
+        refused("ai_usage_user_fk", "UPDATE ai_usage SET user_id = gen_random_uuid()");
+        // What was spent must not disappear with a job, so a job with a usage row cannot be deleted.
+        refused("ai_usage_job_fk", "DELETE FROM generation_jobs");
     }
 
     private void refused(String constraint, String sql, Object... params) {
