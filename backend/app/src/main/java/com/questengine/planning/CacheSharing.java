@@ -32,7 +32,7 @@ public class CacheSharing {
 
     /**
      * Stops sharing and removes what the user shared. The copies others made stay. Turning sharing on again brings
-     * nothing back.
+     * nothing back, and what was reported or withdrawn stays blocked.
      */
     @Transactional
     void optOut(UUID userId) {

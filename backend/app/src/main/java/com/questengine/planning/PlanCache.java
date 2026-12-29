@@ -124,9 +124,11 @@ class PlanCache {
     }
 
     /**
-     * Removes every entry of a user, reported and withdrawn ones too, and logs each that was not withdrawn before. The
-     * caller holds the user's row, so none is being added. One that is being served is waited for, and that copy stays.
-     * It works while the cache is switched off too.
+     * Stops sharing whatever a user shared and logs each entry that was not withdrawn before. An active entry is
+     * deleted. One that was reported or withdrawn stays until it expires, without its plan and without the user, so
+     * that leaving does not let a plan that was taken down be shared again. The caller holds the user's row, so none is
+     * being added. An entry that is being served is waited for, and that copy stays. It works while the cache is
+     * switched off too.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void removeContributions(UUID userId, CacheEvents.Reason reason) {
@@ -142,9 +144,11 @@ class PlanCache {
                 .flatMap(Optional::stream)
                 .toList();
         shared.forEach(id -> events.record(id, CacheEvents.Kind.WITHDRAWN, reason, null));
-        jdbc.sql("DELETE FROM plan_cache WHERE id IN (SELECT entry_id FROM cache_contributions WHERE user_id = ?)")
-                .param(userId)
-                .update();
+        String theirs = " AND id IN (SELECT entry_id FROM cache_contributions WHERE user_id = ?)";
+        jdbc.sql("DELETE FROM plan_cache WHERE state = 'ACTIVE'" + theirs).param(userId).update();
+        jdbc.sql("UPDATE plan_cache SET state = 'WITHDRAWN', blueprint = NULL, updated_at = now() "
+                + "WHERE state = 'REPORTED'" + theirs).param(userId).update();
+        jdbc.sql("DELETE FROM cache_contributions WHERE user_id = ?").param(userId).update();
     }
 
     /**

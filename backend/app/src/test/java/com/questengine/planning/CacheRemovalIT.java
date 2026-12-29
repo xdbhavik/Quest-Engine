@@ -19,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -73,22 +75,66 @@ class CacheRemovalIT extends SharedPlansTest {
         assertThat(events("WITHDRAWN")).isEqualTo(1);
     }
 
-    @Test
-    void reportedAndExpiredEntriesGoTooAndAWithdrawnOneIsNotLoggedAgain() throws Exception {
-        ApiClient ann = optedIn("ann");
-        for (String topic : List.of("Learn Rust", "Learn Go", "Learn Zig")) {
-            sharing.on(new PlanGenerated(job("ann"), Plans.shareable(rust(topic)), VERSIONS, plan(),
-                    approved(plan())));
+    /** Leaving must not make room for a plan that was taken down. */
+    @ParameterizedTest
+    @EnumSource(value = CacheEvents.Reason.class, names = {"OPTED_OUT", "ACCOUNT_DELETED"})
+    void whatWasReportedOrWithdrawnStaysBlockedWithoutItsPlanAndItsUser(CacheEvents.Reason reason) throws Exception {
+        optedIn("ann");
+        optedIn("bob");
+        for (String topic : List.of("Learn Rust", "Learn Go", "Learn Zig", "Learn Java")) {
+            shareAs("ann", topic);
         }
         jdbc.sql("UPDATE plan_cache SET state = 'REPORTED' WHERE topic = 'learn rust'").update();
         jdbc.sql("UPDATE plan_cache SET state = 'WITHDRAWN', blueprint = NULL WHERE topic = 'learn go'").update();
         jdbc.sql("UPDATE plan_cache SET expires_at = now() WHERE topic = 'learn zig'").update();
+        String expiry = "SELECT expires_at FROM plan_cache WHERE topic = 'learn rust'";
+        Object before = jdbc.sql(expiry).query().singleValue();
+        UUID ann = idOf("ann");
 
-        share(ann, false);
+        transaction.executeWithoutResult(status -> {
+            if (reason == CacheEvents.Reason.OPTED_OUT) {
+                choice.optOut(ann);
+            } else {
+                choice.forget(ann);
+            }
+        });
 
-        assertThat(count("plan_cache")).isZero();
+        assertThat(jdbc.sql("SELECT topic || ' ' || state FROM plan_cache ORDER BY topic").query(String.class).list())
+                .containsExactly("learn go WITHDRAWN", "learn rust WITHDRAWN");
+        assertThat(count("plan_cache WHERE blueprint IS NOT NULL")).isZero();
         assertThat(count("cache_contributions")).isZero();
-        assertThat(events("WITHDRAWN")).isEqualTo(2);
+        assertThat(jdbc.sql("SELECT reason FROM cache_events WHERE kind = 'WITHDRAWN'").query(String.class).list())
+                .as("the one that was withdrawn before is not logged again").containsOnly(reason.name()).hasSize(3);
+        assertThat(jdbc.sql(expiry).query().singleValue()).isEqualTo(before);
+
+        for (String topic : List.of("Learn Rust", "Learn Go", "Learn Java")) {
+            shareAs("bob", topic);
+        }
+        assertThat(find("bob", RUST)).isEqualTo(new ReadyPlan.None());
+        assertThat(find("bob", GO)).isEqualTo(new ReadyPlan.None());
+        assertThat(find("bob", rust("Learn Java"))).as("nothing was wrong with it").isInstanceOf(ReadyPlan.Copy.class);
+        assertThat(count("cache_contributions")).isEqualTo(1);
+
+        jdbc.sql("UPDATE plan_cache SET expires_at = now() WHERE topic = 'learn rust'").update();
+        shareAs("bob", "Learn Rust");
+        assertThat(find("bob", RUST)).as("after it expired").isInstanceOf(ReadyPlan.Copy.class);
+    }
+
+    /** The account can go, because nothing that stays refers to it. */
+    @Test
+    void anAccountWhoseEntryWasReportedCanBeDeleted() throws Exception {
+        optedIn("ann");
+        shareAs("ann", "Learn Rust");
+        jdbc.sql("UPDATE plan_cache SET state = 'REPORTED'").update();
+        UUID ann = idOf("ann");
+
+        transaction.executeWithoutResult(status -> {
+            choice.forget(ann);
+            jdbc.sql("DELETE FROM generation_jobs WHERE user_id = ?").param(ann).update();
+            assertThat(jdbc.sql("DELETE FROM users WHERE id = ?").param(ann).update()).isEqualTo(1);
+        });
+
+        assertThat(count("plan_cache WHERE state = 'WITHDRAWN'")).isEqualTo(1);
     }
 
     @Test
@@ -336,6 +382,10 @@ class CacheRemovalIT extends SharedPlansTest {
     @BeforeEach
     void cleanUpMayRunAgain() {
         jdbc.sql("UPDATE shedlock SET lock_until = timezone('utc', now())").update();
+    }
+
+    private void shareAs(String username, String topic) {
+        sharing.on(new PlanGenerated(job(username), Plans.shareable(rust(topic)), VERSIONS, plan(), approved(plan())));
     }
 
     private ReadyPlan find(String username, PlanRequest request) {
