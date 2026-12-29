@@ -10,19 +10,21 @@ Quest Engine ships in four phases, and each phase closes only when its exit gate
 
 + Phase 1: Play a curated or manual roadmap · Accounts, graph core, templates, manual builder · Placement, enrollment, daily queue, XP ledger · Skill tree and accessible list view
 + Gate 1 · A user finishes a daily session · Concurrent completions unlock the · next node exactly once
-+ Phase 2: Custom planning and progress · Generation jobs, shared cache, allowance, safety review · Streaks, freezes, Rest Mode · Achievements and in-app notifications
++ Phase 2: Custom planning and progress · Generation jobs, shared cache, allowance, safety review · Streaks, freezes, Rest Mode · Achievements and in-app notifications · Islands and trees
 + Gate 2 · Unsafe drafts stay inaccessible · Failed jobs release their quota · Midnight replay preserves balances
 + Phase 3: Changes and retention · Re-planning, template migration, 14-day rollback · Daily reminders and streak-at-risk nudges · Web Push and email digest
 + Gate 3 · Stale previews are rejected safely · Earned progress survives rollback · Reminders respect consent and time
 + Phase 4: Public release · Sharing, discovery, forks, public profiles · Moderation, exports, badges, themes · Privacy, hardening, pricing and launch decisions
-+ Gate 4: public launch · Permission, accessibility, deletion · and restore tests pass · Launch decisions are recorded
++ Gate 4: backend ready · Permission, deletion · and restore tests pass · Launch decisions are recorded
 + Phase 1: Play a curated or manual roadmap → Gate 1
 + Phase 2: Custom planning and progress → Gate 2
 + Phase 3: Changes and retention → Gate 3
-+ Phase 4: Public release → Gate 4: public launch
++ Phase 4: Public release → Gate 4: backend ready
 + Gate 1 → Phase 2: Custom planning and progress
 + Gate 2 → Phase 3: Changes and retention
 + Gate 3 → Phase 4: Public release
++ Gate 4 → Final frontend (blocked: waiting for assets and design)
++ Final frontend → Final frontend gate: public launch
 
 The gates are the exit criteria in §14. Template writing in Phase 1 and pricing measurement from Phase 2 onward run alongside engineering.
 
@@ -33,6 +35,7 @@ Work top to bottom: finish a phase’s work packages in order, pass its exit gat
 - **References.** `§` points to a section of the project plan. `C` numbers point to the table of decisions below.
 - **Task IDs.** `1.8.3` means Phase 1, package 8, task 3. Use the ID in tickets, branches and pull requests.
 - **Conflicts.** If this plan and the project plan disagree, the project plan wins and this plan gets corrected.
+- **Addendum.** [project-plan-addendum.md](project-plan-addendum.md) wins over the project plan for islands and trees, and for when the final frontend is built.
 - **Dates.** None are given. The project plan says to estimate each phase against team capacity after the Phase 1 slice (§14).
 
 A task is done when:
@@ -75,6 +78,20 @@ The project plan is silent or inconsistent on 25 points. Each is settled below, 
 | C23 | Phase 4 features lack endpoints or columns: share-token rotation, moderation, data export, account deletion, profile sections, badge token | Add them as listed under API and data model by phase | Phase 4 |
 | C24 | Password reset and email verification are not mentioned | Treat reset as required before public launch and verification as required before the email channel | Phases 3, 4 |
 | C25 | Users cannot bring their own provider key, and every new job reserves allowance (§4.1, §7) | Support our keys and the user's own. Own-key jobs use no allowance or spend limit of ours, and never fall back to our key | Phase 2 |
+| C26 | Islands are not in the project plan | Each account starts with one small unnamed island. The first skill names it; each new skill adds one in the same ocean. A run picks or names a skill at its start. Catalog entries suggest one. No AI call | Phase 2 |
+| C27 | How islands are made | `island-core`, plain Java, integers only. Same seed, generator version and size always give the same island. Old generator versions stay in the code | Phase 2 |
+| C28 | How islands grow | Size follows the completed minutes of all the island's runs, and rises when trees need room. It never falls. Growing only adds. Limits are in configuration | Phase 2 |
+| C29 | What the island API returns | Land cells, plus asset key, position, rotation and scale for each object. No 3D files | Phase 2 |
+| C30 | Saplings and planting | Given when a run starts. One living or bloomed tree per run, planted once, on land and clear of other trees. A late tree appears at the size earned | Phase 2 |
+| C31 | Tree growth | First completions of nodes, in estimated minutes. Placement credit never counts. Percentage and stage never go back | Phases 2, 3 |
+| C32 | Blooming | When the run becomes COMPLETED with some work done. Permanent | Phase 2 |
+| C33 | Tree death | When the target date ends in the user's timezone before COMPLETED, or on abandoning. No date, no deadline. Rest Mode freezes it. Unplanted saplings too. Decided by date, never by when a job runs | Phase 2 |
+| C34 | After a tree dies | Work, XP, streaks, badges and island size stay. The dead tree stays. A new target date gives a new sapling | Phase 2 |
+| C35 | Where growth and death happen | Inside the completion transaction. Lock order: user, roadmap, enrollment, island, tree. No layout is generated there. Deaths reuse the 2.8 rollover and shared clock | Phase 2 |
+| C36 | Island access and data rights | Owner only. In export and account deletion. Every island has a list version | Phases 2, 4 |
+| C37 | When the real frontend is built | Plain test screens until the models and design arrive, then package 4.12. Public launch waits for gate 4.13 | Phases 1 to 4 |
+
+C26 to C37 record an approved addition ([addendum](project-plan-addendum.md)), not gaps in the project plan.
 
 The risk table lists a Canvas fallback (§15), while §3 defers Canvas unless the 200-node limit changes. This plan follows §3: SVG plus list mode, with no Canvas work.
 
@@ -89,11 +106,13 @@ The module split is an implementation choice. The graph core’s independence is
 | Module | Owns | First phase |
 | --- | --- | --- |
 | `graph-core` | Validation, topological layers, critical path, unlock evaluation, ranking. Plain Java, no Spring or JPA | 1 |
+| `island-core` | Island land, objects, room for trees, tree growth and deadline rules. Plain Java, no Spring or JPA | 2 |
 | `identity` | Users, sessions, CSRF, roles, `/me` | 1 |
 | `blueprint` | Roadmaps, versions, nodes, edges, checklists, resources, catalog | 1 |
 | `progress` | Enrollments, node and checklist progress, placement, daily queue | 1 |
 | `gamification` | XP ledger, streaks, freezes, day outcomes, pauses, achievements | 1 |
 | `planning` | Jobs, shared cache, model calls, safety review, proposals | 2 |
+| `islands` | Skills, islands, trees, planting, growth | 2 |
 | `notifications` | In-app, Web Push, email, dispatcher | 2 |
 | `community` | Discovery, forks, profiles, reports, exports, badges | 4 |
 
@@ -101,7 +120,7 @@ The module split is an implementation choice. The graph core’s independence is
 
 - **Blueprint and progress stay separate.** Blueprint tables never hold user progress, and progress refers to blueprint work by stable keys (§5).
 - **Versions are immutable.** An edit or re-plan inserts a new `roadmap_versions` row. No code path updates nodes or edges in place (§2).
-- **Lock order is user row, then enrollment row.** Completion, rollover, pause and acceptance all follow it, so they serialize without deadlocking (§5.3, §6.4).
+- **Lock order is user row, then enrollment row** (with islands: user, roadmap, enrollment, island, tree). Completion, rollover, pause and acceptance all follow it, so they serialize without deadlocking (§5.3, §6.4).
 - **No locks during planning or model calls.** Capture revisions in a short transaction, release, do the work, then compare revisions on acceptance (§8).
 - **Progress revision.** Increment `enrollments.progress_revision` on every change that could affect an open preview (§5.3).
 - **Idempotency.** Use unique keys for XP, freeze events, day outcomes, notifications, generation requests and proposal acceptance. A replay succeeds with no side effects.
@@ -173,6 +192,8 @@ Gate 5, preserving frozen work, arrives with re-planning in package 3.1.
 
 ### 1.6 Manual builder
 
+Built. These screens stay as the test frontend. Their final look moves to 4.12 (C37).
+
 - [ ] **1.6.1** Add an Edit Mode toggle to the canvas (§4.4).
 - [ ] **1.6.2** Support adding, editing and deleting nodes, drawing and removing prerequisite edges, and marking required goals.
 - [ ] **1.6.3** Support checklist items and resources, including reordering.
@@ -235,6 +256,8 @@ score = 3 × criticalPathWeight   longest remaining path through the node, norma
 
 ### 1.11 Frontend
 
+Built. These screens stay as the test frontend. Their final look moves to 4.12 (C37). The final skill tree drawing is 4.12.4 and the final accessibility check 4.12.7.
+
 - [ ] **1.11.1** Build the app shell, routing, auth pages and a query cache such as TanStack Query (§12).
 - [ ] **1.11.2** Build the dashboard: active enrollments, XP and level, today’s queue, and entry points for template and manual creation. The AI entry and streak arrive in Phase 2 (§4.5).
 - [ ] **1.11.3** Build the Skill Tree as SVG, with ELK or Dagre layout in a Web Worker (§12).
@@ -247,6 +270,8 @@ score = 3 × criticalPathWeight   longest remaining path through the node, norma
 - [ ] **1.11.10** Build the enrollment flow: starting level, budget, target date, resource constraints and any shortfall message.
 
 ### 1.12 Exit gate
+
+The 200-node drawing speed in 1.12.6 is checked in 4.12.8 (C37). The API and daily-view timings stay here.
 
 - [ ] **1.12.1** A user signs up, enrolls in a curated roadmap and finishes a daily session. Playwright covers this end to end.
 - [ ] **1.12.2** A user builds, validates and plays a manual roadmap with zero model calls.
@@ -361,6 +386,46 @@ Added at the user's request; a design record overrides §4.1 and §7 on allowanc
 - [ ] **2.9.4** When it ends, move deadlines forward by the actual pause length, once.
 - [ ] **2.9.5** Preserve the streak during an all-enrollment pause. For a single-enrollment pause, apply C14.
 
+### 2.9b Island core
+
+- [ ] **2.9b.1** Create `island-core` with no framework, and extend the ban check to it.
+- [ ] **2.9b.2** Generate land from seed, generator version and size, with integers only. Test: each size contains the one before, land is connected, and stored examples match on Windows and Linux.
+- [ ] **2.9b.3** Add grass, bushes, and sometimes stones and trails. Test: growing never moves or removes an object.
+- [ ] **2.9b.4** Check a planting spot and guarantee room for the next tree. Test: with trees placed as badly as possible, a spot always remains.
+- [ ] **2.9b.5** Compute island size, tree percentage, stage and ocean position. Test: no input lowers a stored value; zero work gives 0.
+- [ ] **2.9b.6** Run property tests over random seeds and sizes up to the limit. Test: no tree is ever in water and no two islands touch.
+
+### 2.9c Skills and islands
+
+Follow-up to 1.2, 1.5, 1.7 and 2.6.
+
+- [ ] **2.9c.1** Create `islands`. Give each new account a starter island in the registration transaction, and backfill existing accounts. Test: a failed registration leaves none.
+- [ ] **2.9c.2** Add an optional suggested skill to template files and `GET /catalog`.
+- [ ] **2.9c.3** Require a skill when a run starts, by enrolling or accepting a preview, and clean the name (C26). Test: two starts naming the same new skill make one island; another user's island gives 404; no model is called.
+- [ ] **2.9c.4** Build the ocean, island and list reads. Test: owner only, and the list holds every tree.
+- [ ] **2.9c.5** Measure island reads at 500 trees. Test: p95 under 300 ms.
+
+### 2.9d Trees and growth
+
+Follow-up to 1.7 and 1.8.
+
+- [ ] **2.9d.1** Create `trees` and `growth_events`. Give a sapling when a run starts, never when a draft is saved, and backfill existing runs.
+- [ ] **2.9d.2** Build planting. Test: the same sapling planted twice, also at the same moment, gives one tree; water, crowded, dead and another user's cases are refused.
+- [ ] **2.9d.3** Add growth to the completion transaction (1.8.2) in the same lock order. Test: two tasks finished together each count once; a replay adds nothing; no layout is generated; placement adds nothing.
+- [ ] **2.9d.4** Bloom on COMPLETED and die on abandoning. Test: reopening keeps the bloom, percentage and island size; placement alone never blooms.
+- [ ] **2.9d.5** Extend the 1.9.5 reconciliation to compare island minutes with growth events.
+
+### 2.9e Tree deadlines
+
+Needs 2.8, 2.9 and 2.9d.
+
+- [ ] **2.9e.1** Write the deadline rule as one pure function of dates and pauses.
+- [ ] **2.9e.2** Settle a passed deadline first in completion, enrollment changes, planting, timezone changes and pause changes.
+- [ ] **2.9e.3** Add tree deaths to the rollover job (2.8.5, 2.8.7), including users with no streak to settle.
+- [ ] **2.9e.4** Give a new sapling when a new target date is set after a death.
+- [ ] **2.9e.5** Make reads show the state by date before the job has run.
+- [ ] **2.9e.6** Test the last day, UTC offsets, both daylight-saving changes, timezone changes, pauses before, across and after the date, moved and removed dates, and a job that runs late or twice.
+
 ### 2.10 Achievements and in-app notifications
 
 - [ ] **2.10.1** Product: define the badge catalog and its criteria (C19).
@@ -372,6 +437,8 @@ Added at the user's request; a design record overrides §4.1 and §7 on allowanc
 
 ### 2.11 Frontend
 
+Screens here are plain test screens: labelled HTML controls that prove the feature works. Their final look is in 4.12 (C37).
+
 - [ ] **2.11.1** Build the goal form: goal, timeline, daily budget, starting level, and resource or dietary constraints.
 - [ ] **2.11.2** Show job progress, and keep it after the user leaves and returns.
 - [ ] **2.11.3** Build the preview with graph, list, estimates, disclaimers, accept and reject.
@@ -379,6 +446,8 @@ Added at the user's request; a design record overrides §4.1 and §7 on allowanc
 - [ ] **2.11.5** Add streak, freezes, Rest Mode controls and the notification bell. Use supportive wording for missed days (§15).
 - [ ] **2.11.6** Add the shared-cache screens: offer a matching ready-made roadmap, show the exact topic before anything is shared, opt in and out, report a cached plan, and accept a changed policy (2.2).
 - [ ] **2.11.7** Add the key screen (add, replace, remove, status, data notice) and the choice of key and model on the goal form. Never keep a key in the browser after saving.
+- [ ] **2.11.8** Add a flat top-down island map where the user can plant a tree, with the list version beside it. Planting also works by typing a cell.
+- [ ] **2.11.9** Choose or name a skill when starting a run, and show the ocean list and unplanted saplings.
 
 ### 2.12 Observability
 
@@ -392,6 +461,9 @@ Added at the user's request; a design record overrides §4.1 and §7 on allowanc
 - [ ] **2.13.3** Replaying midnight processing leaves streaks and freeze balances unchanged.
 - [ ] **2.13.4** Release acceptance tests 2 and 4 pass.
 - [ ] **2.13.5** On a representative goal set, at least 95% of custom jobs give a valid preview within the retry budget, with p90 under two minutes (§7).
+- [ ] **2.13.6** Planting, growth, blooming and death work end to end in Playwright on the test screens.
+- [ ] **2.13.7** Replaying completions, planting and rollover changes no tree or island.
+- [ ] **2.13.8** Release acceptance test 6, steps 1 to 4 and 6, passes.
 
 ## Phase 3: Changes and retention
 
@@ -422,6 +494,7 @@ Phase 3 lets a learner change a plan mid-way without losing earned progress, the
 - [ ] **3.3.3** When both match, pin the new version and recompute eligibility in the same transaction.
 - [ ] **3.3.4** Apply each proposal at most once.
 - [ ] **3.3.5** Prove by test that XP, badges and completed nodes are identical before and after (§4.2).
+- [ ] **3.3.6** On accept, recompute the tree under the same locks. Test: neither tree nor island shrinks, and frozen work is not counted again.
 
 ### 3.4 Template migration
 
@@ -429,6 +502,7 @@ Phase 3 lets a learner change a plan mid-way without losing earned progress, the
 - [ ] **3.4.2** Build `POST /enrollments/{id}/migrations` for preview and `POST /enrollments/{id}/migrations/{proposalId}/accept` (§12).
 - [ ] **3.4.3** Reuse the re-plan diff, freeze and revision checks.
 - [ ] **3.4.4** If a template drops a node the learner completed, archive that progress and keep its XP.
+- [ ] **3.4.5** On accepting a migration, recompute the tree under the same locks, as in 3.3.6, including completed nodes the template dropped. Test: neither tree nor island shrinks, and no node is counted twice.
 
 ### 3.5 Rollback
 
@@ -437,6 +511,7 @@ Phase 3 lets a learner change a plan mid-way without losing earned progress, the
 - [ ] **3.5.3** Preview the rollback first (C21). Restore matching stable keys, and show unmatched progress that will be archived.
 - [ ] **3.5.4** Keep all historical work and awards, including work done after the change.
 - [ ] **3.5.5** Test change, more work, rollback, then change again. No XP event may appear twice.
+- [ ] **3.5.6** On rollback, recompute the tree under the same locks, as in 3.3.6. Test: neither tree nor island shrinks, and change, more work, rollback, change again counts each node once.
 
 ### 3.6 Reminder dispatcher
 
@@ -468,6 +543,8 @@ Phase 3 lets a learner change a plan mid-way without losing earned progress, the
 
 ### 3.9 Frontend and monitoring
 
+Screens here are plain test screens: labelled HTML controls that prove the feature works. Their final look is in 4.12 (C37).
+
 - [ ] **3.9.1** Build the Recalculate Path flow: constraints, waiting state, diff, accept and reject.
 - [ ] **3.9.2** Handle 409 by explaining that progress changed and offering a refreshed preview.
 - [ ] **3.9.3** Build the migration prompt and the rollback option, showing the days left.
@@ -481,10 +558,13 @@ Phase 3 lets a learner change a plan mid-way without losing earned progress, the
 - [ ] **3.10.2** Earned progress survives acceptance, migration and rollback.
 - [ ] **3.10.3** Reminders go only to consented channels, at the right local time, and at most once per user and date.
 - [ ] **3.10.4** Release acceptance test 3 passes.
+- [ ] **3.10.5** Release acceptance test 6, step 5, passes.
 
 ## Phase 4: Public release
 
 Phase 4 opens the platform to the public, so permissions, moderation, privacy and launch decisions carry as much weight as features. Finish the first six packages before the hardening and launch packages.
+
+Screens here are plain test screens: labelled HTML controls that prove the feature works. Their final look is in 4.12 (C37).
 
 ### 4.1 Sharing and visibility
 
@@ -529,8 +609,8 @@ Phase 4 opens the platform to the public, so permissions, moderation, privacy an
 - [ ] **4.6.2** Rate limit exports, and leave out private progress and constraints.
 - [ ] **4.6.3** Build `GET /badge/{enrollmentToken}.svg` with title, completion percentage and streak, from a fixed template with escaped values.
 - [ ] **4.6.4** Cache badges. Use a separate random token the owner can revoke, and make badges opt-in.
-- [ ] **4.6.5** Build themes with CSS variables and swappable node and edge components keyed by `theme_key`. Start with Sakura Branch, Minimalist Blueprint and Arcane Constellation.
-- [ ] **4.6.6** Check contrast in every theme. Themes never affect backend logic (§4.7).
+- [ ] **4.6.5** Store and validate `theme_key`. Themes never affect backend logic (§4.7). The three themes are built in 4.12.6.
+- [ ] **4.6.6** Contrast in every theme is checked in 4.12.6.
 
 ### 4.7 Privacy and data rights
 
@@ -542,12 +622,14 @@ Phase 4 opens the platform to the public, so permissions, moderation, privacy an
 - [ ] **4.7.6** Confirm the model provider’s retention and training terms for goal text.
 - [ ] **4.7.7** Have legal counsel confirm consent, retention, export and deletion duties for the chosen markets.
 - [ ] **4.7.8** Leave provider keys out of the export, delete them with the account, and delete them again after a backup restore.
+- [ ] **4.7.9** Include islands, trees and growth events in the data export.
+- [ ] **4.7.10** Delete them with the account, and again after a backup restore.
 
 ### 4.8 Security hardening
 
 - [ ] **4.8.1** Run a permission matrix: anonymous, owner, other user, token holder and admin against every endpoint.
 - [ ] **4.8.2** Confirm rate limits on auth, generation, fork and export (§10).
-- [ ] **4.8.3** Set a content security policy, and test stored script injection in every user-authored field.
+- [ ] **4.8.3** Set a content security policy, and test stored script injection in every user-authored field. Repeat on the final screens (4.12.10).
 - [ ] **4.8.4** Add password reset (C24).
 - [ ] **4.8.5** Remove personal data from logs where possible, and scan dependencies and secrets in CI.
 - [ ] **4.8.6** Commission an independent security review.
@@ -556,8 +638,8 @@ Phase 4 opens the platform to the public, so permissions, moderation, privacy an
 
 ### 4.9 Performance, accessibility and operations
 
-- [ ] **4.9.1** Load test: p95 API latency under 300 ms excluding AI jobs, and median daily view under 500 ms.
-- [ ] **4.9.2** Test 200 nodes with 1,000 edges by keyboard, in list mode and with a screen reader.
+- [ ] **4.9.1** Load test: p95 API latency under 300 ms excluding AI jobs, and median daily view under 500 ms, island reads included. Repeat on the final screens (4.12.8).
+- [ ] **4.9.2** List mode and forms work for 200 nodes and 1,000 edges. The keyboard and screen-reader test is 4.12.7.
 - [ ] **4.9.3** Restore a staging backup, and record the time taken and the data verified.
 - [ ] **4.9.4** Write runbooks for job failures, dispatcher lag, model outage, spend limit, restore and bad deploys.
 - [ ] **4.9.5** Test a rolling deploy with jobs in flight and signed-in users.
@@ -570,13 +652,38 @@ Phase 4 opens the platform to the public, so permissions, moderation, privacy an
 - [ ] **4.10.4** Publish terms, privacy notice and content rules, including the no-medical-advice statement.
 - [ ] **4.10.5** Record every launch decision with its owner and date.
 
-### 4.11 Exit gate
+### 4.11 Exit gate: backend ready
 
-- [ ] **4.11.1** Permission, accessibility, deletion and restore tests pass (§14).
+Public launch waits for 4.13.
+
+- [ ] **4.11.1** Permission, deletion and restore tests pass (§14). Accessibility is tested in 4.13.1.
 - [ ] **4.11.2** Every launch decision in §16 is recorded.
-- [ ] **4.11.3** All five release acceptance tests pass on the release candidate.
-- [ ] **4.11.4** Playwright covers generate, play, re-plan and fork in one run (§13).
+- [ ] **4.11.3** Release acceptance tests 1 to 4 and 6, and test 5 steps 3 to 5, pass on the release candidate.
+- [ ] **4.11.4** Playwright covers generate, play, re-plan and fork in one run on the test screens (§13).
 - [ ] **4.11.5** Dashboards for the success metrics are live before the first public user.
+
+### 4.12 Final frontend
+
+**Blocked: waiting for assets and design details.**
+
+- [ ] **4.12.1** Check the delivered models and design against [assets/asset-list.md](assets/asset-list.md).
+- [ ] **4.12.2** Choose the 3D library with the user's approval, and record why.
+- [ ] **4.12.3** Give every screen from 1.6, 1.11, 2.11, 3.9 and Phase 4 its final look.
+- [ ] **4.12.4** Draw the final skill tree: SVG, layout in a worker, four states distinct without colour, dimmed inactive branches, critical path (§4.3, §12).
+- [ ] **4.12.5** Draw the ocean, islands and trees in 3D from the existing API. A missing model shows a stand-in. No backend change.
+- [ ] **4.12.6** Build Sakura Branch, Minimalist Blueprint and Arcane Constellation as CSS variables and swappable node and edge components keyed by `theme_key`, and check contrast in each (§4.7).
+- [ ] **4.12.7** Test accessibility: keyboard, ARIA labels, list mode as the narrow-screen default, a screen reader, 200 nodes with 1,000 edges, island lists and reduced motion.
+- [ ] **4.12.8** Test drawing speed: 200 nodes under 1 second on a mid-range laptop, median daily view under 500 ms, and an island target agreed first.
+- [ ] **4.12.9** Review all wording for missed days and dead trees as supportive (§15).
+- [ ] **4.12.10** Repeat the content security policy, script injection and dependency checks.
+
+### 4.13 Final frontend gate and public launch
+
+- [ ] **4.13.1** Accessibility and drawing-speed tests pass.
+- [ ] **4.13.2** All six release acceptance tests pass on the release candidate with the final frontend.
+- [ ] **4.13.3** Playwright covers generate, play, plant, re-plan and fork on the final screens.
+- [ ] **4.13.4** Every requirement moved to 4.12 is met.
+- [ ] **4.13.5** Launch decisions are still current. Public launch opens only now.
 
 ## Data model by phase
 
@@ -592,7 +699,7 @@ Each table is created in the phase that first uses it. The last column lists onl
 | `node_checklist_items` | 1 | Stable `checklist_key` |
 | `node_resources` | 1 | Cost, language, level (C12) |
 | `catalog_entries` | 1 | New (C9): goal, aliases, roadmap, active flag |
-| `enrollments` | 1 | `progress_revision`, plan source; badge token in Phase 4 |
+| `enrollments` | 1 | `progress_revision`, plan source; badge token in Phase 4; island in Phase 2 (C26) |
 | `node_progress` | 1 | `prerequisite_reopened` flag |
 | `checklist_progress` | 1 | `checklist_key` (C11) |
 | `placement_credits` | 1 | New: enrollment, node key, basis |
@@ -609,6 +716,9 @@ Each table is created in the phase that first uses it. The last column lists onl
 | `day_outcomes` | 2 | New: unique user and local date |
 | `streak_freeze_events` | 2 | New: unique grant and use events |
 | `pause_periods` | 2 | None |
+| `islands` | 2 | New (C26 to C29): owner, skill, seed, generator version, size, completed minutes, ocean position |
+| `trees` | 2 | New (C30 to C34): run, island, state, percentage, cell, end reason |
+| `growth_events` | 2 | New (C31): run, node key, minutes |
 | `achievements`, `user_achievements` | 2 | Criteria; unique user and badge |
 | `notifications` | 2 | Per-channel delivery status in Phase 3 |
 | `notification_preferences` | 2 | `muted_types` (C22) |
@@ -660,6 +770,8 @@ All paths sit under `/api`. The first table is the project plan’s contract (§
 | `POST /reports` | 4 | 4.5 |
 | `GET /roadmaps/{id}/export` | 4 | 4.6 |
 | `GET /badge/{enrollmentToken}.svg` | 4 | 4.6 |
+| `GET /me/islands`, `GET /islands/{id}`, `GET /islands/{id}/list` | 2 | 2.9c (C29) |
+| `PUT /trees/{id}/spot` | 2 | 2.9d (C30) |
 
 ### Added endpoints
 
@@ -683,7 +795,7 @@ The project plan requires these behaviors but lists no endpoint for them. These 
 
 ## Release acceptance tests
 
-The five tests in §16 run first at the gate shown, then all together on the release candidate.
+Tests 1 to 5 are the five in §16; test 6 covers the addendum. Each runs first at the gate shown, then all together on the release candidate.
 
 ### Test 1: One template, two learners (Gate 1)
 
@@ -720,6 +832,17 @@ The five tests in §16 run first at the gate shown, then all together on the rel
 4. Rotate a share token and unpublish a roadmap, and confirm access ends.
 5. Confirm private versions stay isolated. Delete an account, and check every store.
 
+### Test 6: Islands and trees (Gate 2; step 5 at Gate 3)
+
+1. Generate the same island twice, then grow it. Nothing moves and no tree is in water.
+2. Finish two tasks at once and plant one sapling twice. Each task counts once and there is one tree.
+3. Finish one run on its last day and miss another, across timezones, daylight saving and a pause. Run the job late and twice.
+4. Reopen a task, then set a new date on the missed run. The bloom stays, the dead tree stays, and a new sapling appears.
+5. Re-plan, migrate and roll back. No tree or island shrinks.
+6. As another user, try every island and tree endpoint. Each answers as for a missing item.
+
+Test 5 steps 1 and 2 run at 4.13.
+
 ## Risks and success metrics
 
 Every risk in §15 has tasks that reduce it, and every metric in §1 has a place where it is measured.
@@ -732,6 +855,11 @@ Every risk in §15 has tasks that reduce it, and every metric in §1 has a place
 | Users game XP or streaks | 1.9.2 one award per node, 2.8.3 five-minute threshold; periodic review of trivial-task patterns |
 | Public content is abused | 4.5 moderation, 4.8.2 rate limits |
 | Large graphs hurt usability | 1.3.4 limits, 1.11.7 list mode |
+| A dying tree feels punishing | Supportive wording, Rest Mode, movable dates, a new sapling, no notification: 2.9e, 4.12.9 |
+| A generator change alters existing islands | Stored generator version and stored examples: 2.9b |
+| Large islands are slow to read | Limits and the read test: 2.9c.5 |
+| Models arrive late and hold the launch | The backend continues; launch waits at 4.13 |
+| Runs started and abandoned to grow an island | Tree limit for new runs: 2.9c, 2.9d |
 
 | Success metric, first 90 days | Target | Measured from |
 | --- | --- | --- |
@@ -751,12 +879,12 @@ Every section of the project plan maps to at least one work package or section h
 | §3 Tech stack | Build conventions, 1.1, 1.2, 1.3, 1.11, 2.1, 2.4, 3.7, 3.8 |
 | §4.1 Selection and personalization | 1.5, 1.7, 2.2 |
 | §4.2 Re-planning | 3.1 to 3.3 |
-| §4.3 Dual-view frontend | 1.11 |
+| §4.3 Dual-view frontend | 1.11, 4.12 |
 | §4.3.1 Sharing, visibility, forking | 1.4, 1.7, 3.4, 4.1, 4.3 |
 | §4.4 Custom builder | 1.6, 2.7 |
-| §4.5 Dashboard and profiles | 1.11, 2.11, 4.4 |
+| §4.5 Dashboard and profiles | 1.11, 2.11, 4.4, 4.12 |
 | §4.6 Rest Mode | 2.9 |
-| §4.7 Export, embeds, themes | 4.6 |
+| §4.7 Export, embeds, themes | 4.6, 4.12 |
 | §5 Data model | Data model by phase |
 | §6.1 Validation gates | 1.3, 3.1.7 |
 | §6.2 Node lifecycle | 1.3.8, 1.7, 1.8 |
@@ -770,8 +898,9 @@ Every section of the project plan maps to at least one work package or section h
 | §9.4 Notification center | 2.10, 4.3.4 |
 | §10 Security, privacy, safety | Build conventions, 1.2, 2.5, 4.1, 4.5, 4.7, 4.8 |
 | §11 API contract | API by phase |
-| §12 Frontend architecture | 1.6, 1.11, 4.6.5 |
-| §13 Performance, testing, operations | 1.1, 1.12, 2.12, 3.9, 4.9 |
-| §14 Build phases | Phases 1 to 4 and their gates |
-| §15 Risks | Risks and success metrics |
-| §16 Release requirements | 4.7, 4.10, Release acceptance tests |
+| §12 Frontend architecture | 1.6, 1.11, 4.6.5, 4.12 |
+| §13 Performance, testing, operations | 1.1, 1.12, 2.12, 3.9, 4.9, 4.12 |
+| §14 Build phases | Phases 1 to 4 and their gates, 4.13 |
+| §15 Risks | Risks and success metrics, 4.12 |
+| §16 Release requirements | 4.7, 4.10, Release acceptance tests, 4.13, test 6 |
+| [Addendum](project-plan-addendum.md) | 2.9b to 2.9e, 2.11.8, 2.11.9, 3.3.6, 3.4.5, 3.5.6, 4.7.9, 4.7.10, 4.12, 4.13 |

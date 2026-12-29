@@ -197,6 +197,13 @@ safety review. See [0048](decisions/0048-generation-worker.md).
 A user may instead store their own provider key, encrypted and bound to them, and choose it for a request. That is off
 until a provider is listed and a secret is set. See [0049](decisions/0049-own-provider-keys.md).
 
+## Planned: islands and trees (not built)
+
+Each user has islands, one for each skill, that grow with completed work, and each roadmap run has a sakura tree. A plain
+Java module `island-core` will generate the land from a seed, so layouts are not stored, and the app package `islands`
+will record growth inside the completion transaction. The API will return data, not 3D files. See
+[0050](decisions/0050-living-islands.md) and the [addendum](../project-plan-addendum.md).
+
 ## Security
 
 - **Sign-in:** bcrypt. The same answer for a wrong password and an unknown email.

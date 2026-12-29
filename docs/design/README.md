@@ -1,7 +1,7 @@
 # Design documentation
 
 How Quest Engine is built and why. The two sources of truth are [the project plan](../project-plan.pdf) and
-[the implementation plan](../implementation-plan.md); these documents describe the code and never override them. Where
+[the implementation plan](../implementation-plan.md), with the approved [addendum](../project-plan-addendum.md); these documents describe the code and never override them. Where
 the code differs from a source, the record says so and cites the section.
 
 - [Architecture](architecture.md): the system overview.
@@ -67,3 +67,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0047](decisions/0047-allowance-and-spend.md) | A monthly allowance, a row for every attempt and a daily spend limit |
 | [0048](decisions/0048-generation-worker.md) | One model call for each attempt, then checks, then a save |
 | [0049](decisions/0049-own-provider-keys.md) | Users' own provider keys, and rejected calls cost nothing |
+| [0050](decisions/0050-living-islands.md) | Islands that only grow, and a tree for each run (planned) |
