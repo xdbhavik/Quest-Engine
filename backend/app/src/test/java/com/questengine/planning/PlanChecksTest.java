@@ -113,12 +113,24 @@ class PlanChecksTest {
         Drafts.node(draft, 0).put("title", MARKER.repeat(20)).put("tier", 21);
         Drafts.node(draft, 1).put("title", " ");
         Drafts.item(draft, 2).put("estimatedMinutes", 0);
-        Drafts.resource(draft, 3).put("url", "javascript:" + MARKER);
+        Drafts.resource(draft, 3).put("title", MARKER.repeat(20));
 
         assertProblems(Stage.SCHEMA, draft, "{code:'TOO_LARGE',at:['nodes[0].tier'],limit:20},"
                 + "{code:'TOO_LONG',at:['nodes[0].title'],limit:120}, {code:'MISSING',at:['nodes[1].title']},"
                 + "{code:'TOO_SMALL',at:['nodes[2].checklist[0].estimatedMinutes'],limit:1},"
-                + "{code:'NOT_A_WEB_ADDRESS',at:['nodes[3].resources[0].url']}");
+                + "{code:'TOO_LONG',at:['nodes[3].resources[0].title'],limit:120}");
+    }
+
+    @Test
+    void aLinkToAnotherSiteIsDroppedBeforeItsMistakesCount() {
+        ObjectNode draft = Drafts.valid();
+        Drafts.resource(draft, 0).put("url", "https://example.com/").put("title", "").put("language", "?");
+
+        Passed passed = (Passed) check(draft);
+
+        assertThat(passed.plan().nodes().get(0).resources()).isEmpty();
+        assertThat(passed.plan().nodes().get(1).resources()).hasSize(1);
+        assertThat(passed.approval().plan()).isEqualTo(passed.plan());
     }
 
     @Test
@@ -314,7 +326,7 @@ class PlanChecksTest {
 
     private static PlanChecks checks(int min, int max) {
         QuestEngineProperties properties = new QuestEngineProperties(new Graph(40, 6000), null, null, null,
-                null, null, null, null, null, new Generation(min, max, 10, 600));
+                null, null, null, null, null, new Generation(min, max, 10, 600, List.of("*.wikipedia.org")));
         return new PlanChecks(properties, RealPlanRules.with(properties));
     }
 }

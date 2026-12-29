@@ -10,6 +10,7 @@ import com.questengine.planning.GeneratorPrompt.Prompt;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.config.QuestEngineProperties.Generation;
 import com.questengine.shared.content.ContentHash;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,7 +23,7 @@ class GeneratorPromptTest {
     private static final int ROOM = 15_000;
 
     private final GeneratorPrompt prompts = new GeneratorPrompt(new QuestEngineProperties(null, null, null, null,
-            null, null, null, null, null, new Generation(10, 30, 10, 600)));
+            null, null, null, null, null, new Generation(10, 30, 10, 600, List.of("*.wikipedia.org", "ocw.mit.edu"))));
 
     /** Plans are cached by the version, so an edited file must not go out under the old one. */
     @Test
@@ -33,7 +34,7 @@ class GeneratorPromptTest {
                 "plan-schema.json", hash("generator/plan-schema.json")))
                 .as("a change needs a new file and a new version, once version 1 has been released")
                 .isEqualTo(Map.of(
-                        "v1.md", "034de0bb20ffb12287282ada6549e42e577ea56371ca7227978457e5d3326776",
+                        "v1.md", "180961ccb74a9d91153dd681ff071b7d48807e5bfade94b8dccf0afd117e99d0",
                         "plan-schema.json", "aba3e3f0ad808f18fa36f1af3e91d53ded0a5848410ae45a7801f2a514320eb2"));
     }
 
@@ -41,7 +42,8 @@ class GeneratorPromptTest {
     void theRulesHoldTheLimitsAndTheSchemaAndNothingIsLeftOpen() {
         Prompt prompt = prompt(new PlanRequest("Learn chess", StartingLevel.BEGINNER, null, PlanCost.ANY, null));
 
-        assertThat(prompt.system()).contains("Between 10 and 30 nodes", "from 10 to 600", prompt.schema())
+        assertThat(prompt.system()).contains("Between 10 and 30 nodes", "from 10 to 600",
+                        "*.wikipedia.org, ocw.mit.edu.", prompt.schema())
                 .doesNotContain("{{", "chess");
         assertThat(prompt.toString()).doesNotContain("chess");
     }

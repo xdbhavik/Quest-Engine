@@ -60,6 +60,7 @@ class GeneratorPrompt {
                 .replace("{{maxNodes}}", String.valueOf(limits.maxNodes()))
                 .replace("{{minMinutes}}", String.valueOf(limits.minNodeMinutes()))
                 .replace("{{maxMinutes}}", String.valueOf(limits.maxNodeMinutes()))
+                .replace("{{hosts}}", String.join(", ", limits.resourceHosts()))
                 .replace("{{schema}}", schema);
     }
 

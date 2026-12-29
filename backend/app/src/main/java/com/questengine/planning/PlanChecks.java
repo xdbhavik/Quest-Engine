@@ -63,10 +63,12 @@ class PlanChecks {
 
     private final QuestEngineProperties.Generation limits;
     private final PlanRules rules;
+    private final ResourceHosts hosts;
 
     PlanChecks(QuestEngineProperties properties, PlanRules rules) {
         this.limits = properties.generation();
         this.rules = rules;
+        this.hosts = new ResourceHosts(limits.resourceHosts());
     }
 
     /** Different for other limits too, so that changing a setting stops plans made under the old one being served. */
@@ -79,7 +81,7 @@ class PlanChecks {
         if (read.plan() == null) {
             return rejected(Stage.SCHEMA, read.problems());
         }
-        PlanBlueprint plan = rules.clean(read.plan());
+        PlanBlueprint plan = rules.clean(hosts.filter(read.plan()));
         List<PlanProblem> problems = rules.fieldProblems(plan);
         if (!problems.isEmpty()) {
             return rejected(Stage.SCHEMA, problems);

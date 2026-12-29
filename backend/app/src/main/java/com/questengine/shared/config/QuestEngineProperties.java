@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -97,8 +98,8 @@ public record QuestEngineProperties(
      * the paid price also where a free tier is used, or the spend limit would not work.
      *
      * <p>The rest is for models that take it. {@code reasoningEffort} is sent as it is, and null leaves the model's own
-     * default. {@code jsonSchema} says that the provider can hold the model to a JSON schema. {@code upstream} is only for
-     * OpenRouter, which needs it: the company that it passes requests on to.
+     * default. {@code jsonSchema} says that the provider can hold the model to a JSON schema. {@code upstream} is only
+     * for OpenRouter, which needs it: the company that it passes requests on to.
      */
     public record Model(
             @Min(1) int plansPerMonth,
@@ -113,13 +114,15 @@ public record QuestEngineProperties(
 
     /**
      * What a generated plan must be like. More nodes than {@code maxNodes} do not fit into the output that a model may
-     * write in one attempt, or into the time for it.
+     * write in one attempt, or into the time for it. Links are kept only to {@code resourceHosts}, where
+     * {@code *.example.org} stands for every site below {@code example.org}.
      */
     public record Generation(
             @Min(1) int minNodes,
             @Min(1) int maxNodes,
             @Min(1) int minNodeMinutes,
-            @Min(1) @Max(10000) int maxNodeMinutes) {
+            @Min(1) @Max(10000) int maxNodeMinutes,
+            @NotEmpty List<@NotNull @Pattern(regexp = "(\\*\\.)?([a-z0-9-]+\\.)+[a-z]{2,}") String> resourceHosts) {
 
         @AssertTrue(message = "the least must not be more than the most")
         public boolean isOrdered() {

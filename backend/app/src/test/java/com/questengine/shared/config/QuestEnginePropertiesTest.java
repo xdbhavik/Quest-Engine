@@ -90,6 +90,8 @@ class QuestEnginePropertiesTest {
             "rate-limits.cache-report.per-user.requests, 0, rateLimits.cacheReport.perUser.requests",
             "generation.min-nodes, 31, generation.ordered",
             "generation.max-node-minutes, 0, generation.maxNodeMinutes",
+            "generation.resource-hosts[0], '*', generation.resourceHosts[0]",
+            "generation.resource-hosts[0], 'https://example.org', generation.resourceHosts[0]",
             "ai.model, other, model must be one of models",
             "ai.daily-spend-limit, -1, ai.dailySpendLimit",
             "ai.models.[anthropic/placeholder-model].plans-per-month, 0, plansPerMonth",

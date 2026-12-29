@@ -158,6 +158,16 @@ quest-engine:
     max-nodes: 30
     min-node-minutes: 10
     max-node-minutes: 600
+    # The only sites that a generated plan may link to. They were chosen by the user on 2026-12-29.
+    resource-hosts:
+      - "*.wikipedia.org"
+      - developer.mozilla.org
+      - docs.python.org
+      - docs.oracle.com
+      - learn.microsoft.com
+      - www.khanacademy.org
+      - www.freecodecamp.org
+      - ocw.mit.edu
   # PLACEHOLDERS: neither plan gives values for the settings below.
   daily-budget:
     default-minutes: 60
