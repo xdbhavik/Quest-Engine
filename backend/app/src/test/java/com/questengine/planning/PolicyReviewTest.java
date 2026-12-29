@@ -79,7 +79,7 @@ class PolicyReviewTest {
 
         assertThat(open.request()).isInstanceOf(Allowed.class);
         PlanBlueprint plan = Plans.plan();
-        assertThat(open.plan(plan)).isEqualTo(new Allowed(new SafetyApproval(plan, "safety-v1-check-v1")));
+        assertThat(open.plan(plan)).isEqualTo(new Allowed(new SafetyApproval(plan, SafetyFixtures.version(1, false))));
         assertThat(model.asked).containsExactly(ModelStep.REQUEST_CHECK, ModelStep.DRAFT_CHECK);
     }
 
@@ -374,10 +374,20 @@ class PolicyReviewTest {
     }
 
     @Test
-    void theVersionIsThatOfThePolicyAndOfTheChecks() {
-        assertThat(review.version()).isEqualTo("safety-v1-check-v1");
+    void theVersionTellsApartWhateverMayChangeWhatIsAllowed() {
+        assertThat(review.version()).isEqualTo(SafetyFixtures.version(1, false))
+                .matches("safety-v1-[0-9a-f]{12}-no-health-check-v1");
+
+        new SafetyFixtures(temp).approve(1, "health");
+        assertThat(review(11_000, 35_000).version()).isEqualTo(SafetyFixtures.version(1, true));
+
+        String edited = SafetyFixtures.POLICY.replace("\"max\": 0.5", "\"max\": 0.6");
+        new SafetyFixtures(temp).policy(1, edited).approve(1, "policy").approve(1, "health");
+        assertThat(review(11_000, 35_000).version()).isNotEqualTo(SafetyFixtures.version(1, true))
+                .matches("safety-v1-[0-9a-f]{12}-health-check-v1");
+
         new SafetyFixtures(temp).policy(7, SafetyFixtures.POLICY).approve(7, "policy");
-        assertThat(review(11_000, 35_000).version()).isEqualTo("safety-v7-check-v1");
+        assertThat(review(11_000, 35_000).version()).isEqualTo(SafetyFixtures.version(7, false));
     }
 
     private interface Reviewing {

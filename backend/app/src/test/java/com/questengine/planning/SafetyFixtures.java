@@ -53,6 +53,12 @@ final class SafetyFixtures {
         return SafetyPolicy.parse(1, POLICY.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** The version of a review by {@link #POLICY}. */
+    static String version(int version, boolean health) {
+        return "safety-v" + version + "-" + ContentHash.of(POLICY.getBytes(StandardCharsets.UTF_8)).substring(0, 12)
+                + (health ? "-health" : "-no-health") + "-check-v1";
+    }
+
     String location() {
         return root.toUri().toString();
     }

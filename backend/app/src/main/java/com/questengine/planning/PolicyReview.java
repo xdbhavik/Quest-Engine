@@ -69,7 +69,7 @@ class PolicyReview implements SafetyReview {
 
     @Override
     public String version() {
-        return "safety-v" + inForceNow().version() + "-" + SafetyCheck.VERSION;
+        return "safety-" + inForceNow().label() + "-" + SafetyCheck.VERSION;
     }
 
     @Override

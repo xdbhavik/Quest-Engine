@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.type.LogicalType;
+import com.questengine.shared.content.ContentHash;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.Normalizer;
@@ -25,7 +26,10 @@ import java.util.regex.Pattern;
  * @param blocked          what is never planned, each with what the user is told
  * @param health           null until a qualified reviewer has approved it. No health plan is made without it
  */
-record SafetyPolicy(int version, String healthDefinition, List<Blocked> blocked, Refusals refusals, Health health) {
+record SafetyPolicy(int version, String fileHash, String healthDefinition, List<Blocked> blocked, Refusals refusals,
+        Health health) {
+
+    private static final int HASH_LENGTH = 12;
 
     /** The user is told why a request or a plan was refused in the words of the policy. */
     record Blocked(String code, String definition, String message) {
@@ -126,13 +130,18 @@ record SafetyPolicy(int version, String healthDefinition, List<Blocked> blocked,
         if (fields.health() != null) {
             health(fields.health());
         }
-        return new SafetyPolicy(version, fields.healthDefinition(), List.copyOf(fields.blocked()), fields.refusals(),
-                fields.health());
+        return new SafetyPolicy(version, ContentHash.of(file).substring(0, HASH_LENGTH), fields.healthDefinition(),
+                List.copyOf(fields.blocked()), fields.refusals(), fields.health());
+    }
+
+    /** Tells apart everything that may change what is allowed: the file itself, and whether its health part is approved. */
+    String label() {
+        return "v" + version + "-" + fileHash + (health == null ? "-no-health" : "-health");
     }
 
     /** The same policy as long as no reviewer has approved its health part. */
     SafetyPolicy withoutHealth() {
-        return new SafetyPolicy(version, healthDefinition, blocked, refusals, null);
+        return new SafetyPolicy(version, fileHash, healthDefinition, blocked, refusals, null);
     }
 
     private static void blocked(List<Blocked> blocked) {
