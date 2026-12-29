@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Ends jobs that are out of time and takes back those whose worker died (project plan, section 7). Both statements are
+ * Ends jobs that are out of time and takes back those whose worker died (project plan, section 7). Both steps are
  * safe to run twice and against a worker that is finishing: whichever changes the row first wins.
  */
 @Component

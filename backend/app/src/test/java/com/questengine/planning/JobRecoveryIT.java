@@ -58,6 +58,7 @@ class JobRecoveryIT {
     @AfterEach
     void clear() throws InterruptedException {
         worker.stop();
+        Jobs.assertCountersMatchJobs(jdbc);
         Jobs.clear(jdbc);
     }
 

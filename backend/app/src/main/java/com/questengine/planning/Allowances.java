@@ -2,8 +2,12 @@ package com.questengine.planning;
 
 import com.questengine.shared.error.ApiException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -12,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * How many jobs each user may still have this month with each model. One unit is one successful job. It is reserved when
- * the job is created. Months are UTC calendar months on the database clock.
+ * the job is created, used up when the job succeeds and given back when it fails. Months are UTC calendar months on the database clock.
  *
  * <p>An allowance is locked after the job it belongs to, never before.
  */
@@ -68,6 +72,26 @@ class Allowances {
                     "You have used all your generated plans for this month.",
                     Map.of("resetsAt", resetsAt(allowance).toString()));
         }
+    }
+
+    /**
+     * Settles jobs that have just become final, in the transaction that made them so. A job becomes final once, so its
+     * unit is settled once. Jobs that are queued again keep theirs and are passed over.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void settle(List<JobStore.Moved> moved) {
+        // Always in the order of the IDs, so that two settlements cannot each wait for the other.
+        SortedMap<UUID, List<JobStore.Moved>> ended = moved.stream().filter(job -> job.status().isFinished())
+                .collect(Collectors.groupingBy(JobStore.Moved::allowance, TreeMap::new, Collectors.toList()));
+        ended.forEach((allowance, jobs) -> jdbc.sql("""
+                        UPDATE ai_allowances
+                        SET reserved = reserved - :ended, used = used + :succeeded, updated_at = now()
+                        WHERE id = :id
+                        """)
+                .param("ended", jobs.size())
+                .param("succeeded", jobs.stream().filter(job -> job.status() == JobStatus.SUCCEEDED).count())
+                .param("id", allowance)
+                .update());
     }
 
     private Instant resetsAt(UUID allowance) {
