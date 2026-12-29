@@ -81,7 +81,8 @@ class RoadmapService {
         VersionView latest = roadmap.latestVersionId() == null ? null : reader.read(roadmap.latestVersionId());
         List<PlacementQuestion> placement = latest == null ? List.of() : reader.placement(latest.id());
         return new RoadmapDetail(RoadmapSummary.of(roadmap, latest == null ? null : latest.versionNo()),
-                roadmap.ownerId().equals(currentUser.id()), latest, placement);
+                roadmap.ownerId().equals(currentUser.id()), versions.firstOrigin(id).orElse(null), latest,
+                placement);
     }
 
     @Transactional

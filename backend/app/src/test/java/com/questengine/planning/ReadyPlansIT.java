@@ -58,6 +58,7 @@ class ReadyPlansIT extends SharedPlansTest {
         assertThat(detail.get("goalText").isNull()).isTrue();
         assertThat(detail.get("visibility").asText()).isEqualTo("PRIVATE");
         assertThat(detail.get("editable").asBoolean()).isTrue();
+        assertThat(detail.get("origin").asText()).isEqualTo("CACHE");
         assertThat(detail.get("latestVersionId").asText()).isEqualTo(copy.versionId().toString());
         JsonNode version = detail.get("latestVersion");
         assertThat(version.get("versionNo").asInt()).isEqualTo(1);
@@ -237,6 +238,8 @@ class ReadyPlansIT extends SharedPlansTest {
                 .query(String.class).single()).isEqualTo("CACHED");
         assertThat(jdbc.sql("SELECT coalesce(origin, 'none') FROM roadmap_versions ORDER BY version_no")
                 .query(String.class).list()).containsExactly("CACHE", "none");
+        assertThat(ApiClient.body(ann.get(path)).get("origin").asText()).as("it can still be reported")
+                .isEqualTo("CACHE");
         assertThat(cache("Learn Rust")).as("the edit stays the user's own").isEqualTo(plan());
     }
 
