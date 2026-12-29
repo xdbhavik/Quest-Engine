@@ -190,7 +190,8 @@ final class SharingRules {
                 || BORN.matcher(numbers).find()
                 || ADDRESS.matcher(numbers).find()
                 || find(DOTTED, text).anyMatch(SharingRules::isDomain)
-                || SPACED_DOMAIN.matcher(withoutKnownNames(text)).find();
+                // One space says the same as many, and many would take this pattern minutes.
+                || SPACED_DOMAIN.matcher(withoutKnownNames(text).replaceAll("\\s+", " ")).find();
     }
 
     private static boolean isDomain(String dotted) {
