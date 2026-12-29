@@ -61,6 +61,15 @@ class JobApiIT {
     }
 
     @Test
+    void theErrorsForTheNextAttemptAreNotReturned() throws Exception {
+        ApiClient ann = signIn("ann");
+        UUID id = queue("ann");
+        jdbc.sql("UPDATE generation_jobs SET retry_errors = '{\"inner\":\"detail-7f3a\"}'").update();
+
+        assertThat(ann.get("/api/jobs/" + id).body()).contains("QUEUED").doesNotContain("detail-7f3a", "retry");
+    }
+
+    @Test
     void someoneElsesJobLooksLikeAMissingOne() throws Exception {
         signIn("ann");
         ApiClient bob = signIn("bob");

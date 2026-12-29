@@ -86,6 +86,14 @@ class GenerationJobSchemaIT {
     }
 
     @Test
+    void onlyAnOpenJobHasErrorsForItsNextAttempt() {
+        jdbc.sql("UPDATE generation_jobs SET retry_errors = '{}'").update();
+        refused("generation_jobs_retry_errors_while_open", "UPDATE generation_jobs SET status = 'SUCCEEDED'");
+        refused("generation_jobs_retry_errors_while_open",
+                "UPDATE generation_jobs SET status = 'FAILED', error_code = 'X'");
+    }
+
+    @Test
     void aJobNeedsItsOwnerAndARealResult() {
         refused("generation_jobs_user_fk", INSERT, UUID.randomUUID(), allowance, "two");
         refused("generation_jobs_allowance_fk", INSERT, user, UUID.randomUUID(), "two");

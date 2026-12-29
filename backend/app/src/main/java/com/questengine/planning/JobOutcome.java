@@ -29,7 +29,10 @@ public sealed interface JobOutcome {
     record Succeeded(ResultSave result) implements JobOutcome {
     }
 
-    /** This attempt failed and another may work. The job fails with this error if no attempt is left. */
+    /**
+     * This attempt failed and another may work. The next one finds the details in {@link Job#retryErrors()}. The job
+     * fails with this error if no attempt is left.
+     */
     record Retry(String errorCode, JsonNode errorDetails) implements JobOutcome {
         public Retry {
             errorCode = storableCode(errorCode);
