@@ -186,6 +186,13 @@ Creating a job reserves one unit of the user's monthly allowance and checks the 
 or gives it back. Each attempt has a usage row. Nothing calls a model yet. See
 [0047](decisions/0047-allowance-and-spend.md).
 
+## Planned: islands and trees (not built)
+
+Each user has islands, one for each skill, that grow with completed work, and each roadmap run has a sakura tree. A plain
+Java module `island-core` will generate the land from a seed, so layouts are not stored, and the app package `islands`
+will record growth inside the completion transaction. The API will return data, not 3D files. See
+[0050](decisions/0050-living-islands.md) and the [addendum](../project-plan-addendum.md).
+
 ## Security
 
 - **Sign-in:** bcrypt. The same answer for a wrong password and an unknown email.
