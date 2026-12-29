@@ -10,3 +10,9 @@ quest-engine:
     location: classpath:no-catalog/
   policy:
     location: classpath:no-policy/
+  # High, so that only the tests about allowance and spending meet a limit. They set their own.
+  ai:
+    daily-spend-limit: 1000000
+    models:
+      "[placeholder-model]":
+        plans-per-month: 10000

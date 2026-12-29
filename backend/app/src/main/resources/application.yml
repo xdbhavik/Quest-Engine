@@ -134,6 +134,19 @@ quest-engine:
     enabled: false
     expiry: 90d
     cleanup-cron: "0 15 4 * * *"
+  # PLACEHOLDERS, all of them, for internal use. Package 2.4 chooses the model and package 4.10 sets published values.
+  # Money is in US dollars, prices for a million tokens, and token limits for a whole job with all its attempts. The
+  # daily limit is for all users together, from midnight UTC. A change needs a restart but no migration.
+  ai:
+    model: placeholder-model
+    daily-spend-limit: 5
+    models:
+      "[placeholder-model]":
+        plans-per-month: 10
+        job-input-tokens: 30000
+        job-output-tokens: 48000
+        input-price: 3
+        output-price: 15
   # PLACEHOLDERS: neither plan gives values for the settings below.
   daily-budget:
     default-minutes: 60
@@ -143,8 +156,9 @@ quest-engine:
       per-user: { requests: 5, window: 1m }
     # PLACEHOLDER: sign-in and registration for one email, from all addresses together.
     auth-per-email: { requests: 50, window: 1m }
+    # One address can be a school or an office, so it may ask more often than one user.
     generation:
-      per-ip: { requests: 5, window: 1h }
+      per-ip: { requests: 20, window: 1h }
       per-user: { requests: 5, window: 1h }
     fork:
       per-ip: { requests: 10, window: 1h }

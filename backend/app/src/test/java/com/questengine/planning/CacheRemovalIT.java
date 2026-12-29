@@ -131,6 +131,7 @@ class CacheRemovalIT extends SharedPlansTest {
         transaction.executeWithoutResult(status -> {
             choice.forget(ann);
             jdbc.sql("DELETE FROM generation_jobs WHERE user_id = ?").param(ann).update();
+            jdbc.sql("DELETE FROM ai_allowances WHERE user_id = ?").param(ann).update();
             assertThat(jdbc.sql("DELETE FROM users WHERE id = ?").param(ann).update()).isEqualTo(1);
         });
 
@@ -346,6 +347,7 @@ class CacheRemovalIT extends SharedPlansTest {
 
         // The rest of what package 4.7 will delete.
         jdbc.sql("DELETE FROM generation_jobs WHERE user_id = ?").param(ann).update();
+        jdbc.sql("DELETE FROM ai_allowances WHERE user_id = ?").param(ann).update();
         jdbc.sql("UPDATE roadmaps SET latest_version_id = NULL WHERE owner_id = ?").param(ann).update();
         String versions = "(SELECT v.id FROM roadmap_versions v JOIN roadmaps r ON r.id = v.roadmap_id "
                 + "WHERE r.owner_id = ?)";
@@ -369,6 +371,7 @@ class CacheRemovalIT extends SharedPlansTest {
         optedIn("ann");
         publish(job("ann"), plan(), approved(plan()));
         jdbc.sql("DELETE FROM generation_jobs").update();
+        jdbc.sql("DELETE FROM ai_allowances").update();
 
         assertThatThrownBy(() -> jdbc.sql("DELETE FROM users WHERE username = 'ann'").update())
                 .isInstanceOf(DataIntegrityViolationException.class)

@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Ends jobs that are out of time and takes back those whose worker died (project plan, section 7). Both statements are
+ * Ends jobs that are out of time and takes back those whose worker died (project plan, section 7). Both steps are
  * safe to run twice and against a worker that is finishing: whichever changes the row first wins.
  */
 @Component
@@ -29,8 +29,19 @@ class JobSweeper {
     @Scheduled(fixedDelayString = "${quest-engine.jobs.sweep}", initialDelayString = "${quest-engine.jobs.sweep}")
     @SchedulerLock(name = "job-sweeper", lockAtMostFor = "PT30S")
     public void sweep() {
-        store.timeOut().forEach(job -> report(job.id(), "passed its deadline and failed"));
-        store.recover(maxAttempts).forEach(job -> report(job.id(), "lost its worker and is now " + job.status()));
+        step("time out jobs", () -> store.timeOut()
+                .forEach(job -> report(job.id(), "passed its deadline and failed")));
+        step("take back jobs", () -> store.recover(maxAttempts)
+                .forEach(job -> report(job.id(), "lost its worker and is now " + job.status())));
+    }
+
+    /** A step that fails is tried again by the next sweep, and does not keep the other from running. */
+    private static void step(String what, Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException ex) {
+            log.error("Could not {}: {}", what, ex.getClass().getName());
+        }
     }
 
     private static void report(UUID id, String what) {

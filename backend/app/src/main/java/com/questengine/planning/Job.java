@@ -12,6 +12,7 @@ public record Job(
         UUID id,
         UUID userId,
         JobKind kind,
+        String model,
         JobStatus status,
         int attempts,
         JsonNode input,
@@ -24,6 +25,6 @@ public record Job(
 
     @Override
     public String toString() {
-        return "Job[id=" + id + ", kind=" + kind + ", status=" + status + ", attempts=" + attempts + "]";
+        return "Job[id=" + id + ", kind=" + kind + ", model=" + model + ", status=" + status + ", attempts=" + attempts + "]";
     }
 }

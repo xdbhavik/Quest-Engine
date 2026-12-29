@@ -57,7 +57,7 @@ class JobClaimIT {
 
     @AfterEach
     void clear() {
-        jdbc.sql("DELETE FROM generation_jobs").update();
+        Jobs.clearJobs(jdbc);
         jdbc.sql("DELETE FROM roadmap_versions").update();
         jdbc.sql("DELETE FROM roadmaps").update();
         Jobs.clear(jdbc);
