@@ -4,11 +4,13 @@ import static com.questengine.planning.Jobs.input;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.questengine.PostgresContainer;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.config.QuestEngineProperties.Ai;
 import com.questengine.shared.config.QuestEngineProperties.Model;
 import com.questengine.shared.error.ApiException;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -31,6 +33,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -56,6 +59,12 @@ class SpendLimitIT {
     private AiUsage usage;
     @Autowired
     private QuestEngineProperties properties;
+    @Autowired
+    private ObjectMapper json;
+    @Autowired
+    private EntityManager entities;
+    @Autowired
+    private PlatformTransactionManager transactions;
     @Autowired
     private JdbcClient jdbc;
     @Autowired
@@ -188,15 +197,48 @@ class SpendLimitIT {
         assertThatThrownBy(() -> submit(more, "k6")).isInstanceOf(ApiException.class);
     }
 
+    /** A restart can bring higher limits or prices while a job is queued. Lower ones change nothing. */
+    @Test
+    void anAttemptCountsAtTheHigherOfTheMostWhenQueuedAndTheMostWhenClaimed() {
+        submit(ann, "k1");
+
+        // Twice the price, so at most 2 dollars for this attempt and each of the two that are left.
+        Job first = claimAfterRestart(new BigDecimal("2"));
+        assertThat(jdbc.sql("SELECT cost FROM ai_usage").query(BigDecimal.class).single()).isEqualByComparingTo("2");
+        submit(ann, "k2");
+        // 6 and 3 so far, and 3 more would pass the limit of 10, though 3 jobs at the old price would not.
+        assertUnavailable(() -> submit(ann, "k3"));
+
+        store.finish(first.id(), first.leaseOwner(), new JobOutcome.Retry("X", null), 3);
+        claimAfterRestart(new BigDecimal("0.5"));
+        assertThat(jdbc.sql("SELECT cost FROM ai_usage ORDER BY attempt").query(BigDecimal.class).list())
+                .allSatisfy(cost -> assertThat(cost).isEqualByComparingTo("2")).hasSize(2);
+    }
+
+    /** The oldest job, claimed by an instance that has this price for a million tokens of either kind. */
+    private Job claimAfterRestart(BigDecimal price) {
+        Model old = properties.ai().models().get(properties.ai().model());
+        QuestEngineProperties changed = with(properties.ai().dailySpendLimit(), new Model(old.plansPerMonth(),
+                old.jobInputTokens(), old.jobOutputTokens(), price, price));
+        AiModels models = new AiModels(changed);
+        JobStore restarted = new JobStore(jdbc, json, entities, models, usage, allowances, transactions, changed);
+        return transaction.execute(status -> restarted.claim(Set.of(JobKind.GENERATE), UUID.randomUUID(),
+                Duration.ofMinutes(1), 3)).orElseThrow();
+    }
+
     /** The same service after a restart with other limits, on the same database. */
     private JobService with(BigDecimal dailyLimit, int plansPerMonth) {
-        QuestEngineProperties old = properties;
-        Model model = old.ai().models().get(old.ai().model());
-        QuestEngineProperties changed = new QuestEngineProperties(old.graph(), old.dailyBudget(), old.rateLimits(),
-                old.requestSize(), old.catalog(), old.policy(), old.jobs(), old.planCache(),
-                new Ai(old.ai().model(), dailyLimit, Map.of(old.ai().model(), new Model(plansPerMonth,
-                        model.jobInputTokens(), model.jobOutputTokens(), model.inputPrice(), model.outputPrice()))));
+        Model old = properties.ai().models().get(properties.ai().model());
+        QuestEngineProperties changed = with(dailyLimit, new Model(plansPerMonth, old.jobInputTokens(),
+                old.jobOutputTokens(), old.inputPrice(), old.outputPrice()));
         return new JobService(store, allowances, new AiModels(changed), new SpendLimit(jdbc, changed), changed);
+    }
+
+    private QuestEngineProperties with(BigDecimal dailyLimit, Model model) {
+        QuestEngineProperties old = properties;
+        return new QuestEngineProperties(old.graph(), old.dailyBudget(), old.rateLimits(), old.requestSize(),
+                old.catalog(), old.policy(), old.jobs(), old.planCache(),
+                new Ai(old.ai().model(), dailyLimit, Map.of(old.ai().model(), model)));
     }
 
     /** This service is not a Spring bean, so its transaction is made here. */

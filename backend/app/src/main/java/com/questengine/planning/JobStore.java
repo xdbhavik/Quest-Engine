@@ -33,16 +33,18 @@ class JobStore {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final EntityManager entities;
+    private final AiModels models;
     private final AiUsage usage;
     private final Allowances allowances;
     private final TransactionTemplate transaction;
     private final Duration saveTimeout;
 
-    JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, AiUsage usage, Allowances allowances,
-            PlatformTransactionManager transactions, QuestEngineProperties properties) {
+    JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, AiModels models, AiUsage usage,
+            Allowances allowances, PlatformTransactionManager transactions, QuestEngineProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.entities = entities;
+        this.models = models;
         this.usage = usage;
         this.allowances = allowances;
         this.transaction = new TransactionTemplate(transactions);
@@ -116,8 +118,25 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(this::job)
                 .optional();
-        claimed.ifPresent(job -> usage.begin(job.id()));
+        claimed.ifPresent(job -> {
+            raiseCost(job);
+            usage.begin(job.id());
+        });
         return claimed;
+    }
+
+    /**
+     * The attempt works within today's token limits and prices, which may be higher than when the job was created. The
+     * most it may cost then rises with them, for this attempt and those after it. It never falls.
+     */
+    private void raiseCost(Job job) {
+        models.currentMaxAttemptCost(job.model()).ifPresent(cost -> jdbc.sql("""
+                        UPDATE generation_jobs SET attempt_cost_max = :cost
+                        WHERE id = :id AND attempt_cost_max < :cost
+                        """)
+                .param("cost", cost)
+                .param("id", job.id())
+                .update());
     }
 
     /** False if the job is no longer this owner's or its deadline has passed. */

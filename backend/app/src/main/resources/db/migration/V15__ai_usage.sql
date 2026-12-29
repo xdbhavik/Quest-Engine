@@ -33,7 +33,8 @@ CREATE INDEX ai_usage_user_idx ON ai_usage (user_id);
 -- What was spent in a day.
 CREATE INDEX ai_usage_created_idx ON ai_usage (created_at);
 
--- The most one attempt at the job may cost, in US dollars, fixed when the job is created. As in V14 there are no jobs to
+-- The most one attempt at the job may cost, in US dollars. Set when the job is created, and raised at a claim if limits or
+-- prices have gone up since. As in V14 there are no jobs to
 -- fill in, and if there are any this stops with nothing changed.
 ALTER TABLE generation_jobs ADD COLUMN attempt_cost_max numeric(14,6) NOT NULL;
 ALTER TABLE generation_jobs ADD CONSTRAINT generation_jobs_attempt_cost_not_negative CHECK (attempt_cost_max >= 0);

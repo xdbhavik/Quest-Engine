@@ -50,6 +50,11 @@ class AiModels {
         return cost(listed(model), caps.input(), caps.output());
     }
 
+    /** The same, or empty if the model is no longer in the settings. */
+    Optional<BigDecimal> currentMaxAttemptCost(String model) {
+        return settings.models().containsKey(model) ? Optional.of(maxAttemptCost(model)) : Optional.empty();
+    }
+
     /** What these tokens cost, in US dollars, or empty if the model is no longer in the settings. */
     Optional<BigDecimal> cost(String model, int tokensIn, int tokensOut) {
         return Optional.ofNullable(settings.models().get(model)).map(listed -> cost(listed, tokensIn, tokensOut));
