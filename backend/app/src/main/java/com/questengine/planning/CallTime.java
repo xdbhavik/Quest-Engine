@@ -14,6 +14,12 @@ final class CallTime {
     private static final Duration AFTERWARDS = Duration.ofSeconds(10);
     private static final Duration WORTHWHILE = Duration.ofSeconds(20);
 
+    /**
+     * How long before its deadline a job that waits for its next attempt must be taken up again, with some time to spare
+     * for a worker to come by.
+     */
+    static final Duration LAST_START = WORTHWHILE.plusSeconds(5);
+
     private CallTime() {
     }
 

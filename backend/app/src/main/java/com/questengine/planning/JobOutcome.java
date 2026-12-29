@@ -1,6 +1,7 @@
 package com.questengine.planning;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -32,11 +33,20 @@ public sealed interface JobOutcome {
     /**
      * This attempt failed and another may work. The next one finds the details in {@link Job#retryErrors()}. The job
      * fails with this error if no attempt is left.
+     *
+     * @param delay how long the job is left alone before the next attempt, though never so long that its deadline leaves
+     *              no time for one
      */
-    record Retry(String errorCode, JsonNode errorDetails) implements JobOutcome {
+    record Retry(String errorCode, JsonNode errorDetails, Duration delay) implements JobOutcome {
         public Retry {
             errorCode = storableCode(errorCode);
             errorDetails = storableDetails(errorDetails);
+            Objects.requireNonNull(delay);
+        }
+
+        /** At once. */
+        public Retry(String errorCode, JsonNode errorDetails) {
+            this(errorCode, errorDetails, Duration.ZERO);
         }
     }
 

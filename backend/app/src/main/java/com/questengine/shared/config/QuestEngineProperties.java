@@ -34,7 +34,8 @@ public record QuestEngineProperties(
         @NotNull @Valid Jobs jobs,
         @NotNull @Valid PlanCache planCache,
         @NotNull @Valid Ai ai,
-        @NotNull @Valid Generation generation) {
+        @NotNull @Valid Generation generation,
+        @NotNull @Valid OwnKeys ownKeys) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -43,7 +44,9 @@ public record QuestEngineProperties(
      * {@code lease} less {@code renewEvery}, as the lease cannot be renewed meanwhile. Expired leases and deadlines are
      * swept every {@code sweep}. On shutdown, running jobs have {@code shutdownWait} to finish. A job's event
      * stream sends a heartbeat every {@code heartbeat}, ends after {@code streamLimit}, and one user may hold
-     * {@code streamsPerUser} of them on one instance.
+     * {@code streamsPerUser} of them on one instance. After a busy or failing provider the next attempts wait
+     * {@code retryDelays} in turn, the last for any after it, or as long as the provider asks if that is longer, up to
+     * {@code retryAfterMax}.
      */
     public record Jobs(
             @Min(1) int maxAttempts,
@@ -57,7 +60,9 @@ public record QuestEngineProperties(
             @NotNull @DurationMin(millis = 0) Duration shutdownWait,
             @Min(1) int streamsPerUser,
             @NotNull @DurationMin(seconds = 1) Duration streamLimit,
-            @NotNull @DurationMin(millis = 10) Duration heartbeat) {
+            @NotNull @DurationMin(millis = 10) Duration heartbeat,
+            @NotEmpty List<@NotNull @DurationMin(millis = 0) Duration> retryDelays,
+            @NotNull @DurationMin(millis = 0) Duration retryAfterMax) {
 
         @AssertTrue(message = "renew-every must be shorter than lease")
         public boolean isRenewedInTime() {
@@ -130,6 +135,21 @@ public record QuestEngineProperties(
         }
     }
 
+    /**
+     * Users' own provider keys. They can be saved and used only for the {@code providers}, whose terms someone has
+     * checked, so none means that the whole feature is off. It is off as well without the encryption secret number
+     * {@code secretVersion}, which comes from the environment. A change of secret is applied to stored keys
+     * {@code rotateEvery} so often. One user may have {@code openJobs} unfinished jobs that a key of theirs pays for,
+     * and {@code plansPerDay} in one UTC day for each provider, failed ones included.
+     */
+    public record OwnKeys(
+            @NotNull List<@NotBlank String> providers,
+            @Min(1) @Max(99) int secretVersion,
+            @NotNull @DurationMin(seconds = 1) Duration rotateEvery,
+            @Min(1) int openJobs,
+            @Min(1) int plansPerDay) {
+    }
+
     /** Where the privacy policy and its approvals are. */
     public record PolicyLocation(@NotBlank String location) {
     }
@@ -151,7 +171,8 @@ public record QuestEngineProperties(
     }
 
     /**
-     * One policy for each endpoint group the project plan names in section 10, and for reports of shared plans. In the auth policy, the per-user limit of
+     * One policy for each endpoint group the project plan names in section 10, for reports of shared plans and
+     * for saving one's own provider key. In the auth policy, the per-user limit of
      * sign-in and registration counts one email from one client address, and {@code authPerEmail} counts that email
      * from all addresses together.
      */
@@ -161,7 +182,8 @@ public record QuestEngineProperties(
             @NotNull @Valid Policy generation,
             @NotNull @Valid Policy fork,
             @NotNull @Valid Policy export,
-            @NotNull @Valid Policy cacheReport) {
+            @NotNull @Valid Policy cacheReport,
+            @NotNull @Valid Policy aiKey) {
     }
 
     public record Policy(@NotNull @Valid Limit perIp, @NotNull @Valid Limit perUser) {

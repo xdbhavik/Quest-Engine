@@ -25,7 +25,7 @@ final class OpenAiConnector implements ModelConnector {
                 .apiKey(key)
                 .restClientBuilder(http)
                 .webClientBuilder(ModelConnector.noStreaming())
-                .responseErrorHandler(new ProviderErrors())
+                .responseErrorHandler(new ProviderErrors(model.provider()))
                 .build();
         OpenAiChatModel chat = OpenAiChatModel.builder()
                 .openAiApi(api)

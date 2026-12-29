@@ -1,5 +1,7 @@
 package com.questengine.planning;
 
+import java.time.Duration;
+
 /** What came of a model call. Nothing the provider said about an error is kept, since it can repeat the request. */
 sealed interface ModelAnswer {
 
@@ -27,7 +29,17 @@ sealed interface ModelAnswer {
         }
     }
 
-    record NotAnswered(Problem problem) implements ModelAnswer {
+    /**
+     * @param unheard    whether the provider certainly did no work: it turned the request away, or never got it. That
+     *                   costs nothing
+     * @param retryAfter how long the provider asked to be left alone, or null
+     */
+    record NotAnswered(Problem problem, boolean unheard, Duration retryAfter) implements ModelAnswer {
+
+        /** It may have done work. */
+        NotAnswered(Problem problem) {
+            this(problem, false, null);
+        }
     }
 
     /** Why there is no answer. The names are stored with a job, and its owner sees them. */
@@ -51,6 +63,11 @@ sealed interface ModelAnswer {
         /** Whether another attempt can help. */
         boolean mayPass() {
             return mayPass;
+        }
+
+        /** Whether another attempt can help only after a while. */
+        boolean needsTime() {
+            return mayPass && this != MODEL_ANSWER_UNREADABLE;
         }
     }
 }

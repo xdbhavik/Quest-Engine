@@ -31,8 +31,8 @@ class AiUsage {
     @Transactional(propagation = Propagation.MANDATORY)
     void begin(UUID job) {
         jdbc.sql("""
-                        INSERT INTO ai_usage (user_id, job_id, model, attempt, cost)
-                        SELECT user_id, id, model, attempts, attempt_cost_max FROM generation_jobs WHERE id = ?
+                        INSERT INTO ai_usage (user_id, job_id, model, key_source, attempt, cost)
+                        SELECT user_id, id, model, key_source, attempts, attempt_cost_max FROM generation_jobs WHERE id = ?
                         """)
                 .param(job)
                 .update();
@@ -58,7 +58,8 @@ class AiUsage {
 
     /**
      * Records the tokens that the model says this attempt used. A handler calls it as soon as the model has answered,
-     * before it looks at the answer and outside any transaction, and with zeros if it made no call at all. It counts
+     * before it looks at the answer and outside any transaction, and with zeros if it made no call at all or
+     * the provider turned it away unheard. It counts
      * also when the job has meanwhile been taken away, since the money is spent. Only the first report of an attempt
      * counts.
      *

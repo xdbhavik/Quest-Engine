@@ -33,8 +33,14 @@ SQL
 }
 
 started=$(date +%s)
-scripts/db/backup.sh "$backup"
-before=$(fingerprint "$live")
+# The running app writes now and then, its scheduler every few seconds. A backup taken meanwhile would differ from the
+# live database for that reason alone, so it is taken again until nothing changed around it.
+for try in 1 2 3 4 5; do
+  before=$(fingerprint "$live")
+  scripts/db/backup.sh "$backup"
+  [ "$before" != "$(fingerprint "$live")" ] || break
+  [ "$try" != 5 ] || { echo "RESTORE TEST FAILED: the live database changed during every backup." >&2; exit 1; }
+done
 scripts/db/restore.sh "$backup" "$target" --overwrite
 after=$(fingerprint "$target")
 echo; echo "table | rows | checksum (restored copy)"; echo "$after"; echo

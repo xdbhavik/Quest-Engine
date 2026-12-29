@@ -233,14 +233,17 @@ class SpendLimitIT {
         QuestEngineProperties changed = with(dailyLimit, new Model(plansPerMonth, old.jobInputTokens(),
                 old.jobOutputTokens(), old.inputPrice(), old.outputPrice(), null, false,
                 null));
-        return new JobService(store, allowances, new AiModels(changed), new SpendLimit(jdbc, changed), changed);
+        // The rest is for jobs that the user's own key pays for.
+        return new JobService(store, allowances, new AiModels(changed), new SpendLimit(jdbc, changed), null, null, null,
+                changed);
     }
 
     private QuestEngineProperties with(BigDecimal dailyLimit, Model model) {
         QuestEngineProperties old = properties;
         return new QuestEngineProperties(old.graph(), old.dailyBudget(), old.rateLimits(), old.requestSize(),
                 old.catalog(), old.policy(), old.jobs(), old.planCache(),
-                new Ai(old.ai().model(), dailyLimit, Map.of(old.ai().model(), model)), old.generation());
+                new Ai(old.ai().model(), dailyLimit, Map.of(old.ai().model(), model)), old.generation(),
+                old.ownKeys());
     }
 
     /** This service is not a Spring bean, so its transaction is made here. */

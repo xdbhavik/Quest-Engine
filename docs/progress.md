@@ -6,7 +6,15 @@ A task is done only with evidence. "Open" lists what is still needed, and from w
 The one failure was on `b02f952` (1.1), at the `graph-core` rule step, which passes now; its cause was not found. Statements
 below that CI has not run or that commits are not pushed predate this.
 
-## Handoff (2026-12-29, shutdown): start here
+## Handoff (2026-12-29, after 2.4b): start here
+
+- **2.4 and 2.4b are pushed, each with a pull request**, not merged. 2.4b (`feature/2.4b-own-keys`) is stacked on 2.4
+  (`feature/2.4-generation`), so merge 2.4 first. See their sections at the end.
+- **Next package: 2.5.** It needs a plan approved by the user, and the user asked not to start it yet.
+- PR #4 (islands and trees plan) is merged, and `main` is merged into both branches.
+- The shutdown handoff below is done: the user asked to carry on, and answered its open question.
+
+## Handoff (2026-12-29, shutdown): superseded
 
 The user asked to stop after 2.4 and not to start anything else.
 
@@ -794,6 +802,27 @@ were reviewed. The medium one is the open question. See record 0048.
 | 2.4.6 Plausibility | Done locally | `aa752a7` | Sizes are placeholders |
 | 2.4.7 Link list | Done locally | `814a77f` | |
 | 2.4.8 Contract tests | **Open** | `0cece91` | Answers are hand-written, not recorded |
+
+## 2.4b Users' own provider keys
+
+Built 2026-12-29 on `feature/2.4b-own-keys`. At `a4be8ea`, `mvnw verify`: graph-core 87, unit 1193, integration 1012,
+0 failures, 1 skipped (`MigrationIT` upgrade check, no release yet). On a freshly built stack every CI stack script and
+the restore test passed, with no warnings in the backend log. The frontend did not change, and CI has not run on this
+branch. The first independent run found `check-jobs.sh` broken by `V17`, fixed in `9670897`. `reviewer` found no path
+from one user's key to another and no key leak; its two medium findings (prompts logged at DEBUG, a removed key coming
+back) and three low ones were fixed and checked. See record 0049.
+
+| Task | Status | Commits | Open |
+| --- | --- | --- | --- |
+| 2.4b.1 Encrypted storage | Done locally | `c836dd3`, `25a7055` | |
+| 2.4b.2 Add, check, remove | Done locally, unproven | `ccfa6d1`, `aa0d4d8` | No real provider check |
+| 2.4b.3 Owner's key at the call | Done locally | `a6bd7a4`, `82e4862` | No request endpoint until 2.6 |
+| 2.4b.4 Accounting and limits | Done locally | `bce7162` | Limits are placeholders |
+| 2.4b.5 Isolation and leaks | Done locally | `52d4e66`, `747553b` | |
+| 2.4.4 Rejected calls (user, 2026-12-29) | Done locally | `699a88b`, `b23ddef` | Anthropic may report no credit as a 400 |
+
+Off until a provider is listed in `own-keys.providers` after its terms are checked, and `USER_KEYS_SECRET_V1` is set.
+`bash ./mvnw` fails on this machine at the Maven download's checksum; `mvnw.cmd` passes with the same expected value.
 
 ## Plan change: islands and sakura trees
 
