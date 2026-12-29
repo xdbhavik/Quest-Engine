@@ -145,6 +145,44 @@ class CachePrivacyIT extends SharedPlansTest {
         assertThat(events("REPORTED")).isEqualTo(1);
     }
 
+    @Test
+    void deletingACopyRemovesItsLinksFromTheLogAndNoOthers() throws Exception {
+        transaction.executeWithoutResult(status ->
+                cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
+        ApiClient bob = signIn("bobbert", ACCEPTED);
+        ApiClient ann = signIn("annabel", ACCEPTED);
+        UUID kept = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
+        UUID copy = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
+        assertThat(bob.post("/api/roadmaps/" + copy + "/cache-report", null).statusCode()).isEqualTo(204);
+
+        assertThat(ann.delete("/api/roadmaps/" + copy).statusCode()).isEqualTo(404);
+        assertThat(rows("cache_events")).as("nobody else can do it").contains(copy.toString());
+        assertThat(bob.delete("/api/roadmaps/" + copy).statusCode()).isEqualTo(204);
+
+        assertThat(rows("cache_events")).doesNotContain(copy.toString()).contains(kept.toString());
+        assertThat(events("SERVED")).isEqualTo(2);
+        assertThat(events("REPORTED")).isEqualTo(1);
+    }
+
+    /** Otherwise a roadmap could be gone with its link left in the log. */
+    @Test
+    void aCopyIsNotDeletedIfItsLinksCannotBe() throws Exception {
+        transaction.executeWithoutResult(status ->
+                cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
+        ApiClient bob = signIn("bobbert", ACCEPTED);
+        UUID copy = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
+        jdbc.sql("ALTER TABLE cache_events ADD CONSTRAINT test_refuses CHECK (kind <> 'SERVED' "
+                + "OR roadmap_id IS NOT NULL)").update();
+        try {
+            assertThat(bob.delete("/api/roadmaps/" + copy).statusCode()).isEqualTo(500);
+        } finally {
+            jdbc.sql("ALTER TABLE cache_events DROP CONSTRAINT test_refuses").update();
+        }
+
+        assertThat(bob.get("/api/roadmaps/" + copy).statusCode()).isEqualTo(200);
+        assertThat(rows("cache_events")).contains(copy.toString());
+    }
+
     /** Runs a job, whose input holds the user's own words, through the real worker. */
     private UUID generate(String username) {
         handler.will(job -> new JobOutcome.Succeeded(() -> {

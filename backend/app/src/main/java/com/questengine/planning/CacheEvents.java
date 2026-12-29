@@ -1,7 +1,9 @@
 package com.questengine.planning;
 
+import com.questengine.blueprint.RoadmapDeleted;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -34,6 +36,15 @@ class CacheEvents {
         jdbc.sql("UPDATE cache_events SET roadmap_id = NULL "
                 + "WHERE roadmap_id IN (SELECT id FROM roadmaps WHERE owner_id = ?)")
                 .param(userId)
+                .update();
+    }
+
+    /** Forgets that a roadmap was a copy when its owner deletes it. The events themselves stay. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    void unlink(RoadmapDeleted deleted) {
+        jdbc.sql("UPDATE cache_events SET roadmap_id = NULL WHERE roadmap_id = ?")
+                .param(deleted.roadmapId())
                 .update();
     }
 
