@@ -41,10 +41,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * for three jobs. No handler exists, so the test is the only worker.
  */
 @SpringBootTest(properties = {"quest-engine.jobs.sweep=1h", "quest-engine.ai.daily-spend-limit=10",
-        "quest-engine.ai.models.[placeholder-model].job-input-tokens=1500000",
-        "quest-engine.ai.models.[placeholder-model].job-output-tokens=1500000",
-        "quest-engine.ai.models.[placeholder-model].input-price=1",
-        "quest-engine.ai.models.[placeholder-model].output-price=1"})
+        "quest-engine.ai.models.[anthropic/placeholder-model].job-input-tokens=1500000",
+        "quest-engine.ai.models.[anthropic/placeholder-model].job-output-tokens=1500000",
+        "quest-engine.ai.models.[anthropic/placeholder-model].input-price=1",
+        "quest-engine.ai.models.[anthropic/placeholder-model].output-price=1"})
 @Import(PostgresContainer.class)
 @ExtendWith(OutputCaptureExtension.class)
 class SpendLimitIT {
@@ -219,7 +219,8 @@ class SpendLimitIT {
     private Job claimAfterRestart(BigDecimal price) {
         Model old = properties.ai().models().get(properties.ai().model());
         QuestEngineProperties changed = with(properties.ai().dailySpendLimit(), new Model(old.plansPerMonth(),
-                old.jobInputTokens(), old.jobOutputTokens(), price, price));
+                old.jobInputTokens(), old.jobOutputTokens(), price, price, null,
+                false));
         AiModels models = new AiModels(changed);
         JobStore restarted = new JobStore(jdbc, json, entities, models, usage, allowances, transactions, changed);
         return transaction.execute(status -> restarted.claim(Set.of(JobKind.GENERATE), UUID.randomUUID(),
@@ -230,7 +231,7 @@ class SpendLimitIT {
     private JobService with(BigDecimal dailyLimit, int plansPerMonth) {
         Model old = properties.ai().models().get(properties.ai().model());
         QuestEngineProperties changed = with(dailyLimit, new Model(plansPerMonth, old.jobInputTokens(),
-                old.jobOutputTokens(), old.inputPrice(), old.outputPrice()));
+                old.jobOutputTokens(), old.inputPrice(), old.outputPrice(), null, false));
         return new JobService(store, allowances, new AiModels(changed), new SpendLimit(jdbc, changed), changed);
     }
 

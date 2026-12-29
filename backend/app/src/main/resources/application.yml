@@ -93,6 +93,9 @@ management:
         "[http.server.requests]": true
 
 logging:
+  level:
+    # The model connectors log the whole request, with the user's words, when an answer has no content.
+    org.springframework.ai: "off"
   structured:
     format:
       console: ecs
@@ -134,17 +137,19 @@ quest-engine:
     enabled: false
     expiry: 90d
     cleanup-cron: "0 15 4 * * *"
-  # PLACEHOLDERS, all of them, for internal use. Package 2.4 chooses the model and package 4.10 sets published values.
+  # PLACEHOLDERS, all of them, for internal use. The user chooses the model after a trial, and package 4.10 sets
+  # published values. A model is named provider/model, and our key for the provider comes from the environment, such as
+  # ANTHROPIC_API_KEY. Changing the model is a restart; list the old one until its jobs have ended.
   # Money is in US dollars, prices for a million tokens, and token limits for a whole job with all its attempts. The
   # daily limit is for all users together, from midnight UTC. A change needs a restart but no migration.
   ai:
-    model: placeholder-model
+    model: anthropic/placeholder-model
     daily-spend-limit: 5
     models:
-      "[placeholder-model]":
+      "[anthropic/placeholder-model]":
         plans-per-month: 10
-        job-input-tokens: 30000
-        job-output-tokens: 48000
+        job-input-tokens: 45000
+        job-output-tokens: 24000
         input-price: 3
         output-price: 15
   # PLACEHOLDERS: neither plan gives values for the settings below.

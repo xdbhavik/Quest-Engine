@@ -92,14 +92,20 @@ public record QuestEngineProperties(
 
     /**
      * One model. A user may have {@code plansPerMonth} successful jobs in a UTC month. A whole job, all its attempts
-     * together, may use {@code jobInputTokens} and {@code jobOutputTokens}. Prices are US dollars for a million tokens.
+     * together, may use {@code jobInputTokens} and {@code jobOutputTokens}. Prices are US dollars for a million tokens:
+     * the paid price also where a free tier is used, or the spend limit would not work.
+     *
+     * <p>The rest is for models that take it. {@code reasoningEffort} is sent as it is, and null leaves the model's own
+     * default. {@code jsonSchema} says that the provider can hold the model to a JSON schema.
      */
     public record Model(
             @Min(1) int plansPerMonth,
             @Min(1) int jobInputTokens,
             @Min(1) int jobOutputTokens,
             @NotNull @Positive BigDecimal inputPrice,
-            @NotNull @Positive BigDecimal outputPrice) {
+            @NotNull @Positive BigDecimal outputPrice,
+            @Pattern(regexp = "[a-z]{1,20}") String reasoningEffort,
+            boolean jsonSchema) {
     }
 
     /** Where the privacy policy and its approvals are. */

@@ -19,6 +19,8 @@
     <java.version>21</java.version>
     <!-- 6.x is the line built against Spring 6 and Boot 3; 7.x needs Spring 7. -->
     <shedlock.version>6.10.0</shedlock.version>
+    <!-- 1.1.x is the line built against Boot 3.5; 2.x needs Boot 4. -->
+    <spring-ai.version>1.1.8</spring-ai.version>
   </properties>
 
   <dependencies>
@@ -74,6 +76,12 @@
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-provider-jdbc-template</artifactId>
       <version>${shedlock.version}</version>
+    </dependency>
+    <!-- The plain libraries, not the starters, so nothing configures itself or calls a model. -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-anthropic</artifactId>
+      <version>${spring-ai.version}</version>
     </dependency>
     <dependency>
       <groupId>io.micrometer</groupId>

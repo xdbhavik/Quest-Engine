@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** A unit is reserved with the job or not at all, and never more units than the limit. */
 @SpringBootTest(properties = {"quest-engine.jobs.sweep=1h",
-        "quest-engine.ai.models.[placeholder-model].plans-per-month=2"})
+        "quest-engine.ai.models.[anthropic/placeholder-model].plans-per-month=2"})
 @Import(PostgresContainer.class)
 class AllowanceReserveIT {
 
@@ -61,9 +61,9 @@ class AllowanceReserveIT {
     void aJobReservesOneUnitOfItsModelsAllowanceForTheMonth() {
         Job job = submit(ann, "k1").job();
 
-        assertThat(job.model()).isEqualTo("placeholder-model");
+        assertThat(job.model()).isEqualTo("anthropic/placeholder-model");
         Map<String, Object> row = jdbc.sql("SELECT * FROM ai_allowances").query().singleRow();
-        assertThat(row).containsEntry("user_id", ann).containsEntry("model", "placeholder-model")
+        assertThat(row).containsEntry("user_id", ann).containsEntry("model", "anthropic/placeholder-model")
                 .containsEntry("reserved", 1).containsEntry("used", 0);
         assertThat(((java.sql.Date) row.get("period_start")).toLocalDate())
                 .isEqualTo(LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1));
