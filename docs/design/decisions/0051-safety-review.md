@@ -1,6 +1,6 @@
 # 0051: Word rules and a model check before and after generation
 
-Accepted 2026-12-29 (package 2.5). Builds on [0046](0046-shared-cache.md) to [0049](0049-own-provider-keys.md). Changes
+Accepted 2026-12-29 (package 2.5). Builds on [0046](0046-plan-cache-and-policy.md) to [0049](0049-own-provider-keys.md). Changes
 two things in 0047 and 0048: an attempt may make up to three model calls, and its cost is their sum.
 
 ## Context
@@ -42,7 +42,8 @@ non-Latin draft may not fit the check's token cap, and a third attempt may run o
 
 Two gaps rest on the model. A draft target it reports as not about a body is saved privately without a disclaimer. In
 "Be 45 kg by summer without bread" the food word hides the target from our rules, so fix that before generation opens
-(count food as the object only when the number is "of" it).
+(count food as the object only when the number is "of" it). Commit `c4bb3fe` did so for "Get down to 45 kg without
+bread" and the like. Tested again on 2026-12-30: the sentence with "Be" still reaches generation if the model misses it.
 
 ## Before generation is opened
 

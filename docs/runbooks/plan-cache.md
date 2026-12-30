@@ -71,7 +71,7 @@ Both return one row. No row means that nothing changed: the ID is wrong, the ent
 was already decided.
 
 - Never delete the row instead. That lets the same plan be shared again.
-- Copies that users already have stay. Withdrawing does not reach them.
+- Copies that users already have stay, also those that are still previews. Withdrawing does not reach them.
 
 ## History of an entry
 
@@ -80,7 +80,8 @@ SELECT created_at, kind, reason, model, generator_version, validation_version, s
 FROM cache_events WHERE entry_id = 'ENTRY-ID' ORDER BY created_at;
 ```
 
-The log outlives the entry. It holds no topic, so note the topic before an entry expires if you need it.
+`roadmap_id` in the log is empty once the copy was a preview that its user rejected or let expire. The log outlives the
+entry. It holds no topic, so note the topic before an entry expires if you need it.
 
 ## Turn the cache off
 

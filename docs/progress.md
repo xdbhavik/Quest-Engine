@@ -6,7 +6,14 @@ A task is done only with evidence. "Open" lists what is still needed, and from w
 The one failure was on `b02f952` (1.1), at the `graph-core` rule step, which passes now; its cause was not found. Statements
 below that CI has not run or that commits are not pushed predate this.
 
-## Handoff (2026-12-30, 2.5 finished): start here
+## Handoff (2026-12-30, 2.6 built): start here
+
+- **2.6 is built on `feature/2.6-preview-acceptance`**, local only. It still needs the reviewer, one uninterrupted
+  `mvnw verify`, and the user's approval to push. See its section at the end.
+- Generation is still off. Before it can be opened: the list in the 2.5 handoff below. The food-wording gap was tested
+  again and is **still open** for "Be 45 kg by summer without bread".
+
+## Handoff (2026-12-30, 2.5 finished): superseded
 
 - **2.5 is built, reviewed and verified**, pushed to `feature/2.5-safety-review` with a pull request into `main` that
   the user merges. See its section at the end.
@@ -870,3 +877,23 @@ review passed it. The enrollment check's speed limit was missed once while Maven
 | 2.5.3 Health plans | Done locally | `2f3daf9`, `5c89bef` | Needs approved bounds |
 | 2.5.4 Block and explain | Done locally | `8e90fd9`, `73419d1` | 2.6 repeats the leak test on previews |
 | 2.5.5 Reviewer approval | **Open** | `0787d06` | A qualified reviewer |
+
+## 2.6 Preview and acceptance
+
+Built 2026-12-30 from `prompts/2.6-plan.md` with fake models only. Not pushed, not reviewed. Design:
+[0052](design/decisions/0052-preview-and-acceptance.md).
+
+Tests at `c1d64ae`: graph-core 87, unit 1495, integration 1217, 0 failures, 1 skipped (`MigrationIT`, previous release).
+**This was not one run.** A full `mvnw verify` was stopped from outside when the machine ran low on memory, after the unit
+tests and 31 integration classes; the other 60 classes then ran in six batches. `scripts/ci/check-jobs.sh` was changed
+and only its syntax checked, as the user's stack was running.
+
+| Task | Status | Commits | Main evidence |
+| --- | --- | --- | --- |
+| 2.6.1 Ask for a plan | Done locally | `c9273d8`, `c1d64ae` | `GenerateIT`, `GenerateOffIT`, `PreviewLeakIT` |
+| 2.6.2 Hidden preview | Done locally | `2aa095a`, `f653c3a`, `c1d64ae` | `HiddenPreviewIT`, `PreviewIT`, `GenerationJobSchemaIT` |
+| 2.6.3 Accept once | Done locally | `2a3a12f` | `PreviewAcceptIT` |
+| 2.6.4 Reject, expire, clean up | Done locally | `2534550` | `PreviewEndIT` |
+| 2.6.5 Measures | Done locally | `4b8fd1e` | `PlanMetricsIT` |
+
+Open: the review; the CI scripts on a fresh stack; the preview lifetime (7 days) and wishes limit (500) are placeholders.
