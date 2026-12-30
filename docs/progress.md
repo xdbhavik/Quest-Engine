@@ -8,12 +8,10 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-30, 2.5 finished): start here
 
-- **2.5 is built, reviewed and verified** on `feature/2.5-safety-review`, **local only**. Pushing it and opening a pull
-  request waits for the user's yes. See its section at the end.
-- **PR #8** (`fix/job-stream-test-timing`) now holds the `JobStreams` fix the user approved. Its CI passes; the user
-  merges it. **After that, merge `main` into the 2.5 branch:** `JobStreams.java` conflicts (keep
-  `messages.describe(job)` in `advance`, or `message` and `healthNotice` disappear) and `JobStreamsTest` needs 2.5's
-  constructor arguments. Run the full tests after resolving.
+- **2.5 is built, reviewed and verified**, pushed to `feature/2.5-safety-review` with a pull request into `main` that
+  the user merges. See its section at the end.
+- PR #8 (the `JobStreams` fix) is merged and `main`'s CI is green. `main` is merged into the 2.5 branch; there
+  `mvnw verify` gave graph-core 87, unit 1487, integration 1082, 0 failures, 1 skipped.
 - **Next package: 2.6**, which needs a plan the user approves.
 - Before generation can be opened: the safety policy, a health reviewer, real models and keys, a paid trial of the check
   and the food-wording gap in [record 0051](design/decisions/0051-safety-review.md).

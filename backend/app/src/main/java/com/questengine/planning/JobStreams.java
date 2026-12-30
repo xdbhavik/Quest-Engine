@@ -3,6 +3,7 @@ package com.questengine.planning;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.error.ApiException;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -74,8 +75,11 @@ class JobStreams implements SmartLifecycle {
         }
         Stream stream = new Stream(job);
         open.add(stream);
-        stream.follow(senders.scheduleWithFixedDelay(stream::tick, 0, settings.poll().toNanos(),
-                TimeUnit.NANOSECONDS));
+        // The first state goes out with the response's headers, on the request's own thread. A sender that did it could
+        // write to the response while the request is still leaving the filters, which write to it as well.
+        stream.show(job);
+        long poll = settings.poll().toNanos();
+        stream.follow(senders.scheduleWithFixedDelay(stream::tick, poll, poll, TimeUnit.NANOSECONDS));
         return stream.emitter;
     }
 
@@ -129,37 +133,54 @@ class JobStreams implements SmartLifecycle {
             }
         }
 
-        synchronized void tick() {
+        void tick() {
+            step(() -> store.find(jobId).ifPresentOrElse(this::advance, this::complete));
+        }
+
+        /** Sends the job as the caller has just read it. */
+        void show(Job job) {
+            step(() -> advance(job));
+        }
+
+        /** Whatever goes wrong, the place is given back and the request ends: nobody else would end it. */
+        private synchronized void step(Runnable work) {
             if (closed.get()) {
                 return;
             }
             try (JobLog ignored = JobLog.of(jobId)) {
-                Job job = store.find(jobId).orElse(null);
-                if (job == null) {
-                    complete();
-                    return;
-                }
-                Seen seen = new Seen(job.status(), job.attempts(), job.resultVersionId(), job.errorCode());
-                if (!Objects.equals(seen, last)) {
-                    send(SseEmitter.event().name("job").data(messages.describe(job), MediaType.APPLICATION_JSON));
-                    last = seen;
-                } else if (System.nanoTime() - lastSent >= settings.heartbeat().toNanos()) {
-                    send(SseEmitter.event().comment("heartbeat"));
-                }
-                if (job.status().isFinished() || System.nanoTime() >= end) {
-                    complete();
-                }
-            } catch (IOException | IllegalStateException ex) {
+                work.run();
+            } catch (UncheckedIOException ex) {
                 // The reader has gone. The container closes the connection.
                 release();
+            } catch (IllegalStateException ex) {
+                log.warn("Could not send the state of job {}", jobId, ex);
+                release();
+                emitter.completeWithError(ex);
             } catch (RuntimeException ex) {
                 log.error("Could not follow job {}", jobId, ex);
                 complete();
             }
         }
 
-        private void send(SseEmitter.SseEventBuilder event) throws IOException {
-            emitter.send(event);
+        private void advance(Job job) {
+            Seen seen = new Seen(job.status(), job.attempts(), job.resultVersionId(), job.errorCode());
+            if (!Objects.equals(seen, last)) {
+                send(SseEmitter.event().name("job").data(messages.describe(job), MediaType.APPLICATION_JSON));
+                last = seen;
+            } else if (System.nanoTime() - lastSent >= settings.heartbeat().toNanos()) {
+                send(SseEmitter.event().comment("heartbeat"));
+            }
+            if (job.status().isFinished() || System.nanoTime() >= end) {
+                complete();
+            }
+        }
+
+        private void send(SseEmitter.SseEventBuilder event) {
+            try {
+                emitter.send(event);
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
             lastSent = System.nanoTime();
         }
 
