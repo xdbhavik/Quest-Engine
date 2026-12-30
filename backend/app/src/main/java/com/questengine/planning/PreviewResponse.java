@@ -38,4 +38,10 @@ record PreviewResponse(
 
     record Disclaimer(String title, String text) {
     }
+
+    /** Spring logs answers through this. The plan must never reach a log. */
+    @Override
+    public String toString() {
+        return "PreviewResponse[***]";
+    }
 }

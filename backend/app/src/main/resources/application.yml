@@ -98,6 +98,10 @@ logging:
     org.springframework.ai: "off"
     # At DEBUG it writes every request as it came in, headers and body, so passwords, sessions and provider keys.
     org.apache.coyote: info
+    # Below INFO they repeat what a refused body holds: at DEBUG the value that could not be read, at TRACE each field
+    # that broke a rule.
+    org.springframework.web.method.HandlerMethod: info
+    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: info
     # At DEBUG it writes every request to a model provider, with the user's words.
     org.springframework.web.client: info
     # At DEBUG or TRACE these write the values that go into statements, so inputs, plans and names.

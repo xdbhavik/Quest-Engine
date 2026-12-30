@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks planning jobs through the frontend proxy of a running local stack: read a job, then follow its events and see
-# each one arrive while the stream is still open, which a buffering proxy would hold back. Nothing works on jobs yet, so
-# the job is written to the database and moved there. Removes the rows it created.
+# each one arrive while the stream is still open, which a buffering proxy would hold back. A stack without an approved
+# safety policy makes no plans, so the job is written to the database and moved there, and asking for a plan must answer
+# with 503. Removes the rows it created.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -19,7 +20,8 @@ psql_db() { docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTG
 sha256() { printf '%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1; }
 # Buckets whose names depend on the client address.
 address_buckets() {
-  echo "SELECT bucket FROM rate_limit_counters WHERE bucket LIKE 'auth:ip:%' OR bucket LIKE 'auth:user-ip:%';" | psql_db
+  echo "SELECT bucket FROM rate_limit_counters WHERE bucket LIKE 'auth:ip:%' OR bucket LIKE 'auth:user-ip:%'
+    OR bucket LIKE 'generation:ip:%';" | psql_db
 }
 
 # Those that existed before this run belong to someone else and are left alone.
@@ -37,6 +39,9 @@ cleanup() {
     if [ -n "$user_id" ]; then echo "DELETE FROM spring_session WHERE principal_name = '$user_id';"; fi
     echo "DELETE FROM users WHERE username = '$username';"
     echo "DELETE FROM rate_limit_counters WHERE bucket = 'auth:user:$(sha256 "$email")';"
+    if [ -n "$user_id" ]; then
+      echo "DELETE FROM rate_limit_counters WHERE bucket = 'generation:user:$(sha256 "$user_id")';"
+    fi
     for bucket in $(address_buckets); do
       grep -qxF "$bucket" <<<"$before" || echo "DELETE FROM rate_limit_counters WHERE bucket = '$bucket';"
     done
@@ -92,6 +97,15 @@ job=$(echo "WITH allowance AS (INSERT INTO ai_allowances (user_id, model, period
 request GET "/api/jobs/$job" 200
 has '"status":"QUEUED"'
 request GET /api/jobs/00000000-0000-0000-0000-000000000000/events 404
+request GET "/api/jobs/$job/preview" 409
+has '"code":"PREVIEW_UNAVAILABLE"'
+
+# A topic that no catalog template has.
+request POST /api/roadmaps/generate 503 "{\"requestKey\":\"$run\",\"topic\":\"Check $run\",\"level\":\"BEGINNER\",
+  \"cost\":\"ANY\",\"keySource\":\"OURS\"}"
+has '"code":"GENERATION_UNAVAILABLE"'
+[ "$(echo "SELECT count(*) FROM generation_jobs WHERE user_id = '$user_id';" | psql_db | tr -d '\r')" = 1 ] ||
+  fail "the refused request left a job"
 
 curl --silent --show-error --no-buffer --max-time 30 -b "$jar" -o "$work/events" "$base/api/jobs/$job/events" &
 follower=$!
@@ -102,4 +116,4 @@ arrives '"status":"FAILED"'
 wait "$follower" || fail "the stream did not end with the job"
 follower=""
 
-echo "JOB CHECK PASSED: reading a job and following its events work through $base."
+echo "JOB CHECK PASSED: reading a job and following its events work through $base, and without a policy no plan is made."
