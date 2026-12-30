@@ -19,6 +19,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -73,19 +74,36 @@ class EnrollmentService {
             throw ApiException.conflict("You are already enrolled in this roadmap.",
                     Map.of("enrollmentId", existing));
         });
+        return start(userId, learner, roadmapId, source(roadmap), request, null);
+    }
+
+    /**
+     * Starts a plan that its owner has just accepted. The caller has shown that it is theirs, and holds the user row and
+     * then the roadmap. Such a plan has no placement questions, so nothing is credited.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Enrollment startAccepted(UUID userId, UUID roadmapId, PlanSource source, EnrollRequest request,
+            String healthNotice) {
+        return start(userId, learners.lock(userId), roadmapId, source, request, healthNotice);
+    }
+
+    /** The one way in which a run begins. The user row and the roadmap are held, and the version is the roadmap's. */
+    private Enrollment start(UUID userId, Learners.Learner learner, UUID roadmapId, PlanSource source,
+            EnrollRequest request, String healthNotice) {
         requireUsableTarget(request.targetDate(), learner.today());
 
-        VersionView version = versions.read(latest);
+        UUID versionId = request.versionId();
+        VersionView version = versions.read(versionId);
         Set<UUID> confirmed = new LinkedHashSet<>(request.confirmedNodeKeys());
-        Set<UUID> refused = Placement.refused(version, versions.placement(latest), request.startingLevel(), confirmed);
+        Set<UUID> refused = Placement.refused(version, versions.placement(versionId), request.startingLevel(),
+                confirmed);
         if (!refused.isEmpty()) {
             throw invalid("confirmedNodeKeys",
                     "These cannot be credited at your level, or need a prerequisite confirmed too: " + refused.size());
         }
 
-        Enrollment enrollment = enrollments.insert(userId, roadmapId,
-                source(roadmap), request,
-                request.dailyMinutes() == null ? learner.dailyBudgetMinutes() : request.dailyMinutes());
+        Enrollment enrollment = enrollments.insert(userId, roadmapId, source, request,
+                request.dailyMinutes() == null ? learner.dailyBudgetMinutes() : request.dailyMinutes(), healthNotice);
         enrollments.insertCredits(enrollment.id(), confirmed);
         enrollments.insertProgress(enrollment.id(), Placement.start(version, confirmed));
         return enrollment;
@@ -172,7 +190,10 @@ class EnrollmentService {
         if (roadmap.curated()) {
             return PlanSource.CURATED;
         }
-        return roadmap.cached() ? PlanSource.CACHED : PlanSource.MANUAL;
+        if (roadmap.cached()) {
+            return PlanSource.CACHED;
+        }
+        return roadmap.generated() ? PlanSource.GENERATED : PlanSource.MANUAL;
     }
 
     private static List<UUID> criticalPath(VersionView version, Set<UUID> done, Set<UUID> ticked) {

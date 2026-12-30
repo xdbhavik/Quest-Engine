@@ -21,6 +21,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -107,6 +108,36 @@ class JobStore {
 
     Optional<Job> find(UUID id) {
         return jdbc.sql("SELECT " + JOB + " FROM generation_jobs WHERE id = ?").param(id).query(this::job).optional();
+    }
+
+    /**
+     * As {@link #find}, holding the row until the transaction ends. It is the first lock of whoever decides about a
+     * preview: after it come the user, the roadmap and the enrollment.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Job> lock(UUID id) {
+        return jdbc.sql("SELECT " + JOB + " FROM generation_jobs WHERE id = ? FOR UPDATE").param(id).query(this::job)
+                .optional();
+    }
+
+    /** Records what accepting an open preview started. The caller holds the job. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void accept(UUID id, UUID enrollmentId) {
+        requireOpen(id, jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET preview_state = 'ACCEPTED', preview_decided_at = clock_timestamp(),
+                            enrollment_id = :enrollment, updated_at = now()
+                        WHERE id = :id AND preview_state = 'OPEN'
+                        """)
+                .param("enrollment", enrollmentId)
+                .param("id", id)
+                .update());
+    }
+
+    private static void requireOpen(UUID id, int changed) {
+        if (changed != 1) {
+            throw new IllegalStateException("The preview of job " + id + " is not open");
+        }
     }
 
     /**

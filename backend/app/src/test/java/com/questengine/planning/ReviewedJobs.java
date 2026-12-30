@@ -2,6 +2,7 @@ package com.questengine.planning;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.questengine.ApiClient;
 import com.questengine.PostgresContainer;
 import com.questengine.TestData;
@@ -12,10 +13,16 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,6 +108,7 @@ abstract class ReviewedJobs {
         jdbc.sql("DELETE FROM spring_session").update();
         Jobs.clearJobs(jdbc);
         TestData.truncateRoadmaps(jdbc);
+        jdbc.sql("DELETE FROM daily_activity_log").update();
         Jobs.clear(jdbc);
     }
 
@@ -137,6 +145,37 @@ abstract class ReviewedJobs {
     UUID queue(UUID user, PlanRequest request) {
         return jobs.submit(user, JobKind.GENERATE, GenerationInput.write(request), UUID.randomUUID().toString()).job()
                 .id();
+    }
+
+    /** The job of a plan that this user can accept. */
+    UUID preview(String username, AskedSchedule schedule) throws Exception {
+        ObjectNode input = (ObjectNode) GenerationInput.write(request("Learn Rust", null));
+        schedule.write(input);
+        UUID job = jobs.submit(id(username), JobKind.GENERATE, input, UUID.randomUUID().toString()).job().id();
+        attempt();
+        assertThat(job(job)).containsEntry("status", "SUCCEEDED").containsEntry("preview_state", "OPEN");
+        return job;
+    }
+
+    /** Another browser with the same session, as a client is not made for several threads. */
+    ApiClient again(ApiClient client) {
+        return new ApiClient(port).setCookie(ApiClient.SESSION, client.cookie(ApiClient.SESSION))
+                .setCookie(ApiClient.CSRF_COOKIE, client.cookie(ApiClient.CSRF_COOKIE));
+    }
+
+    /** Runs them at the same moment, and returns what each came to, in order. */
+    static <T> List<T> together(List<Callable<T>> work) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(work.size());
+        try (var executor = Executors.newFixedThreadPool(work.size())) {
+            List<T> results = new ArrayList<>();
+            for (Future<T> done : executor.invokeAll(work.stream().<Callable<T>>map(one -> () -> {
+                start.await();
+                return one.call();
+            }).toList(), 60, TimeUnit.SECONDS)) {
+                results.add(done.get());
+            }
+            return results;
+        }
     }
 
     /** What the worker does with the oldest job. */

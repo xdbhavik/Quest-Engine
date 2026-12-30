@@ -5,7 +5,6 @@ import static com.questengine.ApiClient.body;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.questengine.ApiClient;
 import java.net.http.HttpResponse;
 import java.time.LocalDate;
@@ -161,11 +160,6 @@ class PreviewIT extends ReviewedJobs {
     }
 
     private UUID preview(AskedSchedule schedule) throws Exception {
-        ObjectNode input = (ObjectNode) GenerationInput.write(request("Learn Rust", null));
-        schedule.write(input);
-        UUID job = jobs.submit(id("bob"), JobKind.GENERATE, input, UUID.randomUUID().toString()).job().id();
-        attempt();
-        assertThat(job(job)).containsEntry("status", "SUCCEEDED");
-        return job;
+        return preview("bob", schedule);
     }
 }

@@ -1,8 +1,13 @@
 package com.questengine.planning;
 
+import jakarta.validation.Valid;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,5 +26,13 @@ class PreviewController {
     @GetMapping("/preview")
     PreviewResponse read(@PathVariable UUID id) {
         return previews.read(id);
+    }
+
+    /** 201 if this started the quest, and 200 with the same quest if it had been started before. */
+    @PostMapping("/accept")
+    ResponseEntity<AcceptPreviewResponse> accept(@PathVariable UUID id, @Valid @RequestBody AcceptPreviewRequest body) {
+        PreviewService.Acceptance accepted = previews.accept(id, body);
+        return ResponseEntity.status(accepted.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(new AcceptPreviewResponse(accepted.enrollmentId()));
     }
 }

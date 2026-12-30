@@ -4,6 +4,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The roadmaps that wait for their owner to accept them, which {@link RoadmapRepository} does not find (task 2.6.2). They
@@ -32,5 +34,20 @@ public class PreviewRoadmaps {
                 .query((row, n) -> new Shown(row.getObject("id", UUID.class), row.getString("title"),
                         reader.read(versionId)))
                 .optional();
+    }
+
+    /**
+     * Makes it an ordinary roadmap of its owner, and holds it until the caller's transaction ends. The caller holds the
+     * job and then the owner's row.
+     *
+     * @return the roadmap's ID
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID release(UUID versionId) {
+        return jdbc.sql("UPDATE roadmaps SET preview = false, updated_at = now() "
+                + "WHERE latest_version_id = ? AND preview RETURNING id")
+                .param(versionId)
+                .query(UUID.class)
+                .single();
     }
 }

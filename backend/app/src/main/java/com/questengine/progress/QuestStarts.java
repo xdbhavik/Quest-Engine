@@ -1,11 +1,15 @@
 package com.questengine.progress;
 
+import com.questengine.blueprint.StartingLevel;
 import com.questengine.blueprint.VersionView;
 import com.questengine.identity.Learners;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** What another module needs of enrollments to offer a plan and to start it (package 2.6). */
 @Component
@@ -24,10 +28,40 @@ public class QuestStarts {
             LocalDate finishDate, LocalDate earliestDate) {
     }
 
-    private final Learners learners;
+    /**
+     * A plan that its owner has accepted.
+     *
+     * @param cached       whether it is a copy of a shared plan rather than one written for them
+     * @param dailyMinutes null for the account's daily budget
+     * @param targetDate   null for none
+     * @param healthNotice what it must always be shown with, or null if it is not about health
+     */
+    public record Accepted(UUID roadmapId, UUID versionId, boolean cached, StartingLevel level, boolean freeOnly,
+            String language, Integer dailyMinutes, LocalDate targetDate, String healthNotice) {
+    }
 
-    QuestStarts(Learners learners) {
+    private final Learners learners;
+    private final EnrollmentService enrollments;
+
+    QuestStarts(Learners learners, EnrollmentService enrollments) {
         this.learners = learners;
+        this.enrollments = enrollments;
+    }
+
+    /**
+     * Starts it, as {@code POST /api/roadmaps/{id}/enroll} does with any other roadmap. The caller has shown that it is
+     * this user's and holds the user row and then the roadmap.
+     *
+     * @return the enrollment's ID
+     * @throws com.questengine.shared.error.ApiException a 400 if the target date is past or too far off
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID start(UUID userId, Accepted plan) {
+        return enrollments.startAccepted(userId, plan.roadmapId(),
+                plan.cached() ? PlanSource.CACHED : PlanSource.GENERATED,
+                new EnrollRequest(plan.versionId(), plan.level(), List.of(), plan.dailyMinutes(), plan.targetDate(),
+                        plan.freeOnly(), plan.language()),
+                plan.healthNotice()).id();
     }
 
     /**
