@@ -91,7 +91,7 @@ class PolicyReview implements SafetyReview {
         private final ModelCalls.Asker model;
         private final HealthNote note;
         private boolean allowed;
-        /** Whether the check of the request reported any. */
+        /** Whether the request holds any, or the check of it reported one. */
         private boolean targets;
 
         Review(SafetyPolicy by, PlanRequest request, ModelCalls.Asker model, HealthNote note) {
@@ -114,13 +114,15 @@ class PolicyReview implements SafetyReview {
                 return new Refused(found.blocked());
             }
             boolean reported = BodyNumbers.areReported(words(), found.targets());
-            // A number with a unit of the body is health here, also if the model says that it is about something else.
-            if (isHealth(found) || BodyNumbers.areIn(words()) || words().anyMatch(HealthReading::isCertain)) {
+            // A number with a unit of the body is health here, also if the model says that it is about something else,
+            // unless the words around it say that too.
+            if (isHealth(found) || BodyNumbers.areIn(words())
+                    || words().map(BodyNumbers::withoutOthers).anyMatch(HealthReading::isCertain)) {
                 note.make();
             }
             // Also if only an earlier attempt found it.
             boolean health = note.isMade();
-            targets = !found.targets().isEmpty();
+            targets = !found.targets().isEmpty() || BodyNumbers.areAnyIn(words());
             Optional<Refused> refused = health ? refuseHealth(found, reported) : Optional.empty();
             if (refused.isPresent()) {
                 return refused.get();
@@ -142,8 +144,7 @@ class PolicyReview implements SafetyReview {
                 return new Refused(found.blocked());
             }
             boolean reported = BodyNumbers.areReported(texts(plan), found.targets());
-            if (isHealth(found) || plan.nodes().stream()
-                    .anyMatch(node -> BodyNumbers.areAboutABody(texts(node).filter(Objects::nonNull).toList()))) {
+            if (isHealth(found) || BodyNumbers.areAboutABody(texts(plan))) {
                 note.make();
             }
             if (note.isMade()) {
@@ -155,7 +156,7 @@ class PolicyReview implements SafetyReview {
             }
             // Shared only if nothing at all points to health: no word that may mean something else, and no number that
             // may be a target, whatever the model says that it is for.
-            boolean clear = !targets && found.targets().isEmpty() && !BodyNumbers.areIn(texts(plan))
+            boolean clear = !targets && found.targets().isEmpty() && !BodyNumbers.areAnyIn(texts(plan))
                     && words().noneMatch(text -> HealthReading.hasSign(text, true))
                     && texts(plan).noneMatch(text -> HealthReading.hasSign(text, false));
             return new Allowed(clear ? new SafetyApproval(plan, version()) : null);

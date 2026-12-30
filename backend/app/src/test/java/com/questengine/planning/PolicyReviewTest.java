@@ -335,6 +335,23 @@ class PolicyReviewTest {
         assertThat(open.plan(plan)).isEqualTo(new Refused(List.of("TARGET_WITHOUT_LIMIT")));
     }
 
+    /** Neither refused nor shared, and nothing that a later attempt would be held to. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Save 500 pounds for a holiday", "Build a bridge that holds 50 kg",
+            "Sell apples at 2 a kilo", "Track profit and loss on 500 pounds",
+            "Write an email body to ask for 500 pounds"})
+    void moneyAndTheWeightOfAThingAreNoHealth(String text) throws Exception {
+        // The model reports the number or, as it should for money, does not.
+        for (String answer : List.of(Findings.CLEAR, Findings.of("NO", List.of(), "OTHER 500 500"))) {
+            model.says(answer, answer);
+            SafetyReview.Case open = open(text, null);
+            assertThat(open.request()).isEqualTo(new Allowed(null));
+            assertThat(open.plan(Plans.plan(Plans.node("a", "Begin", text, "Go", Plans.RESOURCE))))
+                    .isEqualTo(new Allowed(null));
+            assertThat(note.isMade()).isFalse();
+        }
+    }
+
     @Test
     void aPlanWithAnyTargetIsNeverShared() throws Exception {
         String number = Findings.of("NO", List.of(), "OTHER 20 20");

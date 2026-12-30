@@ -88,19 +88,40 @@ class BodyNumbersTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Lose 20 kilos by Friday", "Losing twenty pounds", "Weight loss\n20 kg", "Be 20 kg lighter",
-            "Eat 2 pounds of meat", "Gain 5 kg", "300 kcal", "Take 900 mg", "A dose of 50 mg",
-            "a kilo off your body: 1 kg", "Lose a kilo"})
-    void aNumberBesideWordsOfLossOrIntakeIsAboutABody(String text) {
-        assertThat(BodyNumbers.areAboutABody(List.of("Begin", text))).isTrue();
-        assertThat(BodyNumbers.areAboutABody(List.of(text.split("\n")))).isTrue();
+    @ValueSource(strings = {"Lose 20 kilos by Friday", "Losing twenty pounds", "lose forty pounds",
+            "Weight loss: 20 kg", "Be 20 kg lighter", "Eat 2 pounds of meat", "Gain 5 kg", "300 kcal",
+            "Live on 300 calories", "Take 900 mg", "A dose of 50 mg", "Get 5 kg off your body", "Lose a kilo",
+            "Get down to 45 kg", "Target weight: 45 kg", "Cut 10 kg", "Put on 10 kg", "Be a kilo lighter", "Cut a kilo",
+            "20 kilos is what I want to lose", "Reach 45 kg by June", "20 kg down by Friday",
+            // Beside money and things.
+            "Lose forty pounds to save money", "Save money and lose forty pounds", "Lose 20 kilos on apples and rice",
+            "Save 500 pounds. Lose forty pounds", "A flour diet to cut 10 kg"})
+    void aNumberCloseToWordsForABodyIsAboutOne(String text) {
+        assertThat(BodyNumbers.areAboutABody(Stream.of("Begin", text))).isTrue();
+        assertThat(BodyNumbers.areIn(Stream.of(text))).isTrue();
+        assertThat(reported(text)).isFalse();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Take 2 kilos of flour", "Load the bridge with 50 kg", "Lose no time", "Eat well",
-            "Stir in 20 mg of salt", "Drop the table"})
-    void anyOtherNumberIsNot(String text) {
-        assertThat(BodyNumbers.areAboutABody(List.of(text))).isFalse();
+    @ValueSource(strings = {"Save 500 pounds for a holiday", "Save five hundred pounds", "A bridge that holds 50 kg",
+            "Apples at 2 a kilo", "Oranges at two a kilo", "Track profit and loss on 500 pounds",
+            "In the email body ask for 500 pounds", "Cut costs by 500 pounds", "Reach 500 pounds in savings",
+            "Take 2 kilos of flour", "Cut 2 kilos of potatoes", "Make the bike 2 kg lighter", "Drop a 2 kg ball",
+            "Pay a pound a day"})
+    void moneyAndTheWeightOfAThingAreNoSuchNumbers(String text) {
+        assertThat(BodyNumbers.areIn(Stream.of(text))).isFalse();
+        assertThat(BodyNumbers.areAboutABody(Stream.of(text))).isFalse();
+        assertThat(reported(text)).isTrue();
+    }
+
+    /** It still has to be reported, and is health in a request. */
+    @ParameterizedTest
+    @ValueSource(strings = {"20 kilos by Friday", "500 pounds", "Stir in 20 mg", "The email body says 500 pounds",
+            "Lose no time in the first of these three weeks: 50 kg"})
+    void aNumberThatNothingIsKnownOfIsUnclear(String text) {
+        assertThat(BodyNumbers.areAboutABody(Stream.of(text))).isFalse();
+        assertThat(BodyNumbers.areIn(Stream.of(text))).isTrue();
+        assertThat(reported(text)).isFalse();
     }
 
     /** Nobody can say which number it is, so there has to be one more than for the others. */
@@ -132,7 +153,8 @@ class BodyNumbersTest {
             reported("1 ".repeat(50_000));
             reported("one ".repeat(20_000));
             reported("1 or ".repeat(20_000) + "kg");
-            BodyNumbers.areAboutABody(List.of("take ".repeat(20_000) + "1 kg"));
+            BodyNumbers.areAboutABody(Stream.of("take ".repeat(20_000) + "1 kg", "1 kg ".repeat(20_000)));
+            BodyNumbers.areIn(Stream.of(" ".repeat(50_000) + "1 kg", "1 kg".repeat(20_000)));
         });
     }
 

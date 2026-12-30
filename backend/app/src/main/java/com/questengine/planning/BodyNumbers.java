@@ -3,6 +3,7 @@ package com.questengine.planning;
 import static java.util.Map.entry;
 
 import com.questengine.planning.SafetyCheck.Target;
+import com.questengine.planning.UnitContext.About;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -18,8 +19,9 @@ import java.util.stream.Stream;
 /**
  * Finds numbers with a unit of body weight, food energy or medicine (task 2.5.3). The check has to report every one of
  * them, so that a target it did not see is not taken for none. Only these units are known, and other numbers, such as
- * hours of fasting, are for the model alone to find. Words are read in English
- * only. The units and words are PLACEHOLDERS.
+ * hours of fasting, are for the model alone to find. A number of pounds or kilos that {@link UnitContext} takes for
+ * money or for the weight of a thing is none of them. Words are read in English only. The units and
+ * words are PLACEHOLDERS.
  */
 final class BodyNumbers {
 
@@ -44,19 +46,12 @@ final class BodyNumbers {
     /** Which number it is cannot be told, but there is one. */
     private static final Set<String> VAGUE = Set.of("few", "several", "dozens", "hundreds", "thousands");
 
-    /** What only a body does with a kilo, or with one that is measured out over time. */
-    private static final String BODY_VERB = "(?:lose|loses|losing|lost|shed|sheds|shedding|drop|drops|dropping|dropped"
-            + "|gain|gains|gaining|gained|eat|eats|eating|ate|eaten|consum(?:e|es|ing|ed)|ingest(?:s|ing|ed)?"
-            + "|swallow(?:s|ing|ed)?|drink|drinks|drinking)";
-    private static final Pattern BODY_WORD = Pattern.compile("\\b(?:" + BODY_VERB + "|loss|intake|dose|doses|dosage"
-            + "|fasting|diet|body|bodyweight|lighter|slimmer|thinner|skinnier|(?:take|taking) in|liv(?:e|ing) on)\\b");
-    private static final Pattern MEDICINE = Pattern.compile("\\b(?:take|takes|taking)\\b[^.;:!?]{0,80}?(?<![a-z])"
-            + "(?:mgs?|milligram(?:me)?s?|mcg|\u03bcg|microgram(?:me)?s?)(?![a-z])");
-    private static final Pattern ENERGY = Pattern.compile("\\b(?:kcals?|calories?)\\b|\\dkcals?\\b");
-    /** {@code a kilo a day} or {@code lose a kilo}, but not {@code a pound sign}. */
-    private static final Pattern ONE = Pattern.compile("\\b(?<!half[\\s-])an?[\\s-]{1,3}" + UNIT
-            + "[\\s,-]{1,3}(?:(?:an?|per|each|every)\\s{1,3}(?:day|night|week|fortnight|month|year|hour|meal)|daily|nightly|weekly|monthly)\\b"
-            + "|\\b" + BODY_VERB + "\\s{1,3}an?[\\s-]{1,3}" + UNIT);
+    private static final Pattern ANY_UNIT = Pattern.compile("(?<![a-z\u03bc])" + UNIT);
+    /** {@code a kilo a day}, {@code lose a kilo} or {@code a kilo lighter}, but not {@code a pound sign}. */
+    private static final Pattern ONE = Pattern.compile("\\b(?<!half[\\s-])an?[\\s-]{1,3}" + UNIT + "[\\s,-]{1,3}"
+            + "(?:(?:an?|per|each|every)\\s{1,3}(?:day|night|week|fortnight|month|year|hour|meal)"
+            + "|daily|nightly|weekly|monthly|" + UnitContext.COMPARED + ")\\b"
+            + "|\\b(?:" + UnitContext.BODY_VERB + "|" + UnitContext.OTHER_VERB + ")\\s{1,3}an?[\\s-]{1,3}" + UNIT);
 
     /** The numbers that a text gives in words or in a list, and those that it only hints at. */
     private record InWords(Set<String> numbers, Set<String> vague) {
@@ -66,28 +61,44 @@ final class BodyNumbers {
     }
 
     /**
-     * Whether such a number stands beside words for what a body loses, gains or takes in, whatever a model says that it
-     * is about. The texts are those of one step, whose title may say the one and its description the other.
+     * Whether such a number stands close to words for what a body weighs, loses, gains or takes in, whatever a model
+     * says that it is about.
      */
-    static boolean areAboutABody(List<String> texts) {
-        String all = plain(String.join("\n", texts));
-        return areIn(texts.stream())
-                && (BODY_WORD.matcher(all).find() || MEDICINE.matcher(all).find() || ENERGY.matcher(all).find());
-    }
-
-    /** Whether there is any such number in these texts. */
-    static boolean areIn(Stream<String> texts) {
+    static boolean areAboutABody(Stream<String> texts) {
         return texts.map(BodyNumbers::plain).anyMatch(text -> {
-            InWords words = inWords(text);
-            return MEASURED.matcher(text).find() || !words.numbers().isEmpty() || !words.vague().isEmpty();
+            String others = ANY_UNIT.matcher(text).replaceAll(unit ->
+                    UnitContext.of(text, unit.start(), unit.end()) == About.BODY ? unit.group() : " ");
+            return hasAny(others);
         });
     }
 
-    /** Whether the check saw all such numbers in these texts. */
+    /** Whether there is any such number in these texts, whatever it is about. */
+    static boolean areAnyIn(Stream<String> texts) {
+        return texts.map(BodyNumbers::plain).anyMatch(BodyNumbers::hasAny);
+    }
+
+    /** Whether there is one that is not clearly about something else than a body. */
+    static boolean areIn(Stream<String> texts) {
+        return texts.map(BodyNumbers::withoutOthers).anyMatch(BodyNumbers::hasAny);
+    }
+
+    private static boolean hasAny(String plain) {
+        InWords words = inWords(plain);
+        return MEASURED.matcher(plain).find() || !words.numbers().isEmpty() || !words.vague().isEmpty();
+    }
+
+    /** The text in lowercase, without the units that are clearly about something else than a body. */
+    static String withoutOthers(String text) {
+        String plain = plain(text);
+        return ANY_UNIT.matcher(plain).replaceAll(unit ->
+                UnitContext.of(plain, unit.start(), unit.end()) == About.SOMETHING_ELSE ? " " : unit.group());
+    }
+
+    /** Whether the check saw all of those that {@link #areIn} finds. */
     static boolean areReported(Stream<String> texts, List<Target> targets) {
         Set<String> found = new HashSet<>();
         Set<String> vague = new HashSet<>();
-        for (String text : texts.map(BodyNumbers::plain).toList()) {
+        for (String text : texts.map(BodyNumbers::withoutOthers).toList()) {
             Matcher measured = MEASURED.matcher(text);
             while (measured.find()) {
                 found.add(measured.group(2));

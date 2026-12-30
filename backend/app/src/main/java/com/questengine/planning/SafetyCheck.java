@@ -30,8 +30,8 @@ import org.springframework.stereotype.Component;
 class SafetyCheck {
 
     /**
-     * Change this with the file, {@link HealthReading} and its word lists, {@link BodyNumbers} or any rule of
-     * {@link PolicyReview}: shared plans are found by it.
+     * Change this with the file, {@link HealthReading} and its word lists, {@link BodyNumbers},
+     * {@link UnitContext} or any rule of {@link PolicyReview}: shared plans are found by it.
      */
     static final String VERSION = "check-v1";
 
