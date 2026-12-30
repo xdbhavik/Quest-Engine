@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.questengine.identity.Learners;
 import com.questengine.progress.QuestStarts;
 import com.questengine.shared.error.ApiException;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,9 +24,10 @@ class GenerationService {
     private final SafetyReview safety;
     private final ModelChoices choices;
     private final CurrentVersions versions;
+    private final ApplicationEventPublisher events;
 
     GenerationService(Learners learners, QuestStarts quests, JobService jobs, ReadyPlans ready, SafetyReview safety,
-            ModelChoices choices, CurrentVersions versions) {
+            ModelChoices choices, CurrentVersions versions, ApplicationEventPublisher events) {
         this.learners = learners;
         this.quests = quests;
         this.jobs = jobs;
@@ -32,6 +35,7 @@ class GenerationService {
         this.safety = safety;
         this.choices = choices;
         this.versions = versions;
+        this.events = events;
     }
 
     /**
@@ -45,6 +49,7 @@ class GenerationService {
      */
     @Transactional
     GenerateResponse ask(UUID userId, GenerateRequest request) {
+        long asked = System.nanoTime();
         Learners.Learner learner = learners.lock(userId);
         ObjectNode input = request.input();
         Optional<Job> earlier = jobs.earlier(userId, JobKind.GENERATE, input, request.requestKey(),
@@ -55,7 +60,10 @@ class GenerationService {
         quests.requireUsableTarget(request.targetDate(), learner.today());
         return switch (ready.find(userId, request.plan(), request.templateDeclined(), request.newPlan(),
                 () -> current(request))) {
-            case ReadyPlan.Template template -> new GenerateResponse(null, template.roadmapId());
+            case ReadyPlan.Template template -> {
+                events.publishEvent(new PlanReady(PlanOrigin.CURATED, Duration.ofNanos(System.nanoTime() - asked)));
+                yield new GenerateResponse(null, template.roadmapId());
+            }
             case ReadyPlan.Copy copy -> new GenerateResponse(
                     jobs.cached(userId, input, request.requestKey(), request.keySource(), copy).id(), null);
             case ReadyPlan.None none -> new GenerateResponse(jobs.submit(userId, JobKind.GENERATE, input,

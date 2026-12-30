@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.CannotCreateTransactionException;
@@ -40,18 +41,21 @@ class JobStore {
     private final AiModels models;
     private final AiUsage usage;
     private final Allowances allowances;
+    private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
     private final Duration saveTimeout;
     private final Duration previewLifetime;
 
     JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, AiModels models, AiUsage usage,
-            Allowances allowances, PlatformTransactionManager transactions, QuestEngineProperties properties) {
+            Allowances allowances, ApplicationEventPublisher events, PlatformTransactionManager transactions,
+            QuestEngineProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.entities = entities;
         this.models = models;
         this.usage = usage;
         this.allowances = allowances;
+        this.events = events;
         this.transaction = new TransactionTemplate(transactions);
         this.saveTimeout = properties.jobs().saveTimeout();
         this.previewLifetime = properties.preview().lifetime();
@@ -94,7 +98,7 @@ class JobStore {
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Job> insertCached(UUID userId, KeySource keySource, JsonNode input, String requestKey,
             ReadyPlan.Copy plan) {
-        return jdbc.sql("""
+        Optional<Job> cached = jdbc.sql("""
                         INSERT INTO generation_jobs (user_id, kind, status, model, key_source, attempt_cost_max, input_json,
                             client_request_key, deadline_at, result_version_id, safety_version, plan_source,
                             preview_state, preview_at, preview_expires_at)
@@ -113,6 +117,19 @@ class JobStore {
                 .param("lifetime", seconds(previewLifetime))
                 .query(this::job)
                 .optional();
+        cached.ifPresent(job -> announce(job.id()));
+        return cached;
+    }
+
+    /** Says how long the user waited for a preview that was just stored, by the database's clock alone. */
+    private void announce(UUID id) {
+        jdbc.sql("SELECT plan_source, extract(epoch FROM preview_at - created_at) AS waited FROM generation_jobs "
+                + "WHERE id = ? AND preview_state = 'OPEN'")
+                .param(id)
+                .query((row, number) -> new PlanReady(PlanOrigin.valueOf(row.getString("plan_source")),
+                        Duration.ofMillis(row.getBigDecimal("waited").movePointRight(3).longValue())))
+                .optional()
+                .ifPresent(events::publishEvent);
     }
 
     /** Whether the user has a job with this request key, whatever it asked for. */
@@ -305,9 +322,10 @@ class JobStore {
     /**
      * Records how an attempt ended. It is the only way to record a result. In one transaction it locks the job, checks
      * that it is still this owner's and in time, saves the result, sets the status and, if the job is over, settles its
-     * allowance. A plan that a GENERATE job saved is then a preview, whose time runs from now. It writes nothing, returning false, if the job is no longer this owner's or its deadline has passed, and
-     * nothing if the save step throws. The database ends the transaction, and the connection with it, once it is
-     * {@code saveTimeout} old, so a save that hangs cannot keep the job locked.
+     * allowance. A plan that a GENERATE job saved is then a preview, whose time runs from now. It writes nothing,
+     * returning false, if the job is no longer this owner's or its deadline has passed, and nothing if the save step
+     * throws. The database ends the transaction, and the connection with it, once it is {@code saveTimeout} old, so a
+     * save that hangs cannot keep the job locked.
      */
     @Transactional
     boolean finish(UUID id, UUID owner, JobOutcome outcome, int maxAttempts) {
@@ -406,8 +424,10 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .optional();
-        ended.ifPresent(job -> close(job,
-                status == JobStatus.SUCCEEDED ? AttemptOutcome.SUCCEEDED : AttemptOutcome.FAILED));
+        ended.ifPresent(job -> {
+            close(job, status == JobStatus.SUCCEEDED ? AttemptOutcome.SUCCEEDED : AttemptOutcome.FAILED);
+            announce(job.id());
+        });
         return ended.isPresent();
     }
 

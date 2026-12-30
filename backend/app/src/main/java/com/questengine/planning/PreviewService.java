@@ -6,6 +6,7 @@ import com.questengine.identity.OwnerCheck;
 import com.questengine.progress.QuestStarts;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,9 +22,10 @@ class PreviewService {
     private final QuestStarts quests;
     private final JobMessages messages;
     private final Learners learners;
+    private final ApplicationEventPublisher events;
 
     PreviewService(JobStore store, OwnerCheck owners, PreviewStates states, PreviewRoadmaps roadmaps,
-            QuestStarts quests, JobMessages messages, Learners learners) {
+            QuestStarts quests, JobMessages messages, Learners learners, ApplicationEventPublisher events) {
         this.store = store;
         this.owners = owners;
         this.states = states;
@@ -31,6 +33,7 @@ class PreviewService {
         this.quests = quests;
         this.messages = messages;
         this.learners = learners;
+        this.events = events;
     }
 
     /**
@@ -87,6 +90,7 @@ class PreviewService {
                 job.preview().origin() == PlanOrigin.CACHED, request.level(), request.cost() == PlanCost.FREE_ONLY,
                 request.language(), schedule.dailyMinutes(), schedule.targetDate(), job.healthNotice()));
         store.accept(jobId, enrollment);
+        events.publishEvent(new PreviewDecided(job.preview().origin(), PreviewState.ACCEPTED));
         return new Acceptance(enrollment, true);
     }
 
@@ -121,5 +125,6 @@ class PreviewService {
     private void drop(Job job, PreviewState why) {
         store.drop(job.id(), why);
         roadmaps.delete(job.resultVersionId());
+        events.publishEvent(new PreviewDecided(job.preview().origin(), why));
     }
 }

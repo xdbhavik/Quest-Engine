@@ -222,7 +222,8 @@ class SpendLimitIT {
                 old.jobInputTokens(), old.jobOutputTokens(), price, price, null,
                 false, null));
         AiModels models = new AiModels(changed);
-        JobStore restarted = new JobStore(jdbc, json, entities, models, usage, allowances, transactions, changed);
+        JobStore restarted = new JobStore(jdbc, json, entities, models, usage, allowances, event -> { }, transactions,
+                changed);
         return transaction.execute(status -> restarted.claim(Set.of(JobKind.GENERATE), UUID.randomUUID(),
                 Duration.ofMinutes(1), 3)).orElseThrow();
     }
