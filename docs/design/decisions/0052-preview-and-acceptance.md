@@ -58,3 +58,6 @@ finished job left an ordinary roadmap, and nothing asked for a plan.
 - After a rejection or expiry the topic and wishes stay in the job's input, with the account's other data.
 - A new query on `roadmaps` can forget `preview`. A test sweeps today's endpoints and fails when one is added.
 - For a health plan, ticking the disclaimer counts as the first completed node.
+- The health notice is on the quest (the enrollment), not on the roadmap: `GET /api/roadmaps/{id}` shows an accepted health
+  plan without it, and a draft save can delete the disclaimer node. 2.11 must show the notice with such a roadmap, which
+  needs it on the roadmap or its version.

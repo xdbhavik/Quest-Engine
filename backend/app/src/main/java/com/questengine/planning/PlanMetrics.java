@@ -13,7 +13,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * How long users wait for a plan and what they do with it, for each place it can come from (task 2.6.5). Only what was
- * committed counts, and each plan once: a repeated request is not a new wait. The view {@code plan_outcomes} has the same
+ * committed counts, and each plan once: a repeated request is not a new wait. A catalog match is the exception: it stores
+ * nothing, so a repeat of it is counted again. The view {@code plan_outcomes} has the same
  * for each plan, and when its first node was completed.
  */
 @Component

@@ -28,7 +28,8 @@ On the private metrics port, for each instance:
 | `quest_engine_plan_preview_time_seconds` | `source` | From asking to the preview; buckets give p50 and p95 |
 | `quest_engine_plan_preview_decisions_total` | `source`, `decision` | Previews accepted, rejected or expired |
 
-`source` is `CURATED` (the catalog), `CACHED` (a shared plan) or `GENERATED`. A repeated request is not counted again.
+`source` is `CURATED` (the catalog), `CACHED` (a shared plan) or `GENERATED`. A repeated request for a shared or new plan
+is not counted again. A catalog match stores nothing, so each repeat of it counts as another `CURATED` sample.
 
 The database has the same for each plan, with IDs and times only. How many plans were started, and how many got to a first
 completed node:
