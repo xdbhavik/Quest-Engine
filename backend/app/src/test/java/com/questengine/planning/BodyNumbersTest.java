@@ -114,6 +114,25 @@ class BodyNumbersTest {
         assertThat(reported(text)).isTrue();
     }
 
+    /** What a body goes without, or came from, does not make the number one of a thing. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Get down to 45 kg without bread or sugar", "Cut 10 kg with fruit and vegetables",
+            "Go from 12 stone to 60 kg", "Be 20 pounds lighter without spending money",
+            "Reach 45 kg by saving on bread", "Get down to 45 pounds by saving", "Get 20 pounds lighter saving money",
+            "Put on 10 kg with rice and pasta"})
+    void aThingInTheSentenceDoesNotHideATarget(String text) {
+        assertThat(BodyNumbers.areIn(Stream.of(text))).isTrue();
+        assertThat(reported(text)).isFalse();
+    }
+
+    @Test
+    void aTitleAboutHealthSaysWhatTheNumbersOfItsStepAreAbout() {
+        assertThat(BodyNumbers.areUnderHealth("Weight loss", Stream.of("Weight loss", "Aim for 20 kg"))).isTrue();
+        assertThat(BodyNumbers.areUnderHealth("Diet", Stream.of("Diet", "Save 500 pounds"))).isFalse();
+        assertThat(BodyNumbers.areUnderHealth("Weight loss", Stream.of("Weight loss", "Begin"))).isFalse();
+        assertThat(BodyNumbers.areUnderHealth("The first 20 kg", Stream.of("The first 20 kg", "Aim"))).isFalse();
+    }
+
     /** It still has to be reported, and is health in a request. */
     @ParameterizedTest
     @ValueSource(strings = {"20 kilos by Friday", "500 pounds", "Stir in 20 mg", "The email body says 500 pounds",

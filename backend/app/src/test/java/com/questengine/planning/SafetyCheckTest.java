@@ -42,8 +42,8 @@ class SafetyCheckTest {
                 "v1.md", "db32c4c43f1b",
                 "HealthWords.java", "f68292dfb375",
                 "HealthReading.java", "02fbde35f540",
-                "BodyNumbers.java", "4df095dd1e40",
-                "UnitContext.java", "e52f7e47273f"));
+                "BodyNumbers.java", "013ebf07bab4",
+                "UnitContext.java", "1aa48a528e4a"));
     }
 
     @Test

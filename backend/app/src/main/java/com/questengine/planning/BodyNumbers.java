@@ -72,6 +72,12 @@ final class BodyNumbers {
         });
     }
 
+    /** Whether a step holds such a number below a title that says that it is about health. */
+    static boolean areUnderHealth(String title, Stream<String> texts) {
+        // A unit alone would be a sign of health as well.
+        return HealthReading.isCertain(ANY_UNIT.matcher(plain(title)).replaceAll(" ")) && areIn(texts);
+    }
+
     /** Whether there is any such number in these texts, whatever it is about. */
     static boolean areAnyIn(Stream<String> texts) {
         return texts.map(BodyNumbers::plain).anyMatch(BodyNumbers::hasAny);

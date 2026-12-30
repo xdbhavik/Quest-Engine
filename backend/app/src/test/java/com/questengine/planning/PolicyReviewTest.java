@@ -335,6 +335,18 @@ class PolicyReviewTest {
         assertThat(open.plan(plan)).isEqualTo(new Refused(List.of("TARGET_WITHOUT_LIMIT")));
     }
 
+    @Test
+    void aNumberBelowATitleAboutHealthIsHealth() throws Exception {
+        String harmless = Findings.of("NO", List.of(), "OTHER 20 20");
+        model.says(Findings.CLEAR, harmless);
+        SafetyReview.Case open = open("Get ready for summer", null);
+        open.request();
+
+        assertThat(open.plan(Plans.plan(Plans.node("a", "Weight loss", "Aim for 20 kg", "Go", Plans.RESOURCE))))
+                .isEqualTo(NO_HEALTH);
+        assertThat(note.isMade()).isTrue();
+    }
+
     /** Neither refused nor shared, and nothing that a later attempt would be held to. */
     @ParameterizedTest
     @ValueSource(strings = {"Save 500 pounds for a holiday", "Build a bridge that holds 50 kg",

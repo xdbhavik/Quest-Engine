@@ -144,7 +144,8 @@ class PolicyReview implements SafetyReview {
                 return new Refused(found.blocked());
             }
             boolean reported = BodyNumbers.areReported(texts(plan), found.targets());
-            if (isHealth(found) || BodyNumbers.areAboutABody(texts(plan))) {
+            if (isHealth(found) || BodyNumbers.areAboutABody(texts(plan)) || plan.nodes().stream().anyMatch(
+                    node -> BodyNumbers.areUnderHealth(node.title(), texts(node).filter(Objects::nonNull)))) {
                 note.make();
             }
             if (note.isMade()) {
