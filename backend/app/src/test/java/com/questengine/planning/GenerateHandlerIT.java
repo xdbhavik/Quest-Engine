@@ -180,20 +180,25 @@ class GenerateHandlerIT {
     }
 
     @Test
-    void aPlanBecomesAPrivateRoadmapOfTheUser() throws Exception {
+    void aPlanBecomesAHiddenPrivateRoadmapOfTheUser() throws Exception {
         assertThat(handler.enabled()).isTrue();
         UUID job = queue(RUST);
 
         attempt();
 
-        assertThat(job(job)).containsEntry("status", "SUCCEEDED").containsEntry("attempts", 1);
+        assertThat(job(job)).containsEntry("status", "SUCCEEDED").containsEntry("attempts", 1)
+                .containsEntry("plan_source", "GENERATED").containsEntry("preview_state", "OPEN")
+                .containsEntry("preview_decided_at", null).containsEntry("enrollment_id", null);
+        assertThat(jdbc.sql("SELECT preview_expires_at - preview_at BETWEEN interval '7 days' "
+                + "AND interval '7 days 1 second' AND preview_at >= created_at FROM generation_jobs")
+                .query(Boolean.class).single()).isTrue();
         assertThat(jdbc.sql("""
-                        SELECT r.owner_id, r.title, r.visibility, v.created_by, v.origin,
+                        SELECT r.owner_id, r.title, r.visibility, r.preview, v.created_by, v.origin,
                                r.latest_version_id = v.id AS latest, j.result_version_id = v.id AS result
                         FROM roadmaps r JOIN roadmap_versions v ON v.roadmap_id = r.id CROSS JOIN generation_jobs j
                         """).query().singleRow())
                 .containsEntry("owner_id", ann).containsEntry("title", "Learn Rust")
-                .containsEntry("visibility", "PRIVATE").containsEntry("created_by", "AI")
+                .containsEntry("visibility", "PRIVATE").containsEntry("preview", true).containsEntry("created_by", "AI")
                 .containsEntry("origin", null).containsEntry("latest", true).containsEntry("result", true);
         assertThat(count("nodes")).isEqualTo(10);
         assertThat(count("edges")).isEqualTo(9);
@@ -332,6 +337,7 @@ class GenerateHandlerIT {
         assertThat(reserved()).isOne();
         attempt();
 
+        assertThat(job(job)).containsEntry("preview_state", null).containsEntry("plan_source", null);
         assertThat(job(job)).containsEntry("status", "FAILED").containsEntry("error_code", "INVALID_OUTPUT")
                 .containsEntry("attempts", 3);
         assertThat(job(job).toString()).contains("NOT_JSON").doesNotContain(MARKER);

@@ -128,6 +128,7 @@ class CacheReportIT extends SharedPlansTest {
         entry();
         ApiClient ann = signIn("ann", ACCEPTED);
         ReadyPlan.Copy copy = (ReadyPlan.Copy) find("ann");
+        shown(copy.roadmapId());
         assertThat(ann.put("/api/roadmaps/" + copy.roadmapId() + "/draft", Map.of("baseVersionId", copy.versionId(),
                 "nodes", List.of(Map.of("key", "new:a", "title", "Mine", "tier", 1, "estimatedMinutes", 30,
                         "requiredGoal", true, "checklist", List.of(), "resources", List.of())),
@@ -332,7 +333,7 @@ class CacheReportIT extends SharedPlansTest {
     }
 
     private UUID copyFor(String username) {
-        return ((ReadyPlan.Copy) find(username)).roadmapId();
+        return shown(((ReadyPlan.Copy) find(username)).roadmapId());
     }
 
     private String state() {

@@ -52,6 +52,8 @@ class ReadyPlansIT extends SharedPlansTest {
         ApiClient ann = signIn("ann");
 
         ReadyPlan.Copy copy = copy(find("ann", rust("  Learn RUST ")));
+        assertError(ann.get("/api/roadmaps/" + copy.roadmapId()), 404, "NOT_FOUND");
+        shown(copy.roadmapId());
 
         JsonNode detail = ApiClient.body(ann.get("/api/roadmaps/" + copy.roadmapId()));
         assertThat(detail.get("title").asText()).isEqualTo("Learn RUST");
@@ -93,6 +95,8 @@ class ReadyPlansIT extends SharedPlansTest {
 
         ReadyPlan.Copy anns = copy(find("ann", rust("learn rust")));
         ReadyPlan.Copy bobs = copy(find("bob", rust("LEARN  Rust")));
+        shown(anns.roadmapId());
+        shown(bobs.roadmapId());
 
         JsonNode one = ApiClient.body(ann.get("/api/roadmaps/" + anns.roadmapId()));
         JsonNode two = ApiClient.body(bob.get("/api/roadmaps/" + bobs.roadmapId()));
@@ -221,6 +225,7 @@ class ReadyPlansIT extends SharedPlansTest {
         entry();
         ApiClient ann = signIn("ann");
         ReadyPlan.Copy copy = copy(find("ann", RUST));
+        shown(copy.roadmapId());
         String path = "/api/roadmaps/" + copy.roadmapId();
 
         JsonNode first = enroll(ann, path, copy.versionId().toString());

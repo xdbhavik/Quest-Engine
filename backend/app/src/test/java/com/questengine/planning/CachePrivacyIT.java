@@ -69,7 +69,7 @@ class CachePrivacyIT extends SharedPlansTest {
         UUID job = generate("annabel");
         Await.until("the plan to be shared", () -> count("plan_cache") == 1);
         UUID entry = jdbc.sql("SELECT id FROM plan_cache").query(UUID.class).single();
-        UUID copy = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
+        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
         String seen = bob.get("/api/roadmaps/" + copy).body() + bob.get("/api/roadmaps").body()
                 + bob.get("/api/me").body();
         String path = "/api/roadmaps/" + copy + "/cache-report";
@@ -115,7 +115,7 @@ class CachePrivacyIT extends SharedPlansTest {
         ApiClient bob = signIn("bobbert", ACCEPTED);
         transaction.executeWithoutResult(status ->
                 cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
-        UUID copy = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
+        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
         jdbc.sql("ALTER TABLE plan_cache ADD CONSTRAINT test_refuses CHECK (state = 'ACTIVE')").update();
         try {
             assertThat(bob.post("/api/roadmaps/" + copy + "/cache-report", null).statusCode()).isEqualTo(500);
@@ -134,7 +134,7 @@ class CachePrivacyIT extends SharedPlansTest {
         transaction.executeWithoutResult(status ->
                 cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
         ApiClient bob = signIn("bobbert", ACCEPTED);
-        UUID copy = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
+        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
         bob.post("/api/roadmaps/" + copy + "/cache-report", null);
         assertThat(rows("cache_events")).contains(copy.toString());
 
@@ -151,8 +151,8 @@ class CachePrivacyIT extends SharedPlansTest {
                 cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
         ApiClient bob = signIn("bobbert", ACCEPTED);
         ApiClient ann = signIn("annabel", ACCEPTED);
-        UUID kept = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
-        UUID copy = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
+        UUID kept = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
+        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
         assertThat(bob.post("/api/roadmaps/" + copy + "/cache-report", null).statusCode()).isEqualTo(204);
 
         assertThat(ann.delete("/api/roadmaps/" + copy).statusCode()).isEqualTo(404);
@@ -170,7 +170,7 @@ class CachePrivacyIT extends SharedPlansTest {
         transaction.executeWithoutResult(status ->
                 cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
         ApiClient bob = signIn("bobbert", ACCEPTED);
-        UUID copy = ((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId();
+        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
         jdbc.sql("ALTER TABLE cache_events ADD CONSTRAINT test_refuses CHECK (kind <> 'SERVED' "
                 + "OR roadmap_id IS NOT NULL)").update();
         try {

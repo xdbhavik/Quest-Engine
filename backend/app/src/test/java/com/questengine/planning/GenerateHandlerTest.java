@@ -45,7 +45,7 @@ class GenerateHandlerTest {
                 new Jobs(3, any, any, any, any, any, any, 1, any, 1, any, any, null, any), null,
                 new Ai(name, BigDecimal.TEN, Map.of(name,
                         new Model(1, 300, 300, BigDecimal.ONE, BigDecimal.ONE, null, false, null))), null,
-                new OwnKeys(ownProviders, 1, any, 1, 10), null);
+                new OwnKeys(ownProviders, 1, any, 1, 10), null, null);
         FakeSafety safety = new FakeSafety();
         safety.inForce = reviewed;
         AiModels models = new AiModels(properties);

@@ -78,7 +78,7 @@ class PlanSharingIT extends SharedPlansTest {
         ApiClient bob = signIn("bob", ACCEPTED);
         ReadyPlan copy = ready.find(idOf("bob"), RUST, false, VERSIONS);
         assertThat(copy).isInstanceOf(ReadyPlan.Copy.class);
-        String seen = bob.get("/api/roadmaps/" + ((ReadyPlan.Copy) copy).roadmapId()).body()
+        String seen = bob.get("/api/roadmaps/" + shown(((ReadyPlan.Copy) copy).roadmapId())).body()
                 + bob.get("/api/me").body();
         String rows = jdbc.sql("SELECT to_jsonb(p)::text FROM plan_cache p UNION ALL "
                 + "SELECT to_jsonb(e)::text FROM cache_events e").query(String.class).list().toString();

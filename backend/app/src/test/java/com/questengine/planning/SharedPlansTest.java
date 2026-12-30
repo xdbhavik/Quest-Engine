@@ -94,6 +94,13 @@ abstract class SharedPlansTest {
         return client;
     }
 
+    /** Shows a copy to its owner, as accepting it does, for tests of what comes after that. */
+    UUID shown(UUID roadmap) {
+        assertThat(jdbc.sql("UPDATE roadmaps SET preview = false WHERE id = ? AND preview").param(roadmap).update())
+                .isOne();
+        return roadmap;
+    }
+
     static SafetyApproval approved(PlanBlueprint plan) {
         return new SafetyApproval(plan, VERSIONS.safety());
     }

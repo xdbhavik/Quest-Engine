@@ -88,13 +88,13 @@ class JobMessagesTest {
         JsonNode details = reason == null ? null : new ObjectMapper()
                 .readTree("{\"stage\":\"SAFETY\",\"problems\":[{\"code\":\"" + reason + "\"},{\"code\":\"OTHER\"}]}");
         return new Job(UUID.randomUUID(), UUID.randomUUID(), JobKind.GENERATE, "m", KeySource.OURS, status, 1, null,
-                null, error, details, null, null, notice != null, notice, null,
+                null, error, details, null, null, notice != null, notice, null, null,
                 Instant.EPOCH, Instant.EPOCH, Instant.EPOCH);
     }
 
     private static JobMessages messages(String location) {
         QuestEngineProperties properties = new QuestEngineProperties(null, null, null, null, null, null, null, null,
-                null, null, null, new Safety(location, new Tokens(11_000, 400), new Tokens(35_000, 600)));
+                null, null, null, new Safety(location, new Tokens(11_000, 400), new Tokens(35_000, 600)), null);
         return new JobMessages(new PolicyReview(new SafetyPolicyFiles(new DefaultResourceLoader(), properties),
                 new SafetyCheck(), properties));
     }

@@ -64,7 +64,7 @@ class RoadmapService {
     /** Only the caller's own, so curated roadmaps are not listed here. The catalog lists those. */
     @Transactional(readOnly = true)
     RoadmapListResponse list(int page) {
-        Slice<Roadmap> found = roadmaps.findByOwnerIdAndDeletedAtIsNull(
+        Slice<Roadmap> found = roadmaps.findByOwnerIdAndDeletedAtIsNullAndPreviewFalse(
                 currentUser.id(), PageRequest.of(page, PAGE_SIZE, NEWEST_FIRST));
         Map<UUID, Integer> versionNos = versions
                 .findAllById(found.stream().map(Roadmap::latestVersionId).filter(Objects::nonNull).toList())

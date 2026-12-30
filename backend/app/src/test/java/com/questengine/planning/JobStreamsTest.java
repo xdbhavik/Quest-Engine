@@ -46,7 +46,7 @@ class JobStreamsTest {
         JobMessages messages = new JobMessages(mock(PolicyReview.class));
         streams = new JobStreams(store, messages, new QuestEngineProperties(null, null, null, null, null, null,
                 new Jobs(3, any, any, any, any, Duration.ofMillis(20), any, 1, any, 1, any, any, null, any), null, null,
-                null, null, null));
+                null, null, null, null));
         streams.start();
         OwnerCheck owner = mock(OwnerCheck.class);
         when(owner.require(any(), any())).thenAnswer(call -> call.<Optional<?>>getArgument(0).orElseThrow());
@@ -119,6 +119,6 @@ class JobStreamsTest {
 
     private static Job job(JobStatus status) {
         return new Job(JOB, USER, JobKind.GENERATE, "m", KeySource.OURS, status, 1, null, null, null, null, null, null,
-                false, null, null, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH);
+                false, null, null, null, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH);
     }
 }

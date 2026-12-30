@@ -487,6 +487,6 @@ class PolicyReviewTest {
 
     private static QuestEngineProperties properties(String location, int requestTokens, int draftTokens) {
         return new QuestEngineProperties(null, null, null, null, null, null, null, null, null, null, null,
-                new Safety(location, new Tokens(requestTokens, 400), new Tokens(draftTokens, 600)));
+                new Safety(location, new Tokens(requestTokens, 400), new Tokens(draftTokens, 600)), null);
     }
 }

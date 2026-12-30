@@ -9,7 +9,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Turns a plan into a user's own private roadmap (task 2.2.5). */
+/**
+ * Turns a plan into a user's own private roadmap (task 2.2.5). It is a preview: until the user accepts it, no roadmap
+ * endpoint shows it (task 2.6.2).
+ */
 @Component
 public class GeneratedPlans {
 
@@ -76,7 +79,7 @@ public class GeneratedPlans {
         draft.nodes().forEach(node -> keys.put(node.key(), UUID.randomUUID()));
 
         Roadmap roadmap = roadmaps.saveAndFlush(
-                new Roadmap(ownerId, PlainText.line(title, CreateRoadmapRequest.MAX_TITLE), null));
+                Roadmap.hidden(ownerId, PlainText.line(title, CreateRoadmapRequest.MAX_TITLE)));
         UUID versionId = writer.insert(roadmap.id(), null, VersionAuthor.AI, origin, draft, keys);
         roadmap.advanceTo(versionId);
         roadmaps.flush();

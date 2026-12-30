@@ -156,6 +156,9 @@ quest-engine:
     enabled: false
     expiry: 90d
     cleanup-cron: "0 15 4 * * *"
+  # How long a plan waits to be accepted. A PLACEHOLDER.
+  preview:
+    lifetime: 7d
   # PLACEHOLDERS, all of them, for internal use. The user chooses the model after a trial, and package 4.10 sets
   # published values. A model is named provider/model, and our key for the provider comes from the environment, such as
   # ANTHROPIC_API_KEY. Changing the model is a restart; list the old one until its jobs have ended.
