@@ -4,6 +4,7 @@ import com.questengine.blueprint.PreviewRoadmaps;
 import com.questengine.identity.Learners;
 import com.questengine.identity.OwnerCheck;
 import com.questengine.progress.QuestStarts;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -87,5 +88,38 @@ class PreviewService {
                 request.language(), schedule.dailyMinutes(), schedule.targetDate(), job.healthNotice()));
         store.accept(jobId, enrollment);
         return new Acceptance(enrollment, true);
+    }
+
+    /**
+     * Deletes the plan. The job stays, and so does what it cost: no allowance is given back, as the money is spent
+     * (record 0047). A plan that others were given from the shared cache stays there. Repeating it changes nothing.
+     *
+     * @throws com.questengine.shared.error.ApiException a 404 unless the job is the caller's, or a 409
+     *     {@code PREVIEW_UNAVAILABLE} if the plan was accepted or the job made none
+     */
+    @Transactional
+    void reject(UUID jobId) {
+        Job job = owners.require(store.lock(jobId), Job::userId);
+        PreviewState state = states.of(job);
+        if (job.kind() != JobKind.GENERATE || state == null || state == PreviewState.ACCEPTED) {
+            throw states.unavailable(job);
+        }
+        if (job.preview().state() == PreviewState.OPEN) {
+            // One whose time was up is recorded as that, though the user has now said no as well.
+            drop(job, state == PreviewState.EXPIRED ? PreviewState.EXPIRED : PreviewState.REJECTED);
+        }
+    }
+
+    /** Deletes the plan if its time is up. False if there was nothing to do, or if its owner is just deciding. */
+    @Transactional
+    boolean expire(UUID jobId) {
+        Optional<Job> overdue = store.lockOverdue(jobId);
+        overdue.ifPresent(job -> drop(job, PreviewState.EXPIRED));
+        return overdue.isPresent();
+    }
+
+    private void drop(Job job, PreviewState why) {
+        store.drop(job.id(), why);
+        roadmaps.delete(job.resultVersionId());
     }
 }

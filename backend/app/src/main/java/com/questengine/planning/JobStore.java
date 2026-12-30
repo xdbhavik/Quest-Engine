@@ -134,6 +134,40 @@ class JobStore {
                 .update());
     }
 
+    /** Records that an open preview was rejected or expired, and lets go of its plan. The caller holds the job. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void drop(UUID id, PreviewState why) {
+        requireOpen(id, jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET preview_state = :state, preview_decided_at = clock_timestamp(), result_version_id = NULL,
+                            updated_at = now()
+                        WHERE id = :id AND preview_state = 'OPEN'
+                        """)
+                .param("state", why.name())
+                .param("id", id)
+                .update());
+    }
+
+    /** The jobs whose preview was not decided in time, oldest first. */
+    List<UUID> overduePreviews() {
+        return jdbc.sql("""
+                        SELECT id FROM generation_jobs WHERE preview_state = 'OPEN' AND preview_expires_at <= now()
+                        ORDER BY preview_expires_at, id
+                        """)
+                .query(UUID.class)
+                .list();
+    }
+
+    /** Holds one of them as {@link #lock} does. Empty if it is decided by now, or if someone is about to decide it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Job> lockOverdue(UUID id) {
+        return jdbc.sql("SELECT " + JOB + " FROM generation_jobs WHERE id = ? AND preview_state = 'OPEN' "
+                + "AND preview_expires_at <= now() FOR UPDATE SKIP LOCKED")
+                .param(id)
+                .query(this::job)
+                .optional();
+    }
+
     private static void requireOpen(UUID id, int changed) {
         if (changed != 1) {
             throw new IllegalStateException("The preview of job " + id + " is not open");

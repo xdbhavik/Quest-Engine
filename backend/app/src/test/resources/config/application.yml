@@ -7,6 +7,8 @@ quest-engine:
     cron: "-"
   plan-cache:
     cleanup-cron: "-"
+  preview:
+    cleanup-cron: "-"
   catalog:
     location: classpath:no-catalog/
   policy:

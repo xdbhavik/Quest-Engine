@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The plan that a job made, until its owner has decided. Someone else's job looks like a missing one. */
@@ -34,5 +35,11 @@ class PreviewController {
         PreviewService.Acceptance accepted = previews.accept(id, body);
         return ResponseEntity.status(accepted.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(new AcceptPreviewResponse(accepted.enrollmentId()));
+    }
+
+    @PostMapping("/reject")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void reject(@PathVariable UUID id) {
+        previews.reject(id);
     }
 }

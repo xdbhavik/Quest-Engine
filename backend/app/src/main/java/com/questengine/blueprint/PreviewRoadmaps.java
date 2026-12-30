@@ -1,5 +1,6 @@
 package com.questengine.blueprint;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -49,5 +50,24 @@ public class PreviewRoadmaps {
                 .param(versionId)
                 .query(UUID.class)
                 .single();
+    }
+
+    /**
+     * Deletes it with everything in it, for good: nobody has ever started it. If it was a copy of a shared plan, the
+     * cache's log keeps the event and loses the link. The caller holds the job, which must no longer name the version.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void delete(UUID versionId) {
+        UUID roadmap = jdbc.sql("UPDATE roadmaps SET latest_version_id = NULL WHERE latest_version_id = ? AND preview "
+                + "RETURNING id")
+                .param(versionId)
+                .query(UUID.class)
+                .single();
+        String nodes = " WHERE node_id IN (SELECT id FROM nodes WHERE version_id = ?)";
+        for (String part : List.of("node_checklist_items" + nodes, "node_resources" + nodes,
+                "edges WHERE version_id = ?", "nodes WHERE version_id = ?", "roadmap_versions WHERE id = ?")) {
+            jdbc.sql("DELETE FROM " + part).param(versionId).update();
+        }
+        jdbc.sql("DELETE FROM roadmaps WHERE id = ?").param(roadmap).update();
     }
 }
