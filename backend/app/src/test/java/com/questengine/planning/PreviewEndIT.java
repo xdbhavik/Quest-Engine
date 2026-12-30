@@ -245,10 +245,10 @@ class PreviewEndIT extends ReviewedJobs {
         PlanVersions now = versions.of("anthropic/test-model").orElseThrow();
         transaction.executeWithoutResult(status -> cache.add(Plans.shareable(shared), now,
                 Plans.shareable(Plans.plan())));
-        ReadyPlan.Copy copy = (ReadyPlan.Copy) ready.find(id("bob"), shared, false, now);
+        ReadyPlan.Copy copy = (ReadyPlan.Copy) ready.find(id("bob"), shared, false, false, () -> now);
         UUID job = jdbc.sql("INSERT INTO generation_jobs (user_id, model, key_source, attempt_cost_max, kind, status, "
-                        + "input_json, client_request_key, deadline_at, result_version_id, safety_version, plan_source, "
-                        + "preview_state, preview_at, preview_expires_at) VALUES (?, 'm', 'OURS', 0, 'GENERATE', "
+                        + "input_json, client_request_key, deadline_at, result_version_id, safety_version, "
+                        + "plan_source, preview_state, preview_at, preview_expires_at) VALUES (?, 'm', 'OURS', 0, 'GENERATE', "
                         + "'SUCCEEDED', '{}', 'k', now(), ?, ?, 'CACHED', 'OPEN', now(), now() + interval '1 day') "
                         + "RETURNING id")
                 .params(id("bob"), copy.versionId(), now.safety()).query(UUID.class).single();

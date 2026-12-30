@@ -227,7 +227,7 @@ class OwnKeyLeakIT {
         transaction.executeWithoutResult(status -> cache.add(Plans.shareable(request), versions,
                 Plans.shareable(Plans.plan())));
 
-        assertThat(ready.find(id, request, false, versions)).isInstanceOf(ReadyPlan.Copy.class);
+        assertThat(ready.find(id, request, false, false, () -> versions)).isInstanceOf(ReadyPlan.Copy.class);
 
         assertThat(stub.received()).isEmpty();
         assertThat(jdbc.sql("SELECT count(*) FROM generation_jobs").query(Integer.class).single()).isZero();

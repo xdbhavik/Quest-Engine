@@ -21,10 +21,6 @@ class ReviewedGenerationIT extends ReviewedJobs {
     private static final PlanRequest RUST = request("Learn Rust", null);
 
     @Autowired
-    private OwnKeyStore ownKeys;
-    @Autowired
-    private KeyCipher cipher;
-    @Autowired
     private CurrentVersions versions;
 
     @Test
@@ -300,7 +296,6 @@ class ReviewedGenerationIT extends ReviewedJobs {
     }
 
     private void saveKey(String key) {
-        ownKeys.save(ann, AiProvider.ANTHROPIC, cipher.seal(ann, AiProvider.ANTHROPIC, ProviderKey.of(key)),
-                ownKeys.changes(ann, AiProvider.ANTHROPIC)).orElseThrow();
+        saveKey(ann, key);
     }
 }

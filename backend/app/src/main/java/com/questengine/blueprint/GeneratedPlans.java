@@ -20,6 +20,9 @@ public class GeneratedPlans {
     public record Saved(UUID roadmapId, UUID versionId) {
     }
 
+    /** The longest title that a roadmap can have. */
+    public static final int MAX_TITLE = CreateRoadmapRequest.MAX_TITLE;
+
     private final RoadmapRepository roadmaps;
     private final VersionWriter writer;
     private final Validator validator;

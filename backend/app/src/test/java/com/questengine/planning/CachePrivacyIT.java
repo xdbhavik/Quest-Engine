@@ -64,12 +64,12 @@ class CachePrivacyIT extends SharedPlansTest {
 
         // A miss, for a request with words of its own, then one that is generated and shared.
         assertThat(ready.find(idOf("annabel"), new PlanRequest(TOPIC, StartingLevel.BEGINNER, "en", PlanCost.ANY,
-                GOAL), false, VERSIONS)).isEqualTo(new ReadyPlan.None());
-        assertThat(ready.find(idOf("annabel"), REQUEST, false, VERSIONS)).isEqualTo(new ReadyPlan.None());
+                GOAL), false, false, () -> VERSIONS)).isEqualTo(new ReadyPlan.None());
+        assertThat(ready.find(idOf("annabel"), REQUEST, false, false, () -> VERSIONS)).isEqualTo(new ReadyPlan.None());
         UUID job = generate("annabel");
         Await.until("the plan to be shared", () -> count("plan_cache") == 1);
         UUID entry = jdbc.sql("SELECT id FROM plan_cache").query(UUID.class).single();
-        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
+        UUID copy = acceptedCopy("bobbert");
         String seen = bob.get("/api/roadmaps/" + copy).body() + bob.get("/api/roadmaps").body()
                 + bob.get("/api/me").body();
         String path = "/api/roadmaps/" + copy + "/cache-report";
@@ -115,7 +115,7 @@ class CachePrivacyIT extends SharedPlansTest {
         ApiClient bob = signIn("bobbert", ACCEPTED);
         transaction.executeWithoutResult(status ->
                 cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
-        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
+        UUID copy = acceptedCopy("bobbert");
         jdbc.sql("ALTER TABLE plan_cache ADD CONSTRAINT test_refuses CHECK (state = 'ACTIVE')").update();
         try {
             assertThat(bob.post("/api/roadmaps/" + copy + "/cache-report", null).statusCode()).isEqualTo(500);
@@ -134,7 +134,7 @@ class CachePrivacyIT extends SharedPlansTest {
         transaction.executeWithoutResult(status ->
                 cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
         ApiClient bob = signIn("bobbert", ACCEPTED);
-        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
+        UUID copy = acceptedCopy("bobbert");
         bob.post("/api/roadmaps/" + copy + "/cache-report", null);
         assertThat(rows("cache_events")).contains(copy.toString());
 
@@ -151,8 +151,8 @@ class CachePrivacyIT extends SharedPlansTest {
                 cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
         ApiClient bob = signIn("bobbert", ACCEPTED);
         ApiClient ann = signIn("annabel", ACCEPTED);
-        UUID kept = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
-        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
+        UUID kept = acceptedCopy("bobbert");
+        UUID copy = acceptedCopy("bobbert");
         assertThat(bob.post("/api/roadmaps/" + copy + "/cache-report", null).statusCode()).isEqualTo(204);
 
         assertThat(ann.delete("/api/roadmaps/" + copy).statusCode()).isEqualTo(404);
@@ -170,7 +170,7 @@ class CachePrivacyIT extends SharedPlansTest {
         transaction.executeWithoutResult(status ->
                 cache.add(Plans.shareable(REQUEST), VERSIONS, Plans.shareable(PLAN)));
         ApiClient bob = signIn("bobbert", ACCEPTED);
-        UUID copy = shown(((ReadyPlan.Copy) ready.find(idOf("bobbert"), REQUEST, false, VERSIONS)).roadmapId());
+        UUID copy = acceptedCopy("bobbert");
         jdbc.sql("ALTER TABLE cache_events ADD CONSTRAINT test_refuses CHECK (kind <> 'SERVED' "
                 + "OR roadmap_id IS NOT NULL)").update();
         try {
@@ -197,5 +197,11 @@ class CachePrivacyIT extends SharedPlansTest {
     /** Every column of every row, whatever columns there are. */
     private String rows(String table) {
         return jdbc.sql("SELECT to_jsonb(t)::text FROM " + table + " t").query(String.class).list().toString();
+    }
+
+    /** A copy of the shared plan that its owner may use. */
+    private UUID acceptedCopy(String username) {
+        ReadyPlan found = ready.find(idOf(username), REQUEST, false, false, () -> VERSIONS);
+        return shown(((ReadyPlan.Copy) found).roadmapId());
     }
 }

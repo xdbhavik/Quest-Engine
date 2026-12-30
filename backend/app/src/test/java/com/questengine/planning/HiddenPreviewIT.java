@@ -15,8 +15,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-/** No roadmap endpoint shows or takes a preview, not even its owner's (task 2.6.2). */
+/** No roadmap endpoint shows or takes a preview, not even its owner's, but for the one that reports it (task 2.6.2). */
 class HiddenPreviewIT extends SharedPlansTest {
+
+    /** Its owner may use it on a preview, which {@link GenerateIT} covers. For anyone else it is missing here too. */
+    private static final String REPORT = "POST /api/roadmaps/{id}/cache-report";
 
     @Autowired
     private ReadyPlans ready;
@@ -35,7 +38,7 @@ class HiddenPreviewIT extends SharedPlansTest {
         // Taken from the application, so that an endpoint added later fails here until it is looked at.
         assertThat(endpoints()).containsExactlyInAnyOrderElementsOf(bodies.keySet());
         for (Map.Entry<String, Object> endpoint : bodies.entrySet()) {
-            for (ApiClient client : List.of(ann, bob)) {
+            for (ApiClient client : endpoint.getKey().equals(REPORT) ? List.of(bob) : List.of(ann, bob)) {
                 assertError(call(client, endpoint, hidden.roadmapId()), 404, "NOT_FOUND");
             }
         }
@@ -74,7 +77,7 @@ class HiddenPreviewIT extends SharedPlansTest {
         if (count("plan_cache") == 0) {
             entry();
         }
-        return (ReadyPlan.Copy) ready.find(idOf(username), RUST, false, VERSIONS);
+        return (ReadyPlan.Copy) ready.find(idOf(username), RUST, false, false, () -> VERSIONS);
     }
 
     /** A body that each endpoint would take, in an order in which each can still find the roadmap. */
@@ -82,7 +85,7 @@ class HiddenPreviewIT extends SharedPlansTest {
         Map<String, Object> bodies = new TreeMap<>((one, two) -> order(one).compareTo(order(two)));
         bodies.put("GET /api/roadmaps/{id}", "");
         bodies.put("PATCH /api/roadmaps/{id}", Map.of("title", "Taken"));
-        bodies.put("POST /api/roadmaps/{id}/cache-report", "");
+        bodies.put(REPORT, "");
         bodies.put("POST /api/roadmaps/{id}/enroll", Map.of("versionId", version, "startingLevel", "BEGINNER",
                 "confirmedNodeKeys", List.of()));
         bodies.put("PUT /api/roadmaps/{id}/draft", Map.of("baseVersionId", version, "nodes",

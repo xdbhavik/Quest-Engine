@@ -10,12 +10,12 @@ import java.net.http.HttpResponse;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -116,9 +116,8 @@ class PreviewAcceptIT extends ReviewedJobs {
     @Test
     void twentyRequestsAtOnceStartOneQuest() throws Exception {
         UUID job = preview("bob", NO_WISHES);
-        // Signed in before, so that they really meet.
         List<Callable<HttpResponse<String>>> requests = new ArrayList<>();
-        for (ApiClient client : Collections.nCopies(20, bob).stream().map(this::again).toList()) {
+        for (ApiClient client : Stream.generate(() -> again(bob)).limit(20).toList()) {
             requests.add(() -> accept(client, job, null, null));
         }
 
@@ -149,7 +148,7 @@ class PreviewAcceptIT extends ReviewedJobs {
         assertThat(count("enrollments")).isOne();
     }
 
-    /** Weeks later, with the run given up and the roadmap gone, under another policy, and with a date that has passed. */
+    /** Weeks later, with the run given up and the roadmap gone, under another policy, and with a date that is past. */
     @Test
     void aRepeatGetsTheSameQuestWhateverHasHappenedSince() throws Exception {
         UUID job = preview("bob", NO_WISHES);

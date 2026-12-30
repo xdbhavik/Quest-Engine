@@ -9,8 +9,12 @@ public sealed interface ReadyPlan {
     record Template(UUID roadmapId) implements ReadyPlan {
     }
 
-    /** The user now has a private copy of a shared plan. */
-    record Copy(UUID roadmapId, UUID versionId) implements ReadyPlan {
+    /**
+     * The user now has a private copy of a shared plan, still hidden.
+     *
+     * @param versions what the plan was made and checked with
+     */
+    record Copy(UUID roadmapId, UUID versionId, PlanVersions versions) implements ReadyPlan {
     }
 
     record None() implements ReadyPlan {

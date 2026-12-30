@@ -14,7 +14,7 @@ import java.text.Normalizer;
  * takes time that grows with the square of its length. So text far over the maximum of its field is not put in NFC
  * form: it is returned as it is, still too long, for the length rule to refuse.
  */
-final class PlainText {
+public final class PlainText {
 
     /** NFC makes at most this many UTF-16 units into one, so longer text cannot come within its maximum. */
     private static final int MAX_SHRINK = 4;
@@ -23,12 +23,12 @@ final class PlainText {
     }
 
     /** For a single line, such as a title. */
-    static String line(String text, int max) {
+    public static String line(String text, int max) {
         return clean(text, max, false);
     }
 
     /** For text that may run over several lines, so line breaks and tabs stay. */
-    static String block(String text, int max) {
+    public static String block(String text, int max) {
         return clean(text, max, true);
     }
 

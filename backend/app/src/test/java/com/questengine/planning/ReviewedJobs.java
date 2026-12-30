@@ -65,6 +65,10 @@ abstract class ReviewedJobs {
     FakeModel model;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    private OwnKeyStore ownKeys;
+    @Autowired
+    private KeyCipher cipher;
     UUID ann;
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -149,7 +153,7 @@ abstract class ReviewedJobs {
 
     /** The job of a plan that this user can accept. */
     UUID preview(String username, AskedSchedule schedule) throws Exception {
-        ObjectNode input = (ObjectNode) GenerationInput.write(request("Learn Rust", null));
+        ObjectNode input = GenerationInput.write(request("Learn Rust", null));
         schedule.write(input);
         UUID job = jobs.submit(id(username), JobKind.GENERATE, input, UUID.randomUUID().toString()).job().id();
         attempt();
@@ -176,6 +180,12 @@ abstract class ReviewedJobs {
             }
             return results;
         }
+    }
+
+    /** As if the provider had accepted it. */
+    void saveKey(UUID user, String key) {
+        ownKeys.save(user, AiProvider.ANTHROPIC, cipher.seal(user, AiProvider.ANTHROPIC, ProviderKey.of(key)),
+                ownKeys.changes(user, AiProvider.ANTHROPIC)).orElseThrow();
     }
 
     /** What the worker does with the oldest job. */

@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Creating planning jobs. */
@@ -109,6 +110,35 @@ public class JobService {
                 });
     }
 
+    /**
+     * The job that an earlier request with this key made, whatever has become of it, or empty if the key is new. For a
+     * caller that has other things to try before it submits one. It holds the user's row, so that no job with the key
+     * comes in between.
+     *
+     * @throws ApiException a 409 if the key was used for something else, or a 400 as {@link #submit} does
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Job> earlier(UUID userId, JobKind kind, JsonNode input, String requestKey, KeySource keySource,
+            String model) {
+        requireValid(userId, kind, input, requestKey);
+        Optional<Job> same = repeated(userId, kind, input, requestKey, keySource, model).map(Submission::job);
+        if (same.isEmpty() && store.isKeyUsed(userId, requestKey)) {
+            throw keyUsed();
+        }
+        return same;
+    }
+
+    /** Writes down that the user was given a copy of a shared plan, as a job that is finished and cost nothing. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Job cached(UUID userId, JsonNode input, String requestKey, KeySource keySource, ReadyPlan.Copy plan) {
+        requireValid(userId, JobKind.GENERATE, input, requestKey);
+        return store.insertCached(userId, keySource, input, requestKey, plan).orElseThrow(JobService::keyUsed);
+    }
+
+    private static ApiException keyUsed() {
+        return ApiException.conflict("This request key was already used for a different request.", Map.of());
+    }
+
     /** The job of an earlier request that asked for the same, a model included if this one names it. */
     private Optional<Submission> repeated(UUID userId, JobKind kind, JsonNode input, String requestKey,
             KeySource keySource, String model) {
@@ -132,8 +162,7 @@ public class JobService {
                 // A statement of its own, so it sees the job that a simultaneous request has just committed.
                 .orElseGet(() -> store.findSameRequest(userId, kind, keySource, model, input, requestKey)
                         .map(job -> new Submission(job, false))
-                        .orElseThrow(() -> ApiException.conflict(
-                                "This request key was already used for a different request.", Map.of())));
+                        .orElseThrow(JobService::keyUsed));
     }
 
     private static void requireValid(UUID userId, JobKind kind, JsonNode input, String requestKey) {

@@ -85,6 +85,45 @@ class JobStore {
     }
 
     /**
+     * Writes a job that is finished already, for a plan that came from the shared cache, so that repeating, accepting,
+     * rejecting and expiring are the same for it as for any other. Nothing works on it and it costs nothing: it has no
+     * attempt, no usage and no allowance. Empty if the user already has a job with this request key.
+     *
+     * @param keySource whose key would have paid. None did
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Job> insertCached(UUID userId, KeySource keySource, JsonNode input, String requestKey,
+            ReadyPlan.Copy plan) {
+        return jdbc.sql("""
+                        INSERT INTO generation_jobs (user_id, kind, status, model, key_source, attempt_cost_max, input_json,
+                            client_request_key, deadline_at, result_version_id, safety_version, plan_source,
+                            preview_state, preview_at, preview_expires_at)
+                        VALUES (:user, 'GENERATE', 'SUCCEEDED', :model, :source, 0, CAST(:input AS jsonb), :key, now(),
+                            :result, :safety, 'CACHED', 'OPEN', clock_timestamp(),
+                            clock_timestamp() + make_interval(secs => :lifetime))
+                        ON CONFLICT (user_id, client_request_key) DO NOTHING
+                        RETURNING\s""" + JOB)
+                .param("user", userId)
+                .param("model", plan.versions().model())
+                .param("source", keySource.name())
+                .param("input", write(input))
+                .param("key", requestKey)
+                .param("result", plan.versionId())
+                .param("safety", plan.versions().safety())
+                .param("lifetime", seconds(previewLifetime))
+                .query(this::job)
+                .optional();
+    }
+
+    /** Whether the user has a job with this request key, whatever it asked for. */
+    boolean isKeyUsed(UUID userId, String requestKey) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM generation_jobs WHERE user_id = ? AND client_request_key = ?)")
+                .params(userId, requestKey)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /**
      * The user's job with this request key, if it asked for the same thing. Inputs are compared as JSON values. The
      * model counts only where the user chose it: the one we use may have changed since.
      */

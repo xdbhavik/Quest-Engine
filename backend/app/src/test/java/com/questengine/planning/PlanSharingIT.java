@@ -76,7 +76,7 @@ class PlanSharingIT extends SharedPlansTest {
         assertThat(events("SHARED")).isEqualTo(1);
 
         ApiClient bob = signIn("bob", ACCEPTED);
-        ReadyPlan copy = ready.find(idOf("bob"), RUST, false, VERSIONS);
+        ReadyPlan copy = ready.find(idOf("bob"), RUST, false, false, () -> VERSIONS);
         assertThat(copy).isInstanceOf(ReadyPlan.Copy.class);
         String seen = bob.get("/api/roadmaps/" + shown(((ReadyPlan.Copy) copy).roadmapId())).body()
                 + bob.get("/api/me").body();

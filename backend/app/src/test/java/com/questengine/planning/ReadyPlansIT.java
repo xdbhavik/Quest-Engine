@@ -120,7 +120,7 @@ class ReadyPlansIT extends SharedPlansTest {
         assertThat(count("roadmaps")).isEqualTo(1);
         assertThat(events("SERVED")).isZero();
 
-        copy(ready.find(idOf("ann"), RUST, true, VERSIONS));
+        copy(ready.find(idOf("ann"), RUST, true, false, () -> VERSIONS));
 
         jdbc.sql("UPDATE catalog_entries SET active = false").update();
         copy(find("ann", RUST));
@@ -214,7 +214,7 @@ class ReadyPlansIT extends SharedPlansTest {
     void anAccountThatIsGoneGetsNothing() {
         entry();
 
-        assertThatThrownBy(() -> ready.find(UUID.randomUUID(), RUST, false, VERSIONS))
+        assertThatThrownBy(() -> ready.find(UUID.randomUUID(), RUST, false, false, () -> VERSIONS))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
 
         assertThat(count("roadmaps")).isZero();
@@ -268,7 +268,7 @@ class ReadyPlansIT extends SharedPlansTest {
     void manyUsersAtOnceEachGetACopy() throws Exception {
         entry();
         List<Callable<ReadyPlan>> calls = IntStream.range(0, 20).mapToObj(i -> Jobs.user(jdbc, "user" + i))
-                .<Callable<ReadyPlan>>map(user -> () -> ready.find(user, RUST, false, VERSIONS)).toList();
+                .<Callable<ReadyPlan>>map(user -> () -> ready.find(user, RUST, false, false, () -> VERSIONS)).toList();
         try (var executor = Executors.newFixedThreadPool(8)) {
             assertThat(executor.invokeAll(calls)).map(future -> future.get()).doesNotHaveDuplicates()
                     .allMatch(ReadyPlan.Copy.class::isInstance);
@@ -279,7 +279,7 @@ class ReadyPlansIT extends SharedPlansTest {
     }
 
     private ReadyPlan find(String username, PlanRequest request) {
-        return ready.find(idOf(username), request, false, VERSIONS);
+        return ready.find(idOf(username), request, false, false, () -> VERSIONS);
     }
 
     private static ReadyPlan.Copy copy(ReadyPlan plan) {

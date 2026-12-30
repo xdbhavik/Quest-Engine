@@ -65,6 +65,16 @@ public class QuestStarts {
     }
 
     /**
+     * Refuses a date that no quest can be started with, before anything is spent on a plan for it.
+     *
+     * @param target null for none
+     * @throws com.questengine.shared.error.ApiException a 400 if it is past or too far off
+     */
+    public void requireUsableTarget(LocalDate target, LocalDate today) {
+        EnrollmentService.requireUsableTarget(target, today);
+    }
+
+    /**
      * How the plan would fit if the user started it today. Nothing is stored.
      *
      * @param dailyMinutes null for the account's daily budget

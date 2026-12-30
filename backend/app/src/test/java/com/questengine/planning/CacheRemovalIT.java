@@ -231,7 +231,7 @@ class CacheRemovalIT extends SharedPlansTest {
         CompletableFuture<Void> optOut = new CompletableFuture<>();
 
         transaction.executeWithoutResult(status -> {
-            assertThat(ready.find(bob, RUST, false, VERSIONS)).isInstanceOf(ReadyPlan.Copy.class);
+            assertThat(ready.find(bob, RUST, false, false, () -> VERSIONS)).isInstanceOf(ReadyPlan.Copy.class);
             optOut.completeAsync(() -> {
                 choice.optOut(ann);
                 return null;
@@ -243,7 +243,7 @@ class CacheRemovalIT extends SharedPlansTest {
 
         assertThat(count("roadmaps")).isEqualTo(1);
         assertThat(count("plan_cache")).isZero();
-        assertThat(ready.find(bob, RUST, false, VERSIONS)).isEqualTo(new ReadyPlan.None());
+        assertThat(ready.find(bob, RUST, false, false, () -> VERSIONS)).isEqualTo(new ReadyPlan.None());
     }
 
     @Test
@@ -256,7 +256,7 @@ class CacheRemovalIT extends SharedPlansTest {
 
         transaction.executeWithoutResult(status -> {
             choice.optOut(ann);
-            answer.completeAsync(() -> ready.find(bob, RUST, false, VERSIONS));
+            answer.completeAsync(() -> ready.find(bob, RUST, false, false, () -> VERSIONS));
             blocked();
         });
 
@@ -287,7 +287,7 @@ class CacheRemovalIT extends SharedPlansTest {
                 },
                 () -> {
                     start.await();
-                    return ready.find(bob, RUST, false, VERSIONS);
+                    return ready.find(bob, RUST, false, false, () -> VERSIONS);
                 },
                 () -> {
                     start.await();
@@ -327,8 +327,8 @@ class CacheRemovalIT extends SharedPlansTest {
         publish(job("ann"), plan(), approved(plan()));
         UUID ann = idOf("ann");
         UUID bob = Jobs.user(jdbc, "bob");
-        ready.find(ann, RUST, false, VERSIONS);
-        ReadyPlan.Copy bobs = (ReadyPlan.Copy) ready.find(bob, RUST, false, VERSIONS);
+        ready.find(ann, RUST, false, false, () -> VERSIONS);
+        ReadyPlan.Copy bobs = (ReadyPlan.Copy) ready.find(bob, RUST, false, false, () -> VERSIONS);
         UUID inFlight = job("ann");
 
         transaction.executeWithoutResult(status -> choice.forget(ann));
@@ -340,7 +340,7 @@ class CacheRemovalIT extends SharedPlansTest {
         assertThat(jdbc.sql("SELECT roadmap_id FROM cache_events WHERE roadmap_id IS NOT NULL")
                 .query(UUID.class).list()).as("only bob's copy is still named").containsExactly(bobs.roadmapId());
         assertThat(events("SERVED")).as("the events stay").isEqualTo(2);
-        assertThat(ready.find(bob, RUST, false, VERSIONS)).isEqualTo(new ReadyPlan.None());
+        assertThat(ready.find(bob, RUST, false, false, () -> VERSIONS)).isEqualTo(new ReadyPlan.None());
 
         publish(inFlight, plan(), approved(plan()));
         assertThat(count("plan_cache")).isZero();
@@ -392,6 +392,6 @@ class CacheRemovalIT extends SharedPlansTest {
     }
 
     private ReadyPlan find(String username, PlanRequest request) {
-        return ready.find(idOf(username), request, false, VERSIONS);
+        return ready.find(idOf(username), request, false, false, () -> VERSIONS);
     }
 }

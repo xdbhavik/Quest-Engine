@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.questengine.blueprint.GeneratedPlans;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -15,7 +16,10 @@ import java.util.regex.Pattern;
  */
 final class GenerationInput {
 
-    private static final Pattern LANGUAGE = Pattern.compile("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}");
+    /** Bounded, so that no input makes matching it deep. */
+    static final String LANGUAGE_FORMAT = "[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}";
+
+    private static final Pattern LANGUAGE = Pattern.compile(LANGUAGE_FORMAT);
     private static final ObjectMapper JSON = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
@@ -24,7 +28,7 @@ final class GenerationInput {
     private GenerationInput() {
     }
 
-    static JsonNode write(PlanRequest request) {
+    static ObjectNode write(PlanRequest request) {
         return JSON.valueToTree(request);
     }
 

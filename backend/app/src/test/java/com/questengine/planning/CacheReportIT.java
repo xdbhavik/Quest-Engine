@@ -203,14 +203,14 @@ class CacheReportIT extends SharedPlansTest {
         CompletableFuture<Integer> reported = new CompletableFuture<>();
 
         transaction.executeWithoutResult(status -> {
-            assertThat(ready.find(ann, RUST, false, VERSIONS)).isInstanceOf(ReadyPlan.Copy.class);
+            assertThat(ready.find(ann, RUST, false, false, () -> VERSIONS)).isInstanceOf(ReadyPlan.Copy.class);
             reported.completeAsync(() -> status(() -> report(cat, cats)));
             blocked();
             assertThat(reported).isNotDone();
         });
 
         assertThat(reported.get(20, TimeUnit.SECONDS)).isEqualTo(204);
-        assertThat(ready.find(bob, RUST, false, VERSIONS)).isEqualTo(new ReadyPlan.None());
+        assertThat(ready.find(bob, RUST, false, false, () -> VERSIONS)).isEqualTo(new ReadyPlan.None());
     }
 
     @Test
@@ -221,7 +221,7 @@ class CacheReportIT extends SharedPlansTest {
 
         transaction.executeWithoutResult(status -> {
             assertThat(operator("Withdraw", entry)).containsExactly("WITHDRAWN");
-            answer.completeAsync(() -> ready.find(ann, RUST, false, VERSIONS));
+            answer.completeAsync(() -> ready.find(ann, RUST, false, false, () -> VERSIONS));
             blocked();
         });
 
@@ -257,7 +257,7 @@ class CacheReportIT extends SharedPlansTest {
                 },
                 () -> {
                     start.await();
-                    return ready.find(cat, RUST, false, VERSIONS);
+                    return ready.find(cat, RUST, false, false, () -> VERSIONS);
                 });
         try (var executor = Executors.newFixedThreadPool(4)) {
             for (Future<Object> done : executor.invokeAll(work, 30, TimeUnit.SECONDS)) {
@@ -329,7 +329,7 @@ class CacheReportIT extends SharedPlansTest {
     }
 
     private ReadyPlan find(String username) {
-        return ready.find(idOf(username), RUST, false, VERSIONS);
+        return ready.find(idOf(username), RUST, false, false, () -> VERSIONS);
     }
 
     private UUID copyFor(String username) {

@@ -226,7 +226,7 @@ class EnrollmentService {
                 choice.fit(), choice.resources());
     }
 
-    private static void requireUsableTarget(LocalDate target, LocalDate today) {
+    static void requireUsableTarget(LocalDate target, LocalDate today) {
         if (target != null && (target.isBefore(today) || target.isAfter(today.plusYears(MAX_TARGET_YEARS)))) {
             throw invalid("targetDate", "must be from today to " + MAX_TARGET_YEARS + " years ahead");
         }
