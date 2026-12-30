@@ -20,9 +20,9 @@ import org.springframework.stereotype.Component;
 @Component
 class GeneratorPrompt {
 
-    static final String VERSION = "generator-v1";
+    static final String VERSION = "generator-v2";
 
-    private static final String RULES = "generator/v1.md";
+    private static final String RULES = "generator/v2.md";
     private static final String SCHEMA = "generator/plan-schema.json";
 
     /** For what the providers add around the messages. */
@@ -68,14 +68,18 @@ class GeneratorPrompt {
      * A request that may be shared is asked for with exactly what others would share it by, so that its plan holds
      * nothing else.
      *
+     * @param health   what applies to a plan about health, or null for any other. Only its limits are told
      * @param problems what was wrong with the last draft, or null. Left out if there is no room for it
      * @return empty if the request does not fit into this many tokens
      */
-    Optional<Prompt> of(PlanRequest request, JsonNode problems, int tokens) {
+    Optional<Prompt> of(PlanRequest request, SafetyPolicy.Health health, JsonNode problems, int tokens) {
         ObjectNode data = JSON.createObjectNode();
         data.set("request", ShareableRequest.screen(request).shareable()
                 .map(GeneratorPrompt::shared)
                 .orElseGet(() -> own(request)));
+        if (health != null) {
+            data.set("healthLimits", PlanChecks.limits(health.measures()));
+        }
         Optional<Prompt> plain = prompt(data, tokens);
         if (problems == null || plain.isEmpty()) {
             return plain;
@@ -110,7 +114,7 @@ class GeneratorPrompt {
     }
 
     /** With the same line endings wherever it was checked out. */
-    private static String read(String file) {
+    static String read(String file) {
         try {
             return new ClassPathResource(file).getContentAsString(StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException ex) {

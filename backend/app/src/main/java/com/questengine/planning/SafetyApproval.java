@@ -4,8 +4,8 @@ import com.questengine.blueprint.PlanBlueprint;
 import java.util.Objects;
 
 /**
- * The safety review of package 2.5 approved exactly this plan. Only that review may make one; until it exists nothing
- * can be shared.
+ * The safety review of package 2.5 approved exactly this plan. Only that review may make one, and nothing is
+ * shared without one.
  *
  * @param safetyVersion the version of the safety policy it was reviewed under
  */

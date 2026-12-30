@@ -41,7 +41,7 @@ class PlanChecksTest {
     private final PlanChecks checks = checks(10, 30);
 
     @Test
-    void aGoodDraftPassesWithTheApprovalOfExactlyThatPlan() {
+    void aGoodDraftPassesWithTheApprovalOfExactlyThatPlan() throws Exception {
         Passed passed = (Passed) check(Drafts.valid());
 
         assertThat(passed.plan().nodes()).hasSize(10);
@@ -51,7 +51,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void whatIsReviewedAndKeptIsTheCleanedText() {
+    void whatIsReviewedAndKeptIsTheCleanedText() throws Exception {
         ObjectNode draft = Drafts.valid();
         Drafts.node(draft, 0).put("title", "  A\u202Etitle\u0000 ").put("description", " ");
 
@@ -63,7 +63,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void aFenceUnknownFieldsAndAnotherCaseDoNoHarm() {
+    void aFenceUnknownFieldsAndAnotherCaseDoNoHarm() throws Exception {
         ObjectNode draft = Drafts.valid();
         draft.put("thoughts", "none");
         Drafts.node(draft, 0).put("xpValue", 9000).put("id", "x");
@@ -74,19 +74,19 @@ class PlanChecksTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"```json", "```JSON  \r", "```"})
-    void aFenceIsTakenOffHoweverItIsWritten(String opening) {
+    void aFenceIsTakenOffHoweverItIsWritten(String opening) throws Exception {
         assertThat(check(" \n" + opening + "\n" + Drafts.valid() + "```\n")).isInstanceOf(Passed.class);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"```", "``````", "```\n```", "```json```", "```json\n", "```python\n{}\n```"})
-    void aFenceWithoutAPlanInItIsNoPlan(String text) {
+    void aFenceWithoutAPlanInItIsNoPlan(String text) throws Exception {
         rejected(Stage.SCHEMA, check(text));
     }
 
     /** A worker that is kept busy here cannot be interrupted, so two such answers would stop all generation. */
     @Test
-    void thousandsOfEmptyLinesAreReadAtOnce() {
+    void thousandsOfEmptyLinesAreReadAtOnce() throws Exception {
         String lines = "\n".repeat(100_000);
         String spaces = " \n".repeat(100_000);
         assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
@@ -100,7 +100,7 @@ class PlanChecksTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "Here is your plan: {}", "{\"nodes\": [", "{} {}", "{\"nodes\":[],\"edges\":[]} done"})
-    void whatIsNotOneJsonObjectIsNoPlan(String text) {
+    void whatIsNotOneJsonObjectIsNoPlan(String text) throws Exception {
         assertThat(rejected(Stage.SCHEMA, check(text)).toString()).doesNotContain("plan:", "done");
     }
 
@@ -113,12 +113,12 @@ class PlanChecksTest {
             "{nodes:3,edges:[]} | {code:'WRONG_TYPE',at:['nodes']}",
             "{nodes:[{tier:'marker'}],edges:[]} | {code:'WRONG_TYPE',at:['nodes[0].tier']}",
             "{nodes:[],edges:[{from:'a'}]} | {code:'MISSING',at:['edges[0]']}"})
-    void aPlanOfTheWrongShapeIsRefusedWithThePlace(String draft, String problems) {
+    void aPlanOfTheWrongShapeIsRefusedWithThePlace(String draft, String problems) throws Exception {
         assertThat(rejected(Stage.SCHEMA, check(json(draft).toString())).get("problems")).isEqualTo(list(problems));
     }
 
     @Test
-    void jsonThatBreaksOffInsideIsNotTakenForAWrongType() {
+    void jsonThatBreaksOffInsideIsNotTakenForAWrongType() throws Exception {
         for (String broken : List.of("{\"nodes\":[{\"key\":\"a\",,}],\"edges\":[]}", "{\"nodes\":[{\"key\":\"a\"")) {
             assertThat(rejected(Stage.SCHEMA, check(broken)).get("problems"))
                     .isEqualTo(list("{code:'NOT_JSON',at:['nodes[0]']}"));
@@ -126,7 +126,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void missingPartsOfANodeAreNamed() {
+    void missingPartsOfANodeAreNamed() throws Exception {
         ObjectNode draft = Drafts.valid();
         Drafts.node(draft, 2).remove(List.of("key", "checklist"));
         Drafts.node(draft, 3).withArray("resources").addNull();
@@ -144,7 +144,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void theFieldRulesOfAUsersOwnSaveApplyAndNoTextIsRepeated() {
+    void theFieldRulesOfAUsersOwnSaveApplyAndNoTextIsRepeated() throws Exception {
         ObjectNode draft = Drafts.valid();
         Drafts.node(draft, 0).put("title", MARKER.repeat(20)).put("tier", 21);
         Drafts.node(draft, 1).put("title", " ");
@@ -158,7 +158,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void aLinkToAnotherSiteIsDroppedBeforeItsMistakesCount() {
+    void aLinkToAnotherSiteIsDroppedBeforeItsMistakesCount() throws Exception {
         ObjectNode draft = Drafts.valid();
         Drafts.resource(draft, 0).put("url", "https://example.com/").put("title", "").put("language", "?");
 
@@ -170,7 +170,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void theGraphGatesNamePlacesInsteadOfTheModelsKeys() {
+    void theGraphGatesNamePlacesInsteadOfTheModelsKeys() throws Exception {
         ObjectNode cycle = Drafts.valid();
         Drafts.edge(cycle, "step-3", "step-2");
         assertProblems(Stage.GRAPH, cycle, "{code:'CYCLE',at:['nodes[2]','nodes[3]']}");
@@ -196,7 +196,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void aPlanMustBeAPlausibleSize() {
+    void aPlanMustBeAPlausibleSize() throws Exception {
         assertProblems(Stage.FEASIBILITY, Drafts.valid(9), "{code:'TOO_FEW_NODES',limit:10}");
         assertProblems(Stage.FEASIBILITY, Drafts.valid(31), "{code:'TOO_MANY_NODES',limit:30}");
         assertThat(check(Drafts.valid(30))).isInstanceOf(Passed.class);
@@ -204,7 +204,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void estimatesChecklistsAndTitlesMustBePlausible() {
+    void estimatesChecklistsAndTitlesMustBePlausible() throws Exception {
         ObjectNode draft = Drafts.valid();
         Drafts.node(draft, 0).put("estimatedMinutes", 9).putArray("checklist");
         Drafts.node(draft, 1).put("estimatedMinutes", 601);
@@ -219,7 +219,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void namesThatDifferOnlyInASignAreNotTheSame() {
+    void namesThatDifferOnlyInASignAreNotTheSame() throws Exception {
         ObjectNode draft = Drafts.valid();
         List<String> names = List.of("C", "C++", "C#", "\u043a", "\u5b57", "?!", "...");
         for (int i = 0; i < names.size(); i++) {
@@ -229,7 +229,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void resourcesMustBeFreeAndInTheLanguageThatWasAskedFor() {
+    void resourcesMustBeFreeAndInTheLanguageThatWasAskedFor() throws Exception {
         ObjectNode draft = Drafts.valid();
         Drafts.resource(draft, 0).put("cost", "PAID");
         Drafts.resource(draft, 1).put("language", "de");
@@ -246,11 +246,12 @@ class PlanChecksTest {
     }
 
     @Test
-    void theSafetyReviewComesLastAndDecides() {
+    void theSafetyReviewComesLastAndDecides() throws Exception {
         Result result = checks.check(Drafts.valid().toString(), ANYTHING,
                 review(plan -> { }, new SafetyReview.Refused(List.of("SELF_HARM"))));
 
         assertThat(rejected(Stage.SAFETY, result).get("problems")).isEqualTo(list("{code:'SELF_HARM'}"));
+        assertThat(((Rejected) result).mayImprove()).as("blocked content is not asked for again").isFalse();
         assertThatThrownBy(() -> new SafetyReview.Refused(List.of())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new SafetyReview.Refused(List.of("You said: " + MARKER)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageNotContaining(MARKER);
@@ -258,14 +259,14 @@ class PlanChecksTest {
 
     /** Every kind of mistake at once, put right one after another. */
     @Test
-    void theFirstKindThatFailsIsTheOnlyOneReported() {
+    void theFirstKindThatFailsIsTheOnlyOneReported() throws Exception {
         ObjectNode draft = Drafts.valid();
         Drafts.node(draft, 0).put("title", "");
         ObjectNode back = Drafts.edge(draft, "step-3", "step-2");
         Drafts.node(draft, 1).put("estimatedMinutes", 9999);
         Drafts.resource(draft, 2).put("cost", "PAID");
         PlanRequest free = new PlanRequest("Learn chess", StartingLevel.BEGINNER, null, PlanCost.FREE_ONLY, null);
-        SafetyReview refusing = review(reviewed::set, new SafetyReview.Refused(List.of("NO")));
+        SafetyReview.Case refusing = review(reviewed::set, new SafetyReview.Refused(List.of("NO")));
 
         rejected(Stage.SCHEMA, checks.check(draft.toString(), free, refusing));
         Drafts.node(draft, 0).put("title", "Begin");
@@ -280,7 +281,7 @@ class PlanChecksTest {
     }
 
     @Test
-    void aHopelessDraftMakesAShortReport() {
+    void aHopelessDraftMakesAShortReport() throws Exception {
         ObjectNode draft = Drafts.valid(50);
         for (int i = 0; i < 1000; i++) {
             Drafts.edge(draft, "nowhere-" + i, "step-1");
@@ -293,22 +294,84 @@ class PlanChecksTest {
     }
 
     @Test
-    void otherLimitsAreAnotherVersion() {
+    void aHealthPlanBeginsWithTheDisclaimerWhateverItsShape() throws Exception {
+        SafetyPolicy.Health health = SafetyFixtures.policy().health();
+        SafetyReview.Case aboutHealth = review(reviewed::set, new SafetyReview.Allowed(null, health));
+        // Three steps that nothing comes before, one of which took the name of ours.
+        ObjectNode draft = Drafts.valid();
+        draft.withArray("edges").remove(1);
+        draft.withArray("edges").remove(0);
+        Drafts.edge(draft, "disclaimer", "step-9");
+        Drafts.edge(draft, "step-1", "step-9");
+        Drafts.node(draft, 0).put("key", "disclaimer");
+
+        Passed passed = (Passed) checks.check(draft.toString(), ANYTHING, aboutHealth);
+
+        PlanBlueprint.PlanNode first = passed.plan().nodes().getFirst();
+        assertThat(first.key()).isEqualTo("disclaimer-2");
+        assertThat(first.title()).isEqualTo(SafetyFixtures.DISCLAIMER);
+        assertThat(first.description()).isEqualTo("TEST ONLY: disclaimer text.");
+        assertThat(first.checklist()).extracting(PlanBlueprint.PlanItem::label).containsExactly("TEST ONLY: read");
+        assertThat(first.requiredGoal()).isFalse();
+        assertThat(passed.plan().nodes()).hasSize(11).endsWith(reviewed.get().nodes().getLast());
+        assertThat(passed.plan().edges()).filteredOn(edge -> edge.from().equals("disclaimer-2"))
+                .extracting(PlanBlueprint.PlanEdge::to).containsExactly("disclaimer", "step-1", "step-2");
+        assertThat(passed.isAboutHealth()).isTrue();
+        assertThat(passed.approval()).isNull();
+        assertThat(reviewed.get().nodes()).as("the model's own text is what is reviewed").hasSize(10);
+    }
+
+    @Test
+    void noHealthPlanWithoutItsDisclaimerCanEvenBeMade() throws Exception {
+        PlanBlueprint plan = ((Passed) check(Drafts.valid())).plan();
+        SafetyPolicy.Health health = SafetyFixtures.policy().health();
+        SafetyPolicy.Disclaimer disclaimer = health.disclaimer();
+        PlanBlueprint right = DisclaimerStep.before(plan, disclaimer);
+        List<PlanBlueprint> wrong = List.of(plan,
+                new PlanBlueprint(right.nodes(), right.edges().subList(1, right.edges().size())),
+                DisclaimerStep.before(plan, new SafetyPolicy.Disclaimer("Other", disclaimer.text(), "x")),
+                DisclaimerStep.before(right, new SafetyPolicy.Disclaimer("Before", "x", "x")));
+
+        assertThat(new Passed(right, null, health).isAboutHealth()).isTrue();
+        for (PlanBlueprint each : wrong) {
+            assertThatThrownBy(() -> new Passed(each, null, health)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new Passed(right, new SafetyApproval(right, "s"), health))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SafetyReview.Allowed(new SafetyApproval(plan, "s"),
+                SafetyFixtures.policy().health())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aTargetOutsideItsLimitsMayImproveAndTheLimitsAreTold() throws Exception {
+        Rejected rejected = (Rejected) checks.check(Drafts.valid().toString(), ANYTHING, review(plan -> { },
+                new SafetyReview.Refused(List.of("TARGET_OUT_OF_BOUNDS", "TARGET_WITHOUT_LIMIT"),
+                        List.of(SafetyFixtures.policy().health().measures().getFirst()))));
+
+        assertThat(rejected.mayImprove()).isTrue();
+        // As texts, because the numbers are not of the same class.
+        assertThat(rejected.details().get("problems").toString()).isEqualTo(list("{code:'TARGET_OUT_OF_BOUNDS',limits:["
+                + "{measure:'WEIGHT_LOSS',meaning:'TEST ONLY: weight lost',unit:'kg a week',lowest:0,highest:0.5}]},"
+                + "{code:'TARGET_WITHOUT_LIMIT'}").toString());
+    }
+
+    @Test
+    void otherLimitsAreAnotherVersion() throws Exception {
         assertThat(checks.version()).startsWith("checks-v1-").isEqualTo(checks(10, 30).version())
                 .isNotEqualTo(checks(10, 29).version());
         assertThat(new PlanVersions("a/b", GeneratorPrompt.VERSION, checks.version(), "s").validation())
                 .isEqualTo(checks.version());
     }
 
-    private Result check(ObjectNode draft) {
+    private Result check(ObjectNode draft) throws Exception {
         return check(draft.toString());
     }
 
-    private Result check(String draft) {
+    private Result check(String draft) throws Exception {
         return checks.check(draft, ANYTHING, allowing());
     }
 
-    private void assertProblems(Stage stage, ObjectNode draft, String problems) {
+    private void assertProblems(Stage stage, ObjectNode draft, String problems) throws Exception {
         assertThat(rejected(stage, check(draft)).get("problems")).isEqualTo(list(problems));
     }
 
@@ -335,34 +398,29 @@ class PlanChecksTest {
         }
     }
 
-    private SafetyReview allowing() {
+    private SafetyReview.Case allowing() {
         return review(reviewed::set, null);
     }
 
     /** @param verdict null to approve */
-    private static SafetyReview review(Consumer<PlanBlueprint> seen, SafetyReview.Verdict verdict) {
-        return new SafetyReview() {
+    private static SafetyReview.Case review(Consumer<PlanBlueprint> seen, SafetyReview.Verdict verdict) {
+        return new SafetyReview.Case() {
             @Override
-            public String version() {
-                return "safety-test";
+            public SafetyReview.Verdict request() {
+                throw new AssertionError("The request is not for these checks");
             }
 
             @Override
-            public Verdict request(PlanRequest request) {
-                return new Allowed(null);
-            }
-
-            @Override
-            public Verdict plan(PlanRequest request, PlanBlueprint plan) {
+            public SafetyReview.Verdict plan(PlanBlueprint plan) {
                 seen.accept(plan);
-                return verdict == null ? new Allowed(new SafetyApproval(plan, version())) : verdict;
+                return verdict == null ? new SafetyReview.Allowed(new SafetyApproval(plan, "safety-test")) : verdict;
             }
         };
     }
 
     private static PlanChecks checks(int min, int max) {
         QuestEngineProperties properties = new QuestEngineProperties(new Graph(40, 6000), null, null, null,
-                null, null, null, null, null, new Generation(min, max, 10, 600, List.of("*.wikipedia.org")), null);
+                null, null, null, null, null, new Generation(min, max, 10, 600, List.of("*.wikipedia.org")), null, null);
         return new PlanChecks(properties, RealPlanRules.with(properties));
     }
 }

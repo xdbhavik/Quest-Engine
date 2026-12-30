@@ -87,6 +87,7 @@ abstract class OwnKeyJobs {
         }
 
         @Bean
+        @Primary
         FakeSafety fakeSafety() {
             return new FakeSafety();
         }

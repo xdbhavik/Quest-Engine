@@ -35,7 +35,8 @@ public record QuestEngineProperties(
         @NotNull @Valid PlanCache planCache,
         @NotNull @Valid Ai ai,
         @NotNull @Valid Generation generation,
-        @NotNull @Valid OwnKeys ownKeys) {
+        @NotNull @Valid OwnKeys ownKeys,
+        @NotNull @Valid Safety safety) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -99,7 +100,8 @@ public record QuestEngineProperties(
 
     /**
      * One model. A user may have {@code plansPerMonth} successful jobs in a UTC month. A whole job, all its attempts
-     * together, may use {@code jobInputTokens} and {@code jobOutputTokens}. Prices are US dollars for a million tokens:
+     * together, may use {@code jobInputTokens} and {@code jobOutputTokens} for drafts; the checks of {@link Safety} come
+     * on top. Prices are US dollars for a million tokens:
      * the paid price also where a free tier is used, or the spend limit would not work.
      *
      * <p>The rest is for models that take it. {@code reasoningEffort} is sent as it is, and null leaves the model's own
@@ -152,6 +154,19 @@ public record QuestEngineProperties(
 
     /** Where the privacy policy and its approvals are. */
     public record PolicyLocation(@NotBlank String location) {
+    }
+
+    /**
+     * The safety review of what users ask for and of what a model writes: where its policy and approvals are, and the
+     * most tokens that each of the two model calls it makes in an attempt may use. An answer includes any reasoning.
+     */
+    public record Safety(
+            @NotBlank String location,
+            @NotNull @Valid Tokens requestCheck,
+            @NotNull @Valid Tokens draftCheck) {
+    }
+
+    public record Tokens(@Min(1) int input, @Min(1) int output) {
     }
 
     public record Graph(@Min(1) int maxNodes, @Min(1) int maxEdges) {

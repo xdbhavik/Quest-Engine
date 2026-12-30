@@ -3,6 +3,7 @@ package com.questengine.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.questengine.shared.content.ContentHash;
+import com.questengine.shared.content.PolicyApproval;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

@@ -63,7 +63,7 @@ final class PlanReader {
      * Some models put a code fence around the JSON however they are asked. No pattern looks for it: on a long answer one
      * can take minutes, which nothing interrupts.
      */
-    private static String unfenced(String text) {
+    static String unfenced(String text) {
         String answer = text.strip();
         int firstLine = answer.indexOf('\n');
         if (firstLine < 0 || !answer.startsWith(FENCE) || !answer.endsWith(FENCE)) {

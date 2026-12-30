@@ -23,18 +23,19 @@ class GeneratorPromptTest {
     private static final int ROOM = 15_000;
 
     private final GeneratorPrompt prompts = new GeneratorPrompt(new QuestEngineProperties(null, null, null, null,
-            null, null, null, null, null, new Generation(10, 30, 10, 600, List.of("*.wikipedia.org", "ocw.mit.edu")), null));
+            null, null, null, null, null, new Generation(10, 30, 10, 600, List.of("*.wikipedia.org", "ocw.mit.edu")),
+            null, null));
 
     /** Plans are cached by the version, so an edited file must not go out under the old one. */
     @Test
     void theFilesOfAVersionDoNotChange() throws Exception {
-        assertThat(GeneratorPrompt.VERSION).isEqualTo("generator-v1");
+        assertThat(GeneratorPrompt.VERSION).isEqualTo("generator-v2");
         assertThat(Map.of(
-                "v1.md", hash("generator/v1.md"),
+                "v2.md", hash("generator/v2.md"),
                 "plan-schema.json", hash("generator/plan-schema.json")))
-                .as("a change needs a new file and a new version, once version 1 has been released")
+                .as("a change needs a new file and a new version, once version 2 has been released")
                 .isEqualTo(Map.of(
-                        "v1.md", "180961ccb74a9d91153dd681ff071b7d48807e5bfade94b8dccf0afd117e99d0",
+                        "v2.md", "15b4704de4f8a86433b602649262396f975c60116b31b6d3304ef0e9b4aab4ea",
                         "plan-schema.json", "aba3e3f0ad808f18fa36f1af3e91d53ded0a5848410ae45a7801f2a514320eb2"));
     }
 
@@ -115,7 +116,7 @@ class GeneratorPromptTest {
     void whatWasWrongIsPassedOnBesideTheRequest() throws Exception {
         JsonNode problems = input("{\"gate\":\"SCHEMA\"}");
 
-        JsonNode data = data(prompts.of(request("Rust", null), problems, ROOM).orElseThrow());
+        JsonNode data = data(prompts.of(request("Rust", null), null, problems, ROOM).orElseThrow());
 
         assertThat(data.get("previousProblems")).isEqualTo(problems);
         assertThat(data.get("request")).isEqualTo(data(prompt(request("Rust", null))).get("request"));
@@ -127,11 +128,27 @@ class GeneratorPromptTest {
         int size = fits.mostTokens();
 
         assertThat(size).isGreaterThan(fits.system().length() + fits.user().length() + 200);
-        assertThat(prompts.of(request("Rust", "\u20ac".repeat(100)), null, size)).contains(fits);
-        assertThat(prompts.of(request("Rust", "\u20ac".repeat(100)), null, size - 1)).isEmpty();
-        assertThat(prompts.of(request("Rust", "\u20ac".repeat(100)), input("{\"a\":1}"), size))
+        assertThat(prompts.of(request("Rust", "\u20ac".repeat(100)), null, null, size)).contains(fits);
+        assertThat(prompts.of(request("Rust", "\u20ac".repeat(100)), null, null, size - 1)).isEmpty();
+        assertThat(prompts.of(request("Rust", "\u20ac".repeat(100)), null, input("{\"a\":1}"), size))
                 .as("the problems are left out rather than the request refused").contains(fits);
-        assertThat(prompts.of(request("Rust", "x".repeat(20_000)), null, ROOM)).isEmpty();
+        assertThat(prompts.of(request("Rust", "x".repeat(20_000)), null, null, ROOM)).isEmpty();
+    }
+
+    @Test
+    void aHealthPlanIsToldItsLimitsAndNoWordOfTheDisclaimer() throws Exception {
+        SafetyPolicy.Health health = SafetyFixtures.policy().health();
+
+        Prompt prompt = prompts.of(request("Lose weight", null), health, null, ROOM).orElseThrow();
+
+        assertThat(data(prompt).at("/healthLimits/0")).isEqualTo(input("""
+                {"measure": "WEIGHT_LOSS", "meaning": "TEST ONLY: weight lost", "unit": "kg a week", "lowest": 0,
+                 "highest": 0.5}
+                """));
+        assertThat(data(prompt).get("healthLimits")).hasSize(2);
+        assertThat(prompt.system() + prompt.user()).doesNotContain(SafetyFixtures.DISCLAIMER,
+                SafetyFixtures.PROFESSIONAL);
+        assertThat(data(prompt(request("Rust", null))).has("healthLimits")).isFalse();
     }
 
     private static PlanRequest request(String topic, String freeText) {
@@ -139,7 +156,7 @@ class GeneratorPromptTest {
     }
 
     private Prompt prompt(PlanRequest request) {
-        return prompts.of(request, null, ROOM).orElseThrow();
+        return prompts.of(request, null, null, ROOM).orElseThrow();
     }
 
     private static JsonNode data(Prompt prompt) throws Exception {

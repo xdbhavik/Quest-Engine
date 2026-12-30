@@ -3,6 +3,7 @@ package com.questengine.planning;
 import com.questengine.shared.config.QuestEngineProperties;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Arrays;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -12,15 +13,17 @@ class AiModels {
 
     private static final int MILLION_DIGITS = 6;
 
-    /** The most tokens one attempt may send and receive. The model call must be made with these limits. */
+    /** The most tokens one call may send and receive. It must be made with these limits. */
     record TokenCaps(int input, int output) {
     }
 
     private final QuestEngineProperties.Ai settings;
+    private final QuestEngineProperties.Safety checks;
     private final int maxAttempts;
 
     AiModels(QuestEngineProperties properties) {
         this.settings = properties.ai();
+        this.checks = properties.safety();
         this.maxAttempts = properties.jobs().maxAttempts();
         settings.models().forEach((name, model) -> {
             if (Math.min(model.jobInputTokens(), model.jobOutputTokens()) < maxAttempts) {
@@ -38,16 +41,29 @@ class AiModels {
         return listed(model).plansPerMonth();
     }
 
-    /** An equal share of the job's limit for each attempt, so that all of them together keep within it. */
-    TokenCaps capsPerAttempt(String model) {
+    /**
+     * For a draft it is an equal share of the job's limit for each attempt, so that all of them together keep within it.
+     * The safety checks come on top.
+     */
+    TokenCaps caps(String model, ModelStep step) {
         QuestEngineProperties.Model listed = listed(model);
-        return new TokenCaps(listed.jobInputTokens() / maxAttempts, listed.jobOutputTokens() / maxAttempts);
+        return switch (step) {
+            case DRAFT -> new TokenCaps(listed.jobInputTokens() / maxAttempts, listed.jobOutputTokens() / maxAttempts);
+            case REQUEST_CHECK -> caps(checks.requestCheck());
+            case DRAFT_CHECK -> caps(checks.draftCheck());
+        };
     }
 
-    /** What an attempt that uses all its tokens costs, in US dollars. */
+    private static TokenCaps caps(QuestEngineProperties.Tokens tokens) {
+        return new TokenCaps(tokens.input(), tokens.output());
+    }
+
+    /** What an attempt costs that makes all its calls and uses all their tokens, in US dollars. */
     BigDecimal maxAttemptCost(String model) {
-        TokenCaps caps = capsPerAttempt(model);
-        return cost(listed(model), caps.input(), caps.output());
+        return Arrays.stream(ModelStep.values())
+                .map(step -> caps(model, step))
+                .map(caps -> cost(listed(model), caps.input(), caps.output()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** The same, or empty if the model is no longer in the settings. */

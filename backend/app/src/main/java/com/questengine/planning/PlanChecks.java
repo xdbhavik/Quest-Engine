@@ -11,6 +11,9 @@ import com.questengine.blueprint.PlanBlueprint.PlanResource;
 import com.questengine.blueprint.PlanProblem;
 import com.questengine.blueprint.PlanRules;
 import com.questengine.blueprint.ResourceCost;
+import com.questengine.planning.ModelCalls.CallFailedException;
+import com.questengine.planning.SafetyPolicy.Health;
+import com.questengine.planning.SafetyPolicy.Measure;
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.content.ContentHash;
 import java.nio.charset.StandardCharsets;
@@ -48,8 +51,28 @@ class PlanChecks {
     sealed interface Result {
     }
 
-    /** @param approval null if the plan may not be shared */
-    record Passed(PlanBlueprint plan, SafetyApproval approval) implements Result {
+    /**
+     * @param plan       what is saved
+     * @param approval   null if the plan may not be shared
+     * @param health     what applies to the plan if it is about health, or else null. It begins with the disclaimer
+     */
+    record Passed(PlanBlueprint plan, SafetyApproval approval, Health health) implements Result {
+
+        /** Nothing else is ever saved, so no health plan is without its disclaimer. */
+        Passed {
+            if (health != null && (approval != null || !DisclaimerStep.comesFirst(plan, health.disclaimer()))) {
+                throw new IllegalArgumentException("A plan about health begins with the disclaimer and is not shared");
+            }
+        }
+
+        boolean isAboutHealth() {
+            return health != null;
+        }
+
+        /** What it must always be shown with, or null. */
+        String healthNotice() {
+            return health == null ? null : health.professional();
+        }
 
         @Override
         public String toString() {
@@ -57,8 +80,11 @@ class PlanChecks {
         }
     }
 
-    /** @param details the stage, and codes, positions and limits, but nothing that the model or the user wrote */
-    record Rejected(Stage stage, JsonNode details) implements Result {
+    /**
+     * @param details    the stage, and codes, positions and limits, but nothing that the model or the user wrote
+     * @param mayImprove whether another draft may do better
+     */
+    record Rejected(Stage stage, JsonNode details, boolean mayImprove) implements Result {
     }
 
     private final QuestEngineProperties.Generation limits;
@@ -76,7 +102,8 @@ class PlanChecks {
         return VERSION + "-" + ContentHash.of(limits.toString().getBytes(StandardCharsets.UTF_8)).substring(0, 12);
     }
 
-    Result check(String draft, PlanRequest request, SafetyReview safety) {
+    Result check(String draft, PlanRequest request, SafetyReview.Case safety)
+            throws CallFailedException, InterruptedException {
         PlanReader.Read read = PlanReader.read(draft);
         if (read.plan() == null) {
             return rejected(Stage.SCHEMA, read.problems());
@@ -98,10 +125,23 @@ class PlanChecks {
         if (!problems.isEmpty()) {
             return rejected(Stage.RESOURCES, problems);
         }
-        return switch (safety.plan(request, plan)) {
-            case SafetyReview.Allowed allowed -> new Passed(plan, allowed.approval());
-            case SafetyReview.Refused refused -> new Rejected(Stage.SAFETY, details(refused));
+        return switch (safety.plan(plan)) {
+            case SafetyReview.Allowed allowed -> passed(plan, allowed);
+            case SafetyReview.Refused refused -> new Rejected(Stage.SAFETY, details(refused), refused.isRepairable());
         };
+    }
+
+    private Passed passed(PlanBlueprint plan, SafetyReview.Allowed allowed) {
+        if (allowed.health() == null) {
+            return new Passed(plan, allowed.approval(), null);
+        }
+        PlanBlueprint whole = DisclaimerStep.before(plan, allowed.health().disclaimer());
+        // The step is ours, so the model cannot put anything right that is wrong now.
+        if (!rules.clean(whole).equals(whole) || !rules.fieldProblems(whole).isEmpty()
+                || !rules.graphProblems(whole).isEmpty()) {
+            throw new IllegalStateException("The plan is not valid with the disclaimer");
+        }
+        return new Passed(whole, null, allowed.health());
     }
 
     private List<PlanProblem> feasibility(PlanBlueprint plan) {
@@ -168,7 +208,7 @@ class PlanChecks {
     }
 
     private static Rejected rejected(Stage stage, List<PlanProblem> problems) {
-        return new Rejected(stage, details(stage, problems));
+        return new Rejected(stage, details(stage, problems), true);
     }
 
     private static JsonNode details(Stage stage, List<PlanProblem> problems) {
@@ -189,8 +229,28 @@ class PlanChecks {
 
     /** What a refusal by the safety review leaves behind. */
     static JsonNode details(SafetyReview.Refused refused) {
-        return details(Stage.SAFETY, refused.reasons().stream()
-                .map(reason -> new PlanProblem(reason, List.of(), null)).toList());
+        ObjectNode details = JsonNodeFactory.instance.objectNode().put("stage", Stage.SAFETY.name());
+        ArrayNode problems = details.putArray("problems");
+        for (String reason : refused.reasons()) {
+            ObjectNode problem = problems.addObject().put("code", reason);
+            if (reason.equals(SafetyPolicy.TARGET_OUT_OF_BOUNDS)) {
+                problem.set("limits", limits(refused.exceeded()));
+            }
+        }
+        return details;
+    }
+
+    /** The limits of a health plan, as the model is told them. */
+    static ArrayNode limits(List<Measure> measures) {
+        ArrayNode limits = JsonNodeFactory.instance.arrayNode();
+        measures.forEach(measure -> limits.addObject().put("measure", measure.code()).put("meaning", measure.meaning())
+                .put("unit", measure.unit()).put("lowest", measure.min()).put("highest", measure.max()));
+        return limits;
+    }
+
+    /** For a draft that leaves no room for the safety review. */
+    static JsonNode tooLongToReview() {
+        return details(Stage.SAFETY, List.of(new PlanProblem("TOO_LONG", List.of(), null)));
     }
 
     /** For a draft that was cut off, so that the next one is shorter. */

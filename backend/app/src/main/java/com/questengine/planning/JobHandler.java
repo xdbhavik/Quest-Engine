@@ -6,8 +6,8 @@ package com.questengine.planning;
  * <p>The thread is interrupted when the job is no longer this worker's, because the lease or the deadline has passed or
  * the instance is stopping. Whatever such a run returns is not recorded, so a handler must be safe to run again.
  *
- * <p>A handler makes at most one model call in a run, within {@link AiModels#capsPerAttempt} and without retries of its
- * own, and passes the tokens used to {@link AiUsage#report} before it looks at the answer.
+ * <p>A handler makes its model calls through {@link ModelCalls}, each {@link ModelStep} once at most in a run and
+ * without retries of its own. That keeps an attempt within what was reserved for it and reports what it used.
  */
 public interface JobHandler {
 

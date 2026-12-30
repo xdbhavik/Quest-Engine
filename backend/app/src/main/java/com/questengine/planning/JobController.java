@@ -17,17 +17,19 @@ class JobController {
     private final JobStore store;
     private final OwnerCheck ownerCheck;
     private final JobStreams streams;
+    private final JobMessages messages;
 
-    JobController(JobStore store, OwnerCheck ownerCheck, JobStreams streams) {
+    JobController(JobStore store, OwnerCheck ownerCheck, JobStreams streams, JobMessages messages) {
         this.store = store;
         this.streams = streams;
+        this.messages = messages;
         this.ownerCheck = ownerCheck;
     }
 
     /** The caller's own job. Anyone else's gets the answer a missing one gets. */
     @GetMapping("/api/jobs/{id}")
     JobResponse get(@PathVariable UUID id) {
-        return JobResponse.of(ownerCheck.require(store.find(id), Job::userId));
+        return messages.describe(ownerCheck.require(store.find(id), Job::userId));
     }
 
     /** The same, as server-sent events that follow the job. */

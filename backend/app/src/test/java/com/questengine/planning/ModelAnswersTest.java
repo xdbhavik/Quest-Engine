@@ -128,7 +128,7 @@ class ModelAnswersTest {
     private Answered ask(Format format, String file) throws Exception {
         stub.replies(200, new ClassPathResource("model-answers/" + format.folder() + "/" + file + ".json")
                 .getContentAsString(StandardCharsets.UTF_8));
-        Prompt prompt = new GeneratorPrompt(properties(format)).of(RUST, null, 15_000).orElseThrow();
+        Prompt prompt = new GeneratorPrompt(properties(format)).of(RUST, null, null, 15_000).orElseThrow();
         ModelAnswer answer = new SpringAiModelClient(new SupportedModels(properties(format)), any -> stub.address())
                 .call(new ModelCall(format.model, prompt.system(), prompt.user(), prompt.schema(), 8000,
                         Duration.ofSeconds(20)), ProviderKey.of("made-up"));
@@ -142,6 +142,6 @@ class ModelAnswersTest {
         Model model = new Model(10, 45_000, 24_000, BigDecimal.ONE, BigDecimal.TEN, null, true, null);
         return new QuestEngineProperties(new Graph(200, 600), null, null, null, null, null, null, null,
                 new Ai(format.model, BigDecimal.TEN, Map.of(format.model, model)),
-                new Generation(10, 30, 10, 600, List.of("*.wikipedia.org")), null);
+                new Generation(10, 30, 10, 600, List.of("*.wikipedia.org")), null, null);
     }
 }

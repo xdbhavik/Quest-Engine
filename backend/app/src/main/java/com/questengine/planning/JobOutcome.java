@@ -26,8 +26,23 @@ public sealed interface JobOutcome {
         UUID save();
     }
 
-    /** The job is done. The save step is null if there is nothing to write. */
-    record Succeeded(ResultSave result) implements JobOutcome {
+    /**
+     * What the safety review that allowed a plan is recorded as.
+     *
+     * @param healthNotice the approved words that the plan is always shown with if it is about health, or else null
+     */
+    record Reviewed(String safetyVersion, String healthNotice) {
+        public Reviewed {
+            Objects.requireNonNull(safetyVersion);
+        }
+    }
+
+    /** The job is done. The save step is null if there is nothing to write, and the review if there was none. */
+    record Succeeded(ResultSave result, Reviewed reviewed) implements JobOutcome {
+
+        public Succeeded(ResultSave result) {
+            this(result, null);
+        }
     }
 
     /**

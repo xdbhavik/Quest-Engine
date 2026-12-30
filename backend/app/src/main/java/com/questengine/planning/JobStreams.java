@@ -38,14 +38,16 @@ class JobStreams implements SmartLifecycle {
     }
 
     private final JobStore store;
+    private final JobMessages messages;
     private final QuestEngineProperties.Jobs settings;
     private final Map<UUID, Integer> openByUser = new ConcurrentHashMap<>();
     private final Set<Stream> open = ConcurrentHashMap.newKeySet();
     private ScheduledThreadPoolExecutor senders;
     private volatile boolean running;
 
-    JobStreams(JobStore store, QuestEngineProperties properties) {
+    JobStreams(JobStore store, JobMessages messages, QuestEngineProperties properties) {
         this.store = store;
+        this.messages = messages;
         this.settings = properties.jobs();
     }
 
@@ -163,7 +165,7 @@ class JobStreams implements SmartLifecycle {
         private void advance(Job job) {
             Seen seen = new Seen(job.status(), job.attempts(), job.resultVersionId(), job.errorCode());
             if (!Objects.equals(seen, last)) {
-                send(SseEmitter.event().name("job").data(JobResponse.of(job), MediaType.APPLICATION_JSON));
+                send(SseEmitter.event().name("job").data(messages.describe(job), MediaType.APPLICATION_JSON));
                 last = seen;
             } else if (System.nanoTime() - lastSent >= settings.heartbeat().toNanos()) {
                 send(SseEmitter.event().comment("heartbeat"));

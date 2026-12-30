@@ -191,8 +191,11 @@ or gives it back. Each attempt has a usage row. See
 ## Generation
 
 A worker calls the configured model once per attempt, through a client made for that call, checks the draft and saves it
-with the job's end. Anthropic, OpenAI, Gemini, OpenRouter and Groq are supported. It stays off until 2.5 supplies the
-safety review. See [0048](decisions/0048-generation-worker.md).
+with the job's end. Anthropic, OpenAI, Gemini, OpenRouter and Groq are supported. See
+[0048](decisions/0048-generation-worker.md).
+
+The request and the draft are each checked by word rules and a short model call. Generation stays off until a person
+adds and approves a safety policy. See [0051](decisions/0051-safety-review.md).
 
 A user may instead store their own provider key, encrypted and bound to them, and choose it for a request. That is off
 until a provider is listed and a secret is set. See [0049](decisions/0049-own-provider-keys.md).

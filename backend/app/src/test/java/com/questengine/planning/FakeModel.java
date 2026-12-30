@@ -15,10 +15,12 @@ class FakeModel implements ModelClient {
     }
 
     private final List<ModelCall> calls = new CopyOnWriteArrayList<>();
+    private final List<String> keys = new CopyOnWriteArrayList<>();
     private volatile Reply reply;
 
     void reset() {
         calls.clear();
+        keys.clear();
         writes(Drafts.valid().toString());
     }
 
@@ -39,9 +41,15 @@ class FakeModel implements ModelClient {
         return calls;
     }
 
+    /** What paid for each call. */
+    List<String> keys() {
+        return keys;
+    }
+
     @Override
     public ModelAnswer call(ModelCall call, ProviderKey key) throws InterruptedException {
         calls.add(call);
+        keys.add(key.getValue());
         return reply.to(call);
     }
 }

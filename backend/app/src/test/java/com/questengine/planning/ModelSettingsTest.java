@@ -88,6 +88,6 @@ class ModelSettingsTest {
         Model model = new Model(10, 1000, 1000, BigDecimal.ONE, BigDecimal.ONE, effort, false,
                 upstream);
         return new SupportedModels(new QuestEngineProperties(null, null, null, null, null, null, null, null,
-                new Ai(name, BigDecimal.TEN, Map.of(name, model)), null, null));
+                new Ai(name, BigDecimal.TEN, Map.of(name, model)), null, null, null));
     }
 }

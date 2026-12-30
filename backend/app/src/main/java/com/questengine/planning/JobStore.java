@@ -169,6 +169,19 @@ class JobStore {
                 .update());
     }
 
+    /**
+     * Writes down for good that the job is about health, unless it is over. Whoever finds it may have lost the job
+     * meanwhile, and then it holds for the attempts of others too.
+     */
+    void noteHealth(UUID id) {
+        jdbc.sql("""
+                        UPDATE generation_jobs SET health_related = true, updated_at = now()
+                        WHERE id = :id AND status IN ('QUEUED', 'RUNNING')
+                        """)
+                .param("id", id)
+                .update();
+    }
+
     /** False if the job is no longer this owner's or its deadline has passed. */
     boolean renew(UUID id, UUID owner, Duration lease) {
         return jdbc.sql("""
@@ -196,25 +209,30 @@ class JobStore {
                 .param("limit", saveTimeout.toMillis() + "ms")
                 .query(String.class)
                 .single();
-        boolean held = jdbc.sql("""
-                        SELECT id FROM generation_jobs
+        Optional<Boolean> health = jdbc.sql("""
+                        SELECT health_related FROM generation_jobs
                         WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
                         FOR UPDATE
                         """)
                 .param("id", id)
                 .param("owner", owner)
-                .query(UUID.class)
-                .optional()
-                .isPresent();
-        if (!held) {
+                .query(Boolean.class)
+                .optional();
+        if (health.isEmpty()) {
             return false;
         }
-        return switch (outcome) {
-            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), null, null, null,
+        if (health.get() && outcome instanceof JobOutcome.Succeeded done && done.reviewed() != null
+                && done.reviewed().healthNotice() == null) {
+            // An attempt that had lost the job found it after this one began, so this plan lacks the disclaimer.
+            return end(id, owner, JobStatus.FAILED, null, null, "SAFETY_CHECK_FAILED", null, Duration.ZERO,
                     maxAttempts);
-            case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, failed.errorCode(),
+        }
+        return switch (outcome) {
+            case JobOutcome.Succeeded done -> end(id, owner, JobStatus.SUCCEEDED, save(done), done.reviewed(), null,
+                    null, null, maxAttempts);
+            case JobOutcome.Failed failed -> end(id, owner, JobStatus.FAILED, null, null, failed.errorCode(),
                     failed.errorDetails(), null, maxAttempts);
-            case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, retry.errorCode(),
+            case JobOutcome.Retry retry -> end(id, owner, JobStatus.FAILED, null, null, retry.errorCode(),
                     retry.errorDetails(), retry.delay(), maxAttempts);
         };
     }
@@ -233,15 +251,19 @@ class JobStore {
         return version;
     }
 
-    /** @param wait how long the job waits for another attempt, or null if it is to have none */
-    private boolean end(UUID id, UUID owner, JobStatus status, UUID result, String errorCode, JsonNode errorDetails,
-            Duration wait, int maxAttempts) {
+    /**
+     * @param reviewed what the safety review of the result said, or null
+     * @param wait     how long the job waits for another attempt, or null if it is to have none
+     */
+    private boolean end(UUID id, UUID owner, JobStatus status, UUID result, JobOutcome.Reviewed reviewed,
+            String errorCode, JsonNode errorDetails, Duration wait, int maxAttempts) {
         // A retry with attempts left goes back to the queue. What was wrong goes to the next attempt, not to the user, and
         // stays for the one after it if that fails for a reason without details, such as a busy model.
         Optional<Moved> ended = jdbc.sql("""
                         UPDATE generation_jobs
                         SET status = CASE WHEN :retry AND attempts < :max THEN 'QUEUED' ELSE :status END,
                             result_version_id = CAST(:result AS uuid),
+                            safety_version = CAST(:safety AS varchar), health_notice = CAST(:notice AS varchar),
                             error_code = CASE WHEN :retry AND attempts < :max THEN NULL
                                               ELSE CAST(:code AS varchar) END,
                             error_details = CASE WHEN :retry AND attempts < :max THEN NULL
@@ -260,6 +282,8 @@ class JobStore {
                 .param("owner", owner)
                 .param("status", status.name())
                 .param("result", result)
+                .param("safety", reviewed == null ? null : reviewed.safetyVersion())
+                .param("notice", reviewed == null ? null : reviewed.healthNotice())
                 .param("code", errorCode)
                 .param("details", errorDetails == null ? null : write(errorDetails))
                 .param("retry", wait != null)
@@ -418,6 +442,10 @@ class JobStore {
         }
     }
 
+    private JsonNode details(String stored) throws JsonProcessingException {
+        return stored == null ? null : json.readTree(stored);
+    }
+
     private Job job(ResultSet row, int number) throws SQLException {
         try {
             return new Job(
@@ -431,7 +459,11 @@ class JobStore {
                     json.readTree(row.getString("input_json")),
                     row.getObject("result_version_id", UUID.class),
                     row.getString("error_code"),
-                    row.getString("retry_errors") == null ? null : json.readTree(row.getString("retry_errors")),
+                    details(row.getString("error_details")),
+                    details(row.getString("retry_errors")),
+                    row.getString("safety_version"),
+                    row.getBoolean("health_related"),
+                    row.getString("health_notice"),
                     row.getObject("lease_owner", UUID.class),
                     row.getTimestamp("deadline_at").toInstant(),
                     row.getTimestamp("created_at").toInstant(),

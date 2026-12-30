@@ -2,6 +2,7 @@ package com.questengine.identity;
 
 import com.questengine.shared.config.QuestEngineProperties;
 import com.questengine.shared.content.ContentHash;
+import com.questengine.shared.content.PolicyApproval;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
