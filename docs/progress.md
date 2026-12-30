@@ -8,8 +8,8 @@ below that CI has not run or that commits are not pushed predate this.
 
 ## Handoff (2026-12-30, 2.6 built): start here
 
-- **2.6 is built on `feature/2.6-preview-acceptance`**, local only. It still needs the reviewer, one uninterrupted
-  `mvnw verify`, and the user's approval to push. See its section at the end.
+- **2.6 is built, reviewed and verified** on `feature/2.6-preview-acceptance`, local only. It waits for the user's
+  approval to push. **Do not start 2.7 before the user says so.** See its section at the end.
 - Generation is still off. Before it can be opened: the list in the 2.5 handoff below. The food-wording gap was tested
   again and is **still open** for "Be 45 kg by summer without bread".
 
@@ -880,13 +880,14 @@ review passed it. The enrollment check's speed limit was missed once while Maven
 
 ## 2.6 Preview and acceptance
 
-Built 2026-12-30 from `prompts/2.6-plan.md` with fake models only. Not pushed, not reviewed. Design:
+Built 2026-12-30 from `prompts/2.6-plan.md` with fake models only. Not pushed. Design:
 [0052](design/decisions/0052-preview-and-acceptance.md).
 
-Tests at `c1d64ae`: graph-core 87, unit 1495, integration 1217, 0 failures, 1 skipped (`MigrationIT`, previous release).
-**This was not one run.** A full `mvnw verify` was stopped from outside when the machine ran low on memory, after the unit
-tests and 31 integration classes; the other 60 classes then ran in six batches. `scripts/ci/check-jobs.sh` was changed
-and only its syntax checked, as the user's stack was running.
+At `22401a9`, one uninterrupted `mvnw verify`: graph-core 87, unit 1495, integration 1217, 0 failures, 1 skipped
+(`MigrationIT`, previous release). (The builder's first full run was stopped when the machine ran low on memory.) On a
+fresh stack (`qe-check26`), `check-jobs.sh`, `check-roadmaps.sh` and `check-enrollments.sh` passed; `check-auth.sh`,
+`check-catalog.sh`, `check-builder.sh` and the restore test were not run. `reviewer` found nothing above low; both
+findings are recorded (record 0052 limits, and the repeat count of catalog matches).
 
 | Task | Status | Commits | Main evidence |
 | --- | --- | --- | --- |
@@ -896,4 +897,4 @@ and only its syntax checked, as the user's stack was running.
 | 2.6.4 Reject, expire, clean up | Done locally | `2534550` | `PreviewEndIT` |
 | 2.6.5 Measures | Done locally | `4b8fd1e` | `PlanMetricsIT` |
 
-Open: the review; the CI scripts on a fresh stack; the preview lifetime (7 days) and wishes limit (500) are placeholders.
+Open: the preview lifetime (7 days) and wishes limit (500) are placeholders.
