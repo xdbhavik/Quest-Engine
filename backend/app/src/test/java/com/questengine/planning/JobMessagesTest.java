@@ -95,7 +95,8 @@ class JobMessagesTest {
     private static JobMessages messages(String location) {
         QuestEngineProperties properties = new QuestEngineProperties(null, null, null, null, null, null, null, null,
                 null, null, null, new Safety(location, new Tokens(11_000, 400), new Tokens(35_000, 600)), null);
-        return new JobMessages(new PolicyReview(new SafetyPolicyFiles(new DefaultResourceLoader(), properties),
-                new SafetyCheck(), properties));
+        PolicyReview review = new PolicyReview(new SafetyPolicyFiles(new DefaultResourceLoader(), properties),
+                new SafetyCheck(), properties);
+        return new JobMessages(review, new PreviewStates(review));
     }
 }
