@@ -222,7 +222,8 @@ class SpendLimitIT {
                 old.jobInputTokens(), old.jobOutputTokens(), price, price, null,
                 false, null));
         AiModels models = new AiModels(changed);
-        JobStore restarted = new JobStore(jdbc, json, entities, models, usage, allowances, transactions, changed);
+        JobStore restarted = new JobStore(jdbc, json, entities, models, usage, allowances, event -> { }, transactions,
+                changed);
         return transaction.execute(status -> restarted.claim(Set.of(JobKind.GENERATE), UUID.randomUUID(),
                 Duration.ofMinutes(1), 3)).orElseThrow();
     }
@@ -243,7 +244,7 @@ class SpendLimitIT {
         return new QuestEngineProperties(old.graph(), old.dailyBudget(), old.rateLimits(), old.requestSize(),
                 old.catalog(), old.policy(), old.jobs(), old.planCache(),
                 new Ai(old.ai().model(), dailyLimit, Map.of(old.ai().model(), model)), old.generation(),
-                old.ownKeys(), old.safety());
+                old.ownKeys(), old.safety(), old.preview());
     }
 
     /** This service is not a Spring bean, so its transaction is made here. */

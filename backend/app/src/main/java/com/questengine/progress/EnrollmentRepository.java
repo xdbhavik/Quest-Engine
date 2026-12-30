@@ -89,10 +89,17 @@ class EnrollmentRepository {
                 .set();
     }
 
-    Enrollment insert(UUID userId, UUID roadmapId, PlanSource source, EnrollRequest request, int dailyMinutes) {
+    /**
+     * @param healthNotice null for none. The words that an earlier run of the same roadmap was shown with are then kept,
+     *                     so that starting it again does not lose them
+     */
+    Enrollment insert(UUID userId, UUID roadmapId, PlanSource source, EnrollRequest request, int dailyMinutes,
+            String healthNotice) {
         return jdbc.sql("INSERT INTO enrollments (user_id, roadmap_id, version_id, plan_source, starting_level, "
-                + "target_date, daily_minutes, free_only, resource_language) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *")
+                + "target_date, daily_minutes, free_only, resource_language, health_notice) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(CAST(? AS varchar), (SELECT health_notice "
+                + "FROM enrollments WHERE user_id = ? AND roadmap_id = ? AND health_notice IS NOT NULL "
+                + "ORDER BY started_at DESC LIMIT 1))) RETURNING *")
                 .param(userId)
                 .param(roadmapId)
                 .param(request.versionId())
@@ -102,6 +109,9 @@ class EnrollmentRepository {
                 .param(dailyMinutes)
                 .param(Boolean.TRUE.equals(request.freeOnly()))
                 .param(request.language())
+                .param(healthNotice)
+                .param(userId)
+                .param(roadmapId)
                 .query((row, n) -> map(row))
                 .single();
     }
@@ -126,6 +136,6 @@ class EnrollmentRepository {
                 PlanSource.valueOf(row.getString("plan_source")),
                 StartingLevel.valueOf(row.getString("starting_level")), target, row.getInt("daily_minutes"),
                 row.getBoolean("free_only"), row.getString("resource_language"), row.getLong("progress_revision"),
-                row.getTimestamp("started_at").toInstant());
+                row.getTimestamp("started_at").toInstant(), row.getString("health_notice"));
     }
 }

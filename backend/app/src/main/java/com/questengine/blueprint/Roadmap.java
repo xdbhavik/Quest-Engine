@@ -31,6 +31,7 @@ class Roadmap {
     private Visibility visibility;
     private UUID latestVersionId;
     private Instant deletedAt;
+    private boolean preview;
     @CreationTimestamp
     private Instant createdAt;
     @UpdateTimestamp
@@ -44,6 +45,13 @@ class Roadmap {
         this.title = title;
         this.goalText = goalText;
         this.visibility = Visibility.PRIVATE;
+    }
+
+    /** A plan that its owner has not accepted yet, so no roadmap endpoint shows it, not even to them. */
+    static Roadmap hidden(UUID ownerId, String title) {
+        Roadmap roadmap = new Roadmap(ownerId, title, null);
+        roadmap.preview = true;
+        return roadmap;
     }
 
     /** A catalog roadmap: owned by the system account and readable by every signed-in user while its entry is listed. */

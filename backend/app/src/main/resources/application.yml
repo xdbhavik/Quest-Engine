@@ -98,6 +98,10 @@ logging:
     org.springframework.ai: "off"
     # At DEBUG it writes every request as it came in, headers and body, so passwords, sessions and provider keys.
     org.apache.coyote: info
+    # Below INFO they repeat what a refused body holds: at DEBUG the value that could not be read, at TRACE each field
+    # that broke a rule.
+    org.springframework.web.method.HandlerMethod: info
+    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: info
     # At DEBUG it writes every request to a model provider, with the user's words.
     org.springframework.web.client: info
     # At DEBUG or TRACE these write the values that go into statements, so inputs, plans and names.
@@ -156,6 +160,11 @@ quest-engine:
     enabled: false
     expiry: 90d
     cleanup-cron: "0 15 4 * * *"
+  # How long a plan waits to be accepted. A PLACEHOLDER. After that nobody can accept it, and the next clean-up, at five
+  # past every hour, deletes it; "-" turns that off.
+  preview:
+    lifetime: 7d
+    cleanup-cron: "0 5 * * * *"
   # PLACEHOLDERS, all of them, for internal use. The user chooses the model after a trial, and package 4.10 sets
   # published values. A model is named provider/model, and our key for the provider comes from the environment, such as
   # ANTHROPIC_API_KEY. Changing the model is a restart; list the old one until its jobs have ended.

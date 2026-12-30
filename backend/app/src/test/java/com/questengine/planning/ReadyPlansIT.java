@@ -52,6 +52,8 @@ class ReadyPlansIT extends SharedPlansTest {
         ApiClient ann = signIn("ann");
 
         ReadyPlan.Copy copy = copy(find("ann", rust("  Learn RUST ")));
+        assertError(ann.get("/api/roadmaps/" + copy.roadmapId()), 404, "NOT_FOUND");
+        shown(copy.roadmapId());
 
         JsonNode detail = ApiClient.body(ann.get("/api/roadmaps/" + copy.roadmapId()));
         assertThat(detail.get("title").asText()).isEqualTo("Learn RUST");
@@ -93,6 +95,8 @@ class ReadyPlansIT extends SharedPlansTest {
 
         ReadyPlan.Copy anns = copy(find("ann", rust("learn rust")));
         ReadyPlan.Copy bobs = copy(find("bob", rust("LEARN  Rust")));
+        shown(anns.roadmapId());
+        shown(bobs.roadmapId());
 
         JsonNode one = ApiClient.body(ann.get("/api/roadmaps/" + anns.roadmapId()));
         JsonNode two = ApiClient.body(bob.get("/api/roadmaps/" + bobs.roadmapId()));
@@ -116,7 +120,7 @@ class ReadyPlansIT extends SharedPlansTest {
         assertThat(count("roadmaps")).isEqualTo(1);
         assertThat(events("SERVED")).isZero();
 
-        copy(ready.find(idOf("ann"), RUST, true, VERSIONS));
+        copy(ready.find(idOf("ann"), RUST, true, false, () -> VERSIONS));
 
         jdbc.sql("UPDATE catalog_entries SET active = false").update();
         copy(find("ann", RUST));
@@ -210,7 +214,7 @@ class ReadyPlansIT extends SharedPlansTest {
     void anAccountThatIsGoneGetsNothing() {
         entry();
 
-        assertThatThrownBy(() -> ready.find(UUID.randomUUID(), RUST, false, VERSIONS))
+        assertThatThrownBy(() -> ready.find(UUID.randomUUID(), RUST, false, false, () -> VERSIONS))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
 
         assertThat(count("roadmaps")).isZero();
@@ -221,6 +225,7 @@ class ReadyPlansIT extends SharedPlansTest {
         entry();
         ApiClient ann = signIn("ann");
         ReadyPlan.Copy copy = copy(find("ann", RUST));
+        shown(copy.roadmapId());
         String path = "/api/roadmaps/" + copy.roadmapId();
 
         JsonNode first = enroll(ann, path, copy.versionId().toString());
@@ -263,7 +268,7 @@ class ReadyPlansIT extends SharedPlansTest {
     void manyUsersAtOnceEachGetACopy() throws Exception {
         entry();
         List<Callable<ReadyPlan>> calls = IntStream.range(0, 20).mapToObj(i -> Jobs.user(jdbc, "user" + i))
-                .<Callable<ReadyPlan>>map(user -> () -> ready.find(user, RUST, false, VERSIONS)).toList();
+                .<Callable<ReadyPlan>>map(user -> () -> ready.find(user, RUST, false, false, () -> VERSIONS)).toList();
         try (var executor = Executors.newFixedThreadPool(8)) {
             assertThat(executor.invokeAll(calls)).map(future -> future.get()).doesNotHaveDuplicates()
                     .allMatch(ReadyPlan.Copy.class::isInstance);
@@ -274,7 +279,7 @@ class ReadyPlansIT extends SharedPlansTest {
     }
 
     private ReadyPlan find(String username, PlanRequest request) {
-        return ready.find(idOf(username), request, false, VERSIONS);
+        return ready.find(idOf(username), request, false, false, () -> VERSIONS);
     }
 
     private static ReadyPlan.Copy copy(ReadyPlan plan) {

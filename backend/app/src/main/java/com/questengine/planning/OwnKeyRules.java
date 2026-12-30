@@ -45,7 +45,7 @@ class OwnKeyRules {
      * Counts the user's jobs, the one just written by this transaction among them, which must have locked the user's row
      * first: otherwise two requests, neither of which sees the other's job, could both pass. The day's count is for the
      * provider and not for the key, so replacing the key does not start it again. Jobs that failed count, since they may
-     * have cost something.
+     * have cost something. Plans from the shared cache do not: no key was used for them.
      *
      * @throws ApiException a 409 {@code OWN_KEY_BUSY} or a 429 {@code OWN_KEY_DAY_LIMIT}. The transaction must then roll
      *     back
@@ -59,6 +59,7 @@ class OwnKeyRules {
                                day.start + interval '1 day' AS resets_at
                         FROM (SELECT date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS start) day
                         LEFT JOIN generation_jobs j ON j.user_id = :user AND j.key_source = 'OWN'
+                            AND j.plan_source IS DISTINCT FROM 'CACHED'
                             AND (j.created_at >= day.start OR j.status IN ('QUEUED', 'RUNNING'))
                         GROUP BY day.start
                         """)

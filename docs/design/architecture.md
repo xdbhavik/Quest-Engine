@@ -32,7 +32,7 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `blueprint` | Roadmaps, versions, draft save, text and URL rules, curated catalog and template loading | |
 | `progress` | Enrollments, placement, resource selection, pacing, node and checklist progress, daily queue | |
 | `gamification` | The daily activity log, the XP ledger and its reconciliation | Streaks |
-| `planning` | Generation jobs and the generation worker (off until 2.5); goal matching and the shared cache (off, no caller yet); allowance, usage and spend limit | Safety |
+| `planning` | Asking for a plan, previews and their acceptance; generation jobs and the worker; the safety review (generation is off until its policy is approved); goal matching and the shared cache (off); allowance, usage and spend limit | Node expansion |
 | `notifications` | Empty | Phase 2 |
 | `community` | Empty | Phase 4 |
 
@@ -66,11 +66,13 @@ The backend keeps no state in memory that another instance needs, so it can run 
 | `GET /api/me/daily` | Signed in |
 | `GET /api/enrollments/{id}/daily` | Signed in, owner only |
 | `GET /api/jobs/{id}`, `/api/jobs/{id}/events` | Signed in, owner only |
+| `POST /api/roadmaps/generate` | Signed in, rate limited |
+| `GET /api/jobs/{id}/preview`; `POST /api/jobs/{id}/accept`, `reject` | Signed in, owner only |
 | `GET /api/me/allowance` | Signed in; your own |
 | `GET /api/me/ai-keys`, `PUT`, `DELETE /api/me/ai-keys/{provider}`; `GET /api/ai-models` | Signed in; your own |
 | `GET /api/auth/policy` | Public |
 | `POST /api/goals/match`, `POST /api/me/policy-acceptances`, `PUT /api/me/cache-sharing` | Signed in |
-| `POST /api/roadmaps/{id}/cache-report` | Signed in, owner of a cached copy |
+| `POST /api/roadmaps/{id}/cache-report` | Signed in, owner of a cached copy, also while it is a preview |
 | `GET /api/roadmaps/{id}` of a listed curated roadmap | Any signed-in user |
 | `/api/admin/**` | Admin role. No endpoints yet |
 | Anything else under `/api` | Signed in |
@@ -128,17 +130,18 @@ Edges run from a prerequisite to the node that needs it. No algorithm recurses, 
 | `users` | `V2` | Email, username, password hash, timezone, daily budget, streak and XP fields, role |
 | `spring_session`, `spring_session_attributes` | `V3` | Sessions, in Spring Session's own schema |
 | `rate_limit_counters` | `V4` | One row per limit bucket and window; names stored as SHA-256 |
-| `roadmaps`, `roadmap_versions` | `V5` | Owner, title, goal, visibility, latest version; numbered immutable versions |
+| `roadmaps`, `roadmap_versions` | `V5`, `V21` | Owner, title, goal, visibility, latest version, whether it is a preview; numbered immutable versions |
 | `nodes`, `edges`, `node_checklist_items`, `node_resources` | `V5` | The graph of one version |
 | `catalog_entries`, `catalog_names` | `V6` | One curated roadmap per goal; goal and aliases, unique |
 | `template_versions`, `node_placement_rules` | `V6` | Approval evidence; what each starting level may skip |
-| `enrollments` | `V7` | A learner, a pinned version, status, schedule, resource limits, progress revision |
+| `enrollments` | `V7`, `V21` | A learner, a pinned version, status, schedule, resource limits, progress revision, health notice |
 | `node_progress`, `checklist_progress` | `V7`, `V8` | State by stable node key and checklist ticks; the date first counted |
 | `daily_activity_log` | `V8` | One row for a learner's local day: nodes completed, XP earned, qualifying |
 | `placement_credits` | `V7` | Nodes the learner said they already know |
 | `xp_ledger` | `V9` | Every XP award; append-only, unique for an enrollment, reason and thing rewarded |
 | `shedlock` | `V10` | Which instance holds each scheduled job |
-| `generation_jobs` | `V11` | Planning work: owner, state, attempts, lease, deadline, input, result or error |
+| `generation_jobs` | `V11`, `V21` | Planning work: owner, state, attempts, lease, deadline, input, result or error; the state of its preview |
+| `plan_outcomes` (view) | `V22` | When each plan was asked for, shown, accepted and first worked on, by source |
 | `policy_acceptances` | `V12` | Which policy version a user accepted, and when; `users` holds the sharing opt-in |
 | `plan_cache`, `cache_contributions`, `cache_events` | `V13` | Shared plans without a user, the private link to who shared each, and the cache log |
 | `user_api_keys`, `user_key_changes` | `V17`, `V19` | A user's encrypted provider keys, and a count of changes to them |
@@ -196,6 +199,11 @@ with the job's end. Anthropic, OpenAI, Gemini, OpenRouter and Groq are supported
 
 The request and the draft are each checked by word rules and a short model call. Generation stays off until a person
 adds and approves a safety policy. See [0051](decisions/0051-safety-review.md).
+
+Asking for a plan gives the catalog's roadmap, or a job to follow. The job's plan, fresh or from the shared cache, is a
+hidden roadmap that its owner sees as a preview. Accepting it makes it theirs and starts one quest in one transaction;
+rejecting it, or seven days, deletes it. See [0052](decisions/0052-preview-and-acceptance.md) and the
+[runbook](../runbooks/plan-previews.md).
 
 A user may instead store their own provider key, encrypted and bound to them, and choose it for a request. That is off
 until a provider is listed and a secret is set. See [0049](decisions/0049-own-provider-keys.md).

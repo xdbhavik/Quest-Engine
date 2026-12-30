@@ -24,7 +24,7 @@ class GeneratorPromptTest {
 
     private final GeneratorPrompt prompts = new GeneratorPrompt(new QuestEngineProperties(null, null, null, null,
             null, null, null, null, null, new Generation(10, 30, 10, 600, List.of("*.wikipedia.org", "ocw.mit.edu")),
-            null, null));
+            null, null, null));
 
     /** Plans are cached by the version, so an edited file must not go out under the old one. */
     @Test

@@ -36,7 +36,8 @@ public record QuestEngineProperties(
         @NotNull @Valid Ai ai,
         @NotNull @Valid Generation generation,
         @NotNull @Valid OwnKeys ownKeys,
-        @NotNull @Valid Safety safety) {
+        @NotNull @Valid Safety safety,
+        @NotNull @Valid Preview preview) {
 
     /**
      * Planning jobs. A job has {@code maxAttempts} attempts and {@code deadline} from submission. A worker holds a job
@@ -80,6 +81,13 @@ public record QuestEngineProperties(
      * for {@code expiry} after it was shared; a change applies to entries shared from then on.
      */
     public record PlanCache(boolean enabled, @NotNull @DurationMin(minutes = 1) Duration expiry) {
+    }
+
+    /**
+     * Plans that wait for their owner to accept them. One that is not accepted within {@code lifetime} is deleted; a
+     * change applies to those made from then on.
+     */
+    public record Preview(@NotNull @DurationMin(minutes = 1) Duration lifetime) {
     }
 
     /**

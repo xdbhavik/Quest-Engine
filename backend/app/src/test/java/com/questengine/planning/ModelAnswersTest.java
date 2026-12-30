@@ -142,6 +142,6 @@ class ModelAnswersTest {
         Model model = new Model(10, 45_000, 24_000, BigDecimal.ONE, BigDecimal.TEN, null, true, null);
         return new QuestEngineProperties(new Graph(200, 600), null, null, null, null, null, null, null,
                 new Ai(format.model, BigDecimal.TEN, Map.of(format.model, model)),
-                new Generation(10, 30, 10, 600, List.of("*.wikipedia.org")), null, null);
+                new Generation(10, 30, 10, 600, List.of("*.wikipedia.org")), null, null, null);
     }
 }

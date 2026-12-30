@@ -57,6 +57,6 @@ class AiModelsTest {
         Duration any = Duration.ofSeconds(1);
         return new AiModels(new QuestEngineProperties(null, null, null, null, null, null,
                 new Jobs(3, any, any, any, any, any, any, 1, any, 1, any, any, null, any), null,
-                new Ai("m", BigDecimal.TEN, Map.of("m", model)), null, null, new Safety("", new Tokens(500, 40), new Tokens(700, 60))));
+                new Ai("m", BigDecimal.TEN, Map.of("m", model)), null, null, new Safety("", new Tokens(500, 40), new Tokens(700, 60)), null));
     }
 }

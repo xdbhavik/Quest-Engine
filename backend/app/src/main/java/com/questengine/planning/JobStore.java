@@ -17,10 +17,12 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,25 +32,33 @@ class JobStore {
 
     private static final Logger log = LoggerFactory.getLogger(JobStore.class);
 
+    /** Everything about a job, and whether its preview's time is up. */
+    private static final String JOB = "*, coalesce(preview_expires_at <= now(), false) AS preview_overdue";
+
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final EntityManager entities;
     private final AiModels models;
     private final AiUsage usage;
     private final Allowances allowances;
+    private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
     private final Duration saveTimeout;
+    private final Duration previewLifetime;
 
     JobStore(JdbcClient jdbc, ObjectMapper json, EntityManager entities, AiModels models, AiUsage usage,
-            Allowances allowances, PlatformTransactionManager transactions, QuestEngineProperties properties) {
+            Allowances allowances, ApplicationEventPublisher events, PlatformTransactionManager transactions,
+            QuestEngineProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.entities = entities;
         this.models = models;
         this.usage = usage;
         this.allowances = allowances;
+        this.events = events;
         this.transaction = new TransactionTemplate(transactions);
         this.saveTimeout = properties.jobs().saveTimeout();
+        this.previewLifetime = properties.preview().lifetime();
     }
 
     /**
@@ -64,8 +74,7 @@ class JobStore {
                         VALUES (:user, :kind, :model, :source, CAST(:allowance AS uuid), :cost, CAST(:input AS jsonb), :key,
                             now() + make_interval(secs => :seconds))
                         ON CONFLICT (user_id, client_request_key) DO NOTHING
-                        RETURNING *
-                        """)
+                        RETURNING\s""" + JOB)
                 .param("user", userId)
                 .param("kind", kind.name())
                 .param("model", model)
@@ -80,17 +89,69 @@ class JobStore {
     }
 
     /**
+     * Writes a job that is finished already, for a plan that came from the shared cache, so that repeating, accepting,
+     * rejecting and expiring are the same for it as for any other. Nothing works on it and it costs nothing: it has no
+     * attempt, no usage and no allowance. Empty if the user already has a job with this request key.
+     *
+     * @param keySource whose key would have paid. None did
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Job> insertCached(UUID userId, KeySource keySource, JsonNode input, String requestKey,
+            ReadyPlan.Copy plan) {
+        Optional<Job> cached = jdbc.sql("""
+                        INSERT INTO generation_jobs (user_id, kind, status, model, key_source, attempt_cost_max, input_json,
+                            client_request_key, deadline_at, result_version_id, safety_version, plan_source,
+                            preview_state, preview_at, preview_expires_at)
+                        VALUES (:user, 'GENERATE', 'SUCCEEDED', :model, :source, 0, CAST(:input AS jsonb), :key, now(),
+                            :result, :safety, 'CACHED', 'OPEN', clock_timestamp(),
+                            clock_timestamp() + make_interval(secs => :lifetime))
+                        ON CONFLICT (user_id, client_request_key) DO NOTHING
+                        RETURNING\s""" + JOB)
+                .param("user", userId)
+                .param("model", plan.versions().model())
+                .param("source", keySource.name())
+                .param("input", write(input))
+                .param("key", requestKey)
+                .param("result", plan.versionId())
+                .param("safety", plan.versions().safety())
+                .param("lifetime", seconds(previewLifetime))
+                .query(this::job)
+                .optional();
+        cached.ifPresent(job -> announce(job.id()));
+        return cached;
+    }
+
+    /** Says how long the user waited for a preview that was just stored, by the database's clock alone. */
+    private void announce(UUID id) {
+        jdbc.sql("SELECT plan_source, extract(epoch FROM preview_at - created_at) AS waited FROM generation_jobs "
+                + "WHERE id = ? AND preview_state = 'OPEN'")
+                .param(id)
+                .query((row, number) -> new PlanReady(PlanOrigin.valueOf(row.getString("plan_source")),
+                        Duration.ofMillis(row.getBigDecimal("waited").movePointRight(3).longValue())))
+                .optional()
+                .ifPresent(events::publishEvent);
+    }
+
+    /** Whether the user has a job with this request key, whatever it asked for. */
+    boolean isKeyUsed(UUID userId, String requestKey) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM generation_jobs WHERE user_id = ? AND client_request_key = ?)")
+                .params(userId, requestKey)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /**
      * The user's job with this request key, if it asked for the same thing. Inputs are compared as JSON values. The
      * model counts only where the user chose it: the one we use may have changed since.
      */
     Optional<Job> findSameRequest(UUID userId, JobKind kind, KeySource keySource, String model, JsonNode input,
             String requestKey) {
         return jdbc.sql("""
-                        SELECT * FROM generation_jobs
+                        SELECT %s FROM generation_jobs
                         WHERE user_id = :user AND client_request_key = :key AND kind = :kind
                           AND input_json = CAST(:input AS jsonb)
                           AND key_source = :source AND (key_source = 'OURS' OR model = :model)
-                        """)
+                        """.formatted(JOB))
                 .param("user", userId)
                 .param("source", keySource.name())
                 .param("model", model)
@@ -102,7 +163,71 @@ class JobStore {
     }
 
     Optional<Job> find(UUID id) {
-        return jdbc.sql("SELECT * FROM generation_jobs WHERE id = ?").param(id).query(this::job).optional();
+        return jdbc.sql("SELECT " + JOB + " FROM generation_jobs WHERE id = ?").param(id).query(this::job).optional();
+    }
+
+    /**
+     * As {@link #find}, holding the row until the transaction ends. It is the first lock of whoever decides about a
+     * preview: after it come the user, the roadmap and the enrollment.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Job> lock(UUID id) {
+        return jdbc.sql("SELECT " + JOB + " FROM generation_jobs WHERE id = ? FOR UPDATE").param(id).query(this::job)
+                .optional();
+    }
+
+    /** Records what accepting an open preview started. The caller holds the job. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void accept(UUID id, UUID enrollmentId) {
+        requireOpen(id, jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET preview_state = 'ACCEPTED', preview_decided_at = clock_timestamp(),
+                            enrollment_id = :enrollment, updated_at = now()
+                        WHERE id = :id AND preview_state = 'OPEN'
+                        """)
+                .param("enrollment", enrollmentId)
+                .param("id", id)
+                .update());
+    }
+
+    /** Records that an open preview was rejected or expired, and lets go of its plan. The caller holds the job. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void drop(UUID id, PreviewState why) {
+        requireOpen(id, jdbc.sql("""
+                        UPDATE generation_jobs
+                        SET preview_state = :state, preview_decided_at = clock_timestamp(), result_version_id = NULL,
+                            updated_at = now()
+                        WHERE id = :id AND preview_state = 'OPEN'
+                        """)
+                .param("state", why.name())
+                .param("id", id)
+                .update());
+    }
+
+    /** The jobs whose preview was not decided in time, oldest first. */
+    List<UUID> overduePreviews() {
+        return jdbc.sql("""
+                        SELECT id FROM generation_jobs WHERE preview_state = 'OPEN' AND preview_expires_at <= now()
+                        ORDER BY preview_expires_at, id
+                        """)
+                .query(UUID.class)
+                .list();
+    }
+
+    /** Holds one of them as {@link #lock} does. Empty if it is decided by now, or if someone is about to decide it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Job> lockOverdue(UUID id) {
+        return jdbc.sql("SELECT " + JOB + " FROM generation_jobs WHERE id = ? AND preview_state = 'OPEN' "
+                + "AND preview_expires_at <= now() FOR UPDATE SKIP LOCKED")
+                .param(id)
+                .query(this::job)
+                .optional();
+    }
+
+    private static void requireOpen(UUID id, int changed) {
+        if (changed != 1) {
+            throw new IllegalStateException("The preview of job " + id + " is not open");
+        }
     }
 
     /**
@@ -140,8 +265,7 @@ class JobStore {
                             ORDER BY created_at, id
                             FOR UPDATE SKIP LOCKED
                             LIMIT 1)
-                        RETURNING *
-                        """)
+                        RETURNING\s""" + JOB)
                 .param("owner", owner)
                 .param("seconds", seconds(lease))
                 .param("kinds", kinds.stream().map(Enum::name).toList())
@@ -198,9 +322,10 @@ class JobStore {
     /**
      * Records how an attempt ended. It is the only way to record a result. In one transaction it locks the job, checks
      * that it is still this owner's and in time, saves the result, sets the status and, if the job is over, settles its
-     * allowance. It writes nothing, returning false, if the job is no longer this owner's or its deadline has passed, and
-     * nothing if the save step throws. The database ends the transaction, and the connection with it, once it is
-     * {@code saveTimeout} old, so a save that hangs cannot keep the job locked.
+     * allowance. A plan that a GENERATE job saved is then a preview, whose time runs from now. It writes nothing,
+     * returning false, if the job is no longer this owner's or its deadline has passed, and nothing if the save step
+     * throws. The database ends the transaction, and the connection with it, once it is {@code saveTimeout} old, so a
+     * save that hangs cannot keep the job locked.
      */
     @Transactional
     boolean finish(UUID id, UUID owner, JobOutcome outcome, int maxAttempts) {
@@ -274,6 +399,11 @@ class JobStore {
                             not_before = CASE WHEN :retry AND attempts < :max AND :wait > 0
                                               THEN least(now() + make_interval(secs => :wait),
                                                          deadline_at - make_interval(secs => :last)) END,
+                            plan_source = CASE WHEN :preview AND kind = 'GENERATE' THEN 'GENERATED' END,
+                            preview_state = CASE WHEN :preview AND kind = 'GENERATE' THEN 'OPEN' END,
+                            preview_at = CASE WHEN :preview AND kind = 'GENERATE' THEN clock_timestamp() END,
+                            preview_expires_at = CASE WHEN :preview AND kind = 'GENERATE'
+                                                      THEN clock_timestamp() + make_interval(secs => :lifetime) END,
                             lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                         WHERE id = :id AND status = 'RUNNING' AND lease_owner = :owner AND deadline_at > now()
                         RETURNING id, status, allowance_id
@@ -282,6 +412,8 @@ class JobStore {
                 .param("owner", owner)
                 .param("status", status.name())
                 .param("result", result)
+                .param("preview", result != null)
+                .param("lifetime", seconds(previewLifetime))
                 .param("safety", reviewed == null ? null : reviewed.safetyVersion())
                 .param("notice", reviewed == null ? null : reviewed.healthNotice())
                 .param("code", errorCode)
@@ -292,8 +424,10 @@ class JobStore {
                 .param("max", maxAttempts)
                 .query(JobStore::moved)
                 .optional();
-        ended.ifPresent(job -> close(job,
-                status == JobStatus.SUCCEEDED ? AttemptOutcome.SUCCEEDED : AttemptOutcome.FAILED));
+        ended.ifPresent(job -> {
+            close(job, status == JobStatus.SUCCEEDED ? AttemptOutcome.SUCCEEDED : AttemptOutcome.FAILED);
+            announce(job.id());
+        });
         return ended.isPresent();
     }
 
@@ -446,6 +580,13 @@ class JobStore {
         return stored == null ? null : json.readTree(stored);
     }
 
+    private static Preview preview(ResultSet row) throws SQLException {
+        String state = row.getString("preview_state");
+        return state == null ? null : new Preview(PlanOrigin.valueOf(row.getString("plan_source")),
+                PreviewState.valueOf(state), row.getTimestamp("preview_expires_at").toInstant(),
+                row.getBoolean("preview_overdue"), row.getObject("enrollment_id", UUID.class));
+    }
+
     private Job job(ResultSet row, int number) throws SQLException {
         try {
             return new Job(
@@ -464,6 +605,7 @@ class JobStore {
                     row.getString("safety_version"),
                     row.getBoolean("health_related"),
                     row.getString("health_notice"),
+                    preview(row),
                     row.getObject("lease_owner", UUID.class),
                     row.getTimestamp("deadline_at").toInstant(),
                     row.getTimestamp("created_at").toInstant(),

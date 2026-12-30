@@ -8,7 +8,8 @@ the code differs from a source, the record says so and cites the section.
 - [Phase estimate](phase-estimate.md): task counts, dependencies, blockers and risks for Phases 2 to 4.
 - Runbooks: [deploy](../runbooks/deploy.md), [backup and restore](../runbooks/backup-restore.md),
   [catalog](../runbooks/catalog.md), [XP mismatch](../runbooks/xp-reconciliation.md),
-  [users' own keys](../runbooks/own-keys.md).
+  [users' own keys](../runbooks/own-keys.md), [shared plans](../runbooks/plan-cache.md),
+  [plan previews](../runbooks/plan-previews.md).
 - [Progress](../progress.md): what is done, with evidence.
 
 Update these after every package: add a record for each new decision and keep the architecture matching the code. Do not
@@ -69,3 +70,4 @@ rewrite an old record when a decision changes; add a new one and note that it re
 | [0049](decisions/0049-own-provider-keys.md) | Users' own provider keys, and rejected calls cost nothing |
 | [0050](decisions/0050-living-islands.md) | Islands that only grow, and a tree for each run (planned) |
 | [0051](decisions/0051-safety-review.md) | Word rules and a model check before and after generation |
+| [0052](decisions/0052-preview-and-acceptance.md) | A preview is a hidden roadmap, and accepting it starts one run |

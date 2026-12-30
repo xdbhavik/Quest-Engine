@@ -31,7 +31,8 @@ class EnrollmentReadIT extends EnrollmentApiTest {
 
         assertThat(read.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "roadmapId", "versionId",
                 "status", "planSource", "startingLevel", "targetDate", "dailyMinutes", "freeOnly", "language",
-                "progressRevision", "startedAt", "title", "versionNo", "pace", "nodes", "edges", "criticalPath");
+                "progressRevision", "startedAt", "healthNotice", "title", "versionNo", "pace", "nodes", "edges",
+                "criticalPath");
         assertThat(read.get("title")).isEqualTo(detail.get("title"));
         assertThat(read.get("versionNo").asInt()).isEqualTo(1);
         assertThat(read.at("/nodes/0/key").asText()).isEqualTo(key(detail, 0));

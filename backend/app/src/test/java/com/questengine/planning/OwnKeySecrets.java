@@ -28,6 +28,6 @@ final class OwnKeySecrets {
             }
         }
         return new KeyCipher(environment, new QuestEngineProperties(null, null, null, null, null, null, null, null,
-                null, null, new OwnKeys(List.of(), current, Duration.ofHours(1), 1, 10), null));
+                null, null, new OwnKeys(List.of(), current, Duration.ofHours(1), 1, 10), null, null));
     }
 }

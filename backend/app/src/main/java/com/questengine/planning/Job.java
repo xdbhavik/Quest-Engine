@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param safetyVersion the version of the safety review that allowed the plan, or null if none was saved
  * @param healthRelated whether any attempt found that the job is about health
  * @param healthNotice  what its plan is always shown with if it is, in the words that were approved when it was made
+ * @param preview       the plan that is offered to the user, or null if the job made none
  */
 public record Job(
         UUID id,
@@ -30,6 +31,7 @@ public record Job(
         String safetyVersion,
         boolean healthRelated,
         String healthNotice,
+        Preview preview,
         UUID leaseOwner,
         Instant deadlineAt,
         Instant createdAt,

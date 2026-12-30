@@ -215,6 +215,6 @@ class SafetyPolicyFilesTest {
 
     private static Optional<SafetyPolicy> current(String location) {
         return new SafetyPolicyFiles(new DefaultResourceLoader(), new QuestEngineProperties(null, null, null, null,
-                null, null, null, null, null, null, null, new Safety(location, null, null))).current();
+                null, null, null, null, null, null, null, new Safety(location, null, null), null)).current();
     }
 }

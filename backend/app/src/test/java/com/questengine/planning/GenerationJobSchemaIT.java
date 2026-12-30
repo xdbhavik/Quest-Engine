@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.questengine.PostgresContainer;
+import com.questengine.TestData;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +45,7 @@ class GenerationJobSchemaIT {
 
     @AfterEach
     void clear() {
+        TestData.truncateRoadmaps(jdbc);
         Jobs.clear(jdbc);
     }
 
@@ -121,6 +124,78 @@ class GenerationJobSchemaIT {
                 + "now())", user, allowance);
         refused("ai_usage_key_source_known", "INSERT INTO ai_usage (user_id, job_id, model, key_source, attempt, cost) "
                 + "SELECT user_id, id, model, 'THEIRS', 1, 0.5 FROM generation_jobs");
+    }
+
+    /** Taken from no allowance and without an attempt, as nothing was paid for. */
+    @Test
+    void aCachedPlanCostsNothing() {
+        UUID version = version();
+        String cached = "UPDATE generation_jobs SET status = 'SUCCEEDED', plan_source = 'CACHED', "
+                + "preview_state = 'OPEN', preview_at = now(), preview_expires_at = now(), result_version_id = '"
+                + version + "'";
+        refused("generation_jobs_allowance_unless_own_or_cached", cached);
+        refused("generation_jobs_cached_without_attempts", cached + ", allowance_id = NULL, attempts = 1");
+        assertThat(jdbc.sql(cached + ", allowance_id = NULL").update()).isOne();
+        refused("generation_jobs_allowance_unless_own_or_cached",
+                "UPDATE generation_jobs SET plan_source = 'GENERATED'");
+    }
+
+    @Test
+    void aPreviewIsWholeAndHoldsItsPlanUntilItIsRejectedOrExpires() {
+        UUID version = version();
+        UUID enrollment = jdbc.sql("INSERT INTO enrollments (user_id, roadmap_id, version_id, plan_source, "
+                        + "starting_level, daily_minutes, health_notice) SELECT r.owner_id, r.id, v.id, 'GENERATED', "
+                        + "'BEGINNER', 60, 'n' FROM roadmaps r JOIN roadmap_versions v ON v.roadmap_id = r.id "
+                        + "RETURNING id").query(UUID.class).single();
+        String open = "UPDATE generation_jobs SET plan_source = 'GENERATED', preview_state = 'OPEN', "
+                + "preview_at = now(), preview_expires_at = now()";
+        refused("generation_jobs_preview_of_success", open + ", result_version_id = '" + version + "'");
+        refused("generation_jobs_preview_has_plan", open + ", status = 'SUCCEEDED'");
+        String result = ", status = 'SUCCEEDED', result_version_id = '" + version + "'";
+        refused("generation_jobs_preview_is_whole", "UPDATE generation_jobs SET preview_state = 'OPEN'" + result);
+        assertThat(jdbc.sql(open + result).update()).isOne();
+
+        for (String part : List.of("plan_source", "preview_at", "preview_expires_at", "preview_state")) {
+            refused("generation_jobs_preview_is_whole", "UPDATE generation_jobs SET " + part + " = NULL");
+        }
+        refused("generation_jobs_plan_source_known", "UPDATE generation_jobs SET plan_source = 'CURATED'");
+        refused("generation_jobs_preview_state_known",
+                "UPDATE generation_jobs SET preview_state = 'OUTDATED', preview_decided_at = now()");
+        refused("generation_jobs_preview_decided", "UPDATE generation_jobs SET preview_decided_at = now()");
+        refused("generation_jobs_preview_has_plan", "UPDATE generation_jobs SET result_version_id = NULL");
+        for (String gone : List.of("REJECTED", "EXPIRED")) {
+            refused("generation_jobs_preview_decided", "UPDATE generation_jobs SET preview_state = '" + gone
+                    + "', result_version_id = NULL");
+            refused("generation_jobs_preview_has_plan", "UPDATE generation_jobs SET preview_state = '" + gone
+                    + "', preview_decided_at = now()");
+        }
+        String accepted = "UPDATE generation_jobs SET preview_state = 'ACCEPTED', preview_decided_at = now()";
+        refused("generation_jobs_enrollment_when_accepted", accepted);
+        refused("generation_jobs_enrollment_when_accepted",
+                "UPDATE generation_jobs SET enrollment_id = '" + enrollment + "'");
+        refused("generation_jobs_enrollment_fk", accepted + ", enrollment_id = gen_random_uuid()");
+        assertThat(jdbc.sql(accepted + ", enrollment_id = '" + enrollment + "'").update()).isOne();
+        // One enrollment is not the outcome of two jobs.
+        refused("generation_jobs_enrollment_key", "INSERT INTO generation_jobs (user_id, model, key_source, "
+                + "allowance_id, attempt_cost_max, kind, input_json, client_request_key, deadline_at, status, "
+                + "plan_source, preview_state, preview_at, preview_expires_at, preview_decided_at, enrollment_id, "
+                + "result_version_id) SELECT user_id, model, key_source, allowance_id, attempt_cost_max, kind, "
+                + "input_json, 'two', deadline_at, status, plan_source, preview_state, preview_at, "
+                + "preview_expires_at, preview_decided_at, enrollment_id, result_version_id FROM generation_jobs");
+    }
+
+    @Test
+    void aHiddenRoadmapIsPrivateAndNotMerelyMarkedAsDeleted() {
+        version();
+        refused("roadmaps_preview_is_private", "UPDATE roadmaps SET preview = true, visibility = 'PUBLIC'");
+        refused("roadmaps_preview_is_private", "UPDATE roadmaps SET preview = true, deleted_at = now()");
+        assertThat(jdbc.sql("UPDATE roadmaps SET preview = true").update()).isOne();
+    }
+
+    private UUID version() {
+        return jdbc.sql("WITH r AS (INSERT INTO roadmaps (owner_id, title) VALUES (?, 't') RETURNING id) "
+                        + "INSERT INTO roadmap_versions (roadmap_id, version_no, created_by) SELECT id, 1, 'AI' FROM r "
+                        + "RETURNING id").param(user).query(UUID.class).single();
     }
 
     @Test

@@ -37,7 +37,7 @@ class EnrollIT extends EnrollmentApiTest {
         JsonNode created = ApiClient.body(response);
         assertThat(created.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "roadmapId", "versionId",
                 "status", "planSource", "startingLevel", "targetDate", "dailyMinutes", "freeOnly", "language",
-                "progressRevision", "startedAt");
+                "progressRevision", "startedAt", "healthNotice");
         assertThat(created.get("versionId")).isEqualTo(detail.get("latestVersionId"));
         assertThat(created.get("status").asText()).isEqualTo("ACTIVE");
         assertThat(created.get("planSource").asText()).isEqualTo("CURATED");

@@ -15,15 +15,28 @@ import org.springframework.stereotype.Component;
 class JobMessages {
 
     private final PolicyReview review;
+    private final PreviewStates previews;
 
-    JobMessages(PolicyReview review) {
+    JobMessages(PolicyReview review, PreviewStates previews) {
         this.review = review;
+        this.previews = previews;
     }
 
     JobResponse describe(Job job) {
         Optional<SafetyPolicy> policy = review.policy();
         return JobResponse.of(job, policy.map(words -> message(job, words)).orElse(null),
-                job.healthNotice());
+                job.healthNotice(), previews.of(job));
+    }
+
+    /**
+     * The approved disclaimer of a plan about health, null for any other. Ask only for a preview that is open: then the
+     * policy in force is the one that the plan was made under.
+     */
+    PreviewResponse.Disclaimer disclaimer(Job job) {
+        return job.healthNotice() == null ? null : review.policy()
+                .map(SafetyPolicy::health)
+                .map(health -> new PreviewResponse.Disclaimer(health.disclaimer().title(), health.disclaimer().text()))
+                .orElse(null);
     }
 
     /** Null if safety had nothing to do with how the job ended. */

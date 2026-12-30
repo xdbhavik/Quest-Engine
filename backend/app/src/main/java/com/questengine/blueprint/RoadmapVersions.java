@@ -19,8 +19,9 @@ public class RoadmapVersions {
      * @param latestVersionId null if nothing has been saved
      * @param curated         whether the catalog lists the roadmap
      * @param cached          whether that version is an unchanged copy from the shared plan cache
+     * @param generated       whether a model wrote that version for this owner, and nobody has edited it since
      */
-    public record Enrollable(UUID latestVersionId, boolean curated, boolean cached) {
+    public record Enrollable(UUID latestVersionId, boolean curated, boolean cached, boolean generated) {
     }
 
     private final RoadmapRepository roadmaps;
@@ -50,20 +51,21 @@ public class RoadmapVersions {
         boolean curated = found.isPresent() && catalog.isListed(roadmapId);
         Roadmap roadmap = curated ? found.get() : owners.require(found, Roadmap::ownerId);
         UUID latest = roadmap.latestVersionId();
-        boolean cached = latest != null
-                && versions.findById(latest).orElseThrow().origin() == VersionOrigin.CACHE;
-        return new Enrollable(latest, curated, cached);
+        RoadmapVersion version = latest == null ? null : versions.findById(latest).orElseThrow();
+        boolean cached = version != null && version.origin() == VersionOrigin.CACHE;
+        return new Enrollable(latest, curated, cached,
+                version != null && !cached && version.createdBy() == VersionAuthor.AI);
     }
 
     /**
-     * Keeps the caller's own roadmap from being changed or deleted until their transaction ends. Lock the user row
-     * before this.
+     * Keeps the caller's own roadmap from being changed or deleted until their transaction ends, also one that is still
+     * a preview. Lock the user row before this.
      *
      * @throws com.questengine.shared.error.ApiException a 404 unless the roadmap is the caller's own
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockOwned(UUID roadmapId) {
-        owners.require(roadmaps.shareLive(roadmapId), Roadmap::ownerId);
+        owners.require(roadmaps.shareLiveOrPreview(roadmapId), Roadmap::ownerId);
     }
 
     /** The titles of roadmaps, deleted ones too. No permission check: the caller must already have one. */

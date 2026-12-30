@@ -5,6 +5,7 @@ import com.questengine.blueprint.GeneratedPlans;
 import com.questengine.identity.Learners;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,9 +36,13 @@ public class ReadyPlans {
      * taken in the order user, roadmap, cache entry; the roadmap here is new, so nobody waits for it.
      *
      * @param templateDeclined whether the user was shown the catalog's roadmap for this topic and wants another
+     * @param newPlan          whether the user wants a plan of their own rather than a shared one
+     * @param current          what a plan must have been made with to be served now. It is asked only once the catalog has
+     *                         nothing, and throws while no plan may be served, so the catalog works all the same
      */
     @Transactional
-    public ReadyPlan find(UUID userId, PlanRequest request, boolean templateDeclined, PlanVersions versions) {
+    public ReadyPlan find(UUID userId, PlanRequest request, boolean templateDeclined, boolean newPlan,
+            Supplier<PlanVersions> current) {
         learners.lock(userId);
         if (!templateDeclined && request.topic() != null) {
             Optional<UUID> template = catalog.matchingRoadmap(request.topic());
@@ -45,7 +50,8 @@ public class ReadyPlans {
                 return new ReadyPlan.Template(template.get());
             }
         }
-        Optional<PlanCache.Cached> shared = ShareableRequest.screen(request).shareable()
+        PlanVersions versions = current.get();
+        Optional<PlanCache.Cached> shared = newPlan ? Optional.empty() : ShareableRequest.screen(request).shareable()
                 .flatMap(shareable -> cache.find(shareable, versions));
         if (shared.isEmpty()) {
             return new ReadyPlan.None();
@@ -53,6 +59,6 @@ public class ReadyPlans {
         // The title is what this user typed, not the topic as it is stored for everyone.
         GeneratedPlans.Saved copy = plans.saveCached(userId, request.topic(), shared.get().blueprint());
         events.record(shared.get().entryId(), CacheEvents.Kind.SERVED, null, copy.roadmapId());
-        return new ReadyPlan.Copy(copy.roadmapId(), copy.versionId());
+        return new ReadyPlan.Copy(copy.roadmapId(), copy.versionId(), versions);
     }
 }

@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.questengine.ApiClient;
 import com.questengine.PostgresContainer;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -52,9 +53,12 @@ class JobApiIT {
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode job = body(response);
         assertThat(job.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "kind", "status", "attempts",
-                "resultVersionId", "errorCode", "deadlineAt", "createdAt", "updatedAt", "message", "healthNotice");
+                "resultVersionId", "errorCode", "deadlineAt", "createdAt", "updatedAt", "message", "healthNotice",
+                "previewState", "previewExpiresAt", "enrollmentId");
         assertThat(job.get("message").isNull()).as("no policy, so no words").isTrue();
-        assertThat(job.get("healthNotice").isNull()).isTrue();
+        for (String none : List.of("healthNotice", "previewState", "previewExpiresAt", "enrollmentId")) {
+            assertThat(job.get(none).isNull()).as(none).isTrue();
+        }
         assertThat(job.get("id").asText()).isEqualTo(id.toString());
         assertThat(job.get("status").asText()).isEqualTo("FAILED");
         assertThat(job.get("attempts").asInt()).isEqualTo(3);

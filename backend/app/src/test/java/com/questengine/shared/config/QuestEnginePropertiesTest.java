@@ -31,6 +31,7 @@ class QuestEnginePropertiesTest {
             assertThat(properties.requestSize().draftMax().toBytes()).isEqualTo(4 * 1024 * 1024);
             assertThat(properties.planCache().enabled()).as("nothing is shared by default").isFalse();
             assertThat(properties.planCache().expiry()).isEqualTo(Duration.ofDays(90));
+            assertThat(properties.preview().lifetime()).isEqualTo(Duration.ofDays(7));
             assertThat(properties.ownKeys().providers()).as("nobody can save a key by default").isEmpty();
             assertThat(properties.ownKeys().openJobs()).isEqualTo(1);
             assertThat(properties.ownKeys().plansPerDay()).isEqualTo(10);
@@ -82,6 +83,7 @@ class QuestEnginePropertiesTest {
             "catalog.location, ' ', catalog.location",
             "policy.location, ' ', policy.location",
             "plan-cache.expiry, 0s, planCache.expiry",
+            "preview.lifetime, 0s, preview.lifetime",
             "graph.max-nodes, 0, graph.maxNodes",
             "graph.max-edges, -1, graph.maxEdges",
             "request-size.default-max, 0B, requestSize.positive",

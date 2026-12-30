@@ -37,7 +37,8 @@ class CacheReports {
 
     /**
      * Each copy counts once, so repeating a report changes nothing, also after the entry was restored. The copy itself
-     * stays as it is. Locks are taken in the order user, roadmap, cache entry.
+     * stays as it is. It may still be a preview, so nobody has to accept a plan to report it. Locks are taken in the
+     * order user, roadmap, cache entry.
      *
      * @throws ApiException a 404 unless the roadmap is the caller's own, and a 409 if it did not come from the cache
      */
