@@ -40,6 +40,10 @@ languages other than English rest on it. Our word and number lists are English a
 calorie figure in a request counts as health, so some harmless requests are refused until health is approved. A long
 non-Latin draft may not fit the check's token cap, and a third attempt may run out of time.
 
+Two gaps rest on the model. A draft target it reports as not about a body is saved privately without a disclaimer. In
+"Be 45 kg by summer without bread" the food word hides the target from our rules, so fix that before generation opens
+(count food as the object only when the number is "of" it).
+
 ## Before generation is opened
 
 Write and approve the policy; have a reviewer approve the health part (2.5.5); list real models and keys; and run a paid
